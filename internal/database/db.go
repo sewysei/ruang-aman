@@ -1,6 +1,7 @@
 package database
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -57,7 +58,10 @@ func NewStore(cfg *config.Config) (*Store, error) {
 	db.SetMaxIdleConns(5)
 	db.SetConnMaxLifetime(10 * time.Minute)
 
-	if err := db.Ping(); err != nil {
+	pingCtx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+
+	if err := db.PingContext(pingCtx); err != nil {
 		log.Printf("[ERROR] Gagal menghubungi database Postgres: %v. Beralih ke penyimpanan In-Memory.", err)
 		s.seedInMemory()
 		return s, nil

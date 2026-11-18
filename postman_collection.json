@@ -1,0 +1,369 @@
+{
+	"info": {
+		"_postman_id": "ruang-aman-api-collection-2026",
+		"name": "Ruang Aman API (Safe Space)",
+		"description": "Koleksi API resmi untuk platform pelaporan dan perlindungan Ruang Aman. Mendukung pengujian lokal (http://localhost:5000) dan Vercel Production.",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"variable": [
+		{
+			"key": "baseUrl",
+			"value": "http://localhost:5000",
+			"type": "string",
+			"description": "Ganti dengan https://ruang-aman-backend.vercel.app saat menguji di Vercel"
+		},
+		{
+			"key": "token",
+			"value": "",
+			"type": "string",
+			"description": "Token JWT otomatis terisi saat menjalankan request Register atau Login"
+		},
+		{
+			"key": "caseCode",
+			"value": "RA-XXXX-XXXX",
+			"type": "string"
+		},
+		{
+			"key": "pin",
+			"value": "123456",
+			"type": "string"
+		}
+	],
+	"item": [
+		{
+			"name": "1. Sistem & Publik",
+			"item": [
+				{
+					"name": "Health Check (Root)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/",
+							"host": ["{{baseUrl}}"],
+							"path": [""]
+						},
+						"description": "Mengecek apakah server API dan Zero-Knowledge Privacy sudah aktif."
+					},
+					"response": []
+				},
+				{
+					"name": "Get Help Directory (Kontak Bantuan)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/directory",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "directory"]
+						},
+						"description": "Mengambil daftar kontak darurat, Satgas PPKS, konselor, dan hotline resmi."
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "2. Autentikasi Pengguna",
+			"item": [
+				{
+					"name": "Register Akun Baru",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"if (pm.response.code === 201) {",
+									"    var jsonData = pm.response.json();",
+									"    if (jsonData.token) {",
+									"        pm.collectionVariables.set('token', jsonData.token);",
+									"        console.log('Token JWT otomatis tersimpan:', jsonData.token);",
+									"    }",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"username\": \"pelapor_aman\",\n  \"password\": \"rahasia123\",\n  \"display_name\": \"Mawar (Samaran)\",\n  \"email\": \"mawar@example.com\",\n  \"phone\": \"081234567890\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/auth/register",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "auth", "register"]
+						},
+						"description": "Mendaftarkan akun pelapor baru. Token JWT otomatis disimpan ke variabel collection {{token}}."
+					},
+					"response": []
+				},
+				{
+					"name": "Login Pengguna / Satgas",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"if (pm.response.code === 200) {",
+									"    var jsonData = pm.response.json();",
+									"    if (jsonData.token) {",
+									"        pm.collectionVariables.set('token', jsonData.token);",
+									"        console.log('Token JWT login berhasil disimpan:', jsonData.token);",
+									"    }",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"username\": \"pelapor_aman\",\n  \"password\": \"rahasia123\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/auth/login",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "auth", "login"]
+						},
+						"description": "Login akun. Untuk login akun bawaan Satgas bisa gunakan username: 'satgas_pusat' dan password: 'satgas123'."
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "3. Pelaporan & Kasus",
+			"item": [
+				{
+					"name": "Buat Laporan Baru (Anonim / Tamu)",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"if (pm.response.code === 200 || pm.response.code === 201) {",
+									"    var jsonData = pm.response.json();",
+									"    if (jsonData.case_code) {",
+									"        pm.collectionVariables.set('caseCode', jsonData.case_code);",
+									"        pm.collectionVariables.set('pin', jsonData.pin);",
+									"        console.log('Case Code & PIN tersimpan:', jsonData.case_code, jsonData.pin);",
+									"    }",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "formdata",
+							"formdata": [
+								{
+									"key": "reporter_type",
+									"value": "korban",
+									"type": "text",
+									"description": "Pilihan: korban / saksi"
+								},
+								{
+									"key": "privacy_mode",
+									"value": "anonim",
+									"type": "text",
+									"description": "Pilihan: anonim / anonim_terlindung / teridentifikasi"
+								},
+								{
+									"key": "incident_category",
+									"value": "Pelecehan Fisik",
+									"type": "text"
+								},
+								{
+									"key": "incident_time_range",
+									"value": "Kemarin sore sekitar jam 16:30 WIB",
+									"type": "text"
+								},
+								{
+									"key": "campus_area",
+									"value": "Area Parkir Timur Gedung B",
+									"type": "text"
+								},
+								{
+									"key": "location_detail",
+									"value": "Di samping pos satpam parkir motor",
+									"type": "text"
+								},
+								{
+									"key": "perpetrator_relation",
+									"value": "Mahasiswa fakultas lain",
+									"type": "text"
+								},
+								{
+									"key": "description",
+									"value": "Pelaku melakukan sentuhan fisik tanpa izin saat saya sedang menuju kendaraan saya...",
+									"type": "text"
+								},
+								{
+									"key": "immediate_threat",
+									"value": "false",
+									"type": "text"
+								},
+								{
+									"key": "power_imbalance",
+									"value": "false",
+									"type": "text"
+								},
+								{
+									"key": "external_consent",
+									"value": "true",
+									"type": "text"
+								},
+								{
+									"key": "evidence_files",
+									"type": "file",
+									"src": [],
+									"description": "Opsional: Unggah foto/screenshot bukti digital"
+								}
+							]
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/reports/create",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "reports", "create"]
+						},
+						"description": "Mengirimkan laporan baru. Respon berisi case_code dan pin yang otomatis disimpan ke variabel collection."
+					},
+					"response": []
+				},
+				{
+					"name": "Buat Laporan Baru (Akun Login)",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "formdata",
+							"formdata": [
+								{
+									"key": "reporter_type",
+									"value": "korban",
+									"type": "text"
+								},
+								{
+									"key": "privacy_mode",
+									"value": "anonim_terlindung",
+									"type": "text",
+									"description": "Akun login tapi identitas di-hash & disamarkan dari Satgas"
+								},
+								{
+									"key": "incident_category",
+									"value": "Kekerasan Berbasis Gender Online (KBGO)",
+									"type": "text"
+								},
+								{
+									"key": "campus_area",
+									"value": "Media Sosial Kampus / WhatsApp",
+									"type": "text"
+								},
+								{
+									"key": "description",
+									"value": "Menerima pesan bernada ancaman dan pelecehan verbal melalui WhatsApp.",
+									"type": "text"
+								},
+								{
+									"key": "immediate_threat",
+									"value": "true",
+									"type": "text"
+								},
+								{
+									"key": "power_imbalance",
+									"value": "false",
+									"type": "text"
+								}
+							]
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/reports/create",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "reports", "create"]
+						},
+						"description": "Laporan yang dibuat saat login akan langsung tersimpan ke 'Riwayat Laporan Saya'."
+					},
+					"response": []
+				},
+				{
+					"name": "Lacak Status Laporan (Kode Kasus + PIN)",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"case_code\": \"{{caseCode}}\",\n  \"pin\": \"{{pin}}\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/reports/track",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "reports", "track"]
+						},
+						"description": "Melacak status penanganan kasus menggunakan Kode Kasus + PIN (rate-limited anti brute force)."
+					},
+					"response": []
+				},
+				{
+					"name": "Riwayat Laporan Saya (My Reports)",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/reports/my-reports",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "reports", "my-reports"]
+						},
+						"description": "Melihat seluruh daftar laporan yang pernah diajukan oleh pengguna yang sedang login."
+					},
+					"response": []
+				}
+			]
+		}
+	]
+}
