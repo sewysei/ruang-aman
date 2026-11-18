@@ -1,5 +1,5 @@
-# SPESIFIKASI PROYEK: RUANG AMAN (SAFE SPACE)
-> Platform Pelaporan, Pendampingan, dan Dokumentasi Aman untuk Penanganan Kasus Kekerasan Seksual di Lingkungan Kampus / Institusi.
+# SPESIFIKASI PROYEK & STATUS IMPLEMENTASI: RUANG AMAN (SAFE SPACE)
+> Platform Pelaporan, Pendampingan, dan Dokumentasi Aman untuk Penanganan Kasus Kekerasan Seksual di Lingkungan Kampus / Institusi Pendidikan.
 
 ---
 
@@ -14,193 +14,120 @@ Prinsip fundamental sistem:
 
 ---
 
-## 2. Manajemen Pengguna dan Peran (RBAC)
+## 2. Matriks Status Implementasi Fitur (Hasil Audit Terkini)
 
-| Peran (Role) | Deskripsi & Hak Akses |
-| :--- | :--- |
-| **Pelapor / Korban** | - Akses antarmuka pelaporan aman & bebas penghakiman.<br>- **Fleksibilitas Akses**: Dapat melapor tanpa akun (*Guest/Anonim*) maupun dengan mendaftar/login akun personal.<br>- Memilih mode anonim penuh atau teridentifikasi.<br>- Mengakses status kasus & chat rahasia via **Kode Kasus + PIN** (untuk tamu) atau via **Riwayat Laporan Saya** (untuk akun login).<br>- Kendali penuh atas data (brankas bukti, hak hapus, hak persetujuan buka bukti). |
-| **Saksi / Pendamping** | - Melaporkan kejadian atas nama korban (dengan penanda relasi saksi/pendamping).<br>- Dapat melapor tanpa akun atau menggunakan akun terdaftar.<br>- Memberikan kronologi awal dan bukti pendukung pihak ketiga. |
-| **Admin Satgas (Satuan Tugas)** | - Dashboard pemantauan dan pengelolaan laporan masuk.<br>- Pembaruan status penanganan (Diterima, Ditinjau, Pendampingan, Selesai).<br>- Chat aman 2 arah terikat kode kasus tanpa mengetahui identitas pelapor anonim.<br>- Catatan investigasi internal (khusus Satgas) & log tindakan terverifikasi. |
-| **Super Admin (Tingkat Institusi)** | - Manajemen akun anggota Satgas (tambah, nonaktifkan, audit peran).<br>- Pengaturan kebijakan sistem & batas retensi data.<br>- Pemantauan statistik agregat institusi (tanpa akses detail kasus individual jika dibatasi hak privasi). |
+Berikut adalah status audit menyeluruh atas seluruh fitur platform per **18 November 2026**:
 
----
-
-## 3. Fitur Inti (MVP - Minimum Viable Product)
-
-### 3.1. Mode Lapor Anonim dan Teridentifikasi
-- **Mode Anonim**: Pelapor tidak diminta email, nomor WhatsApp/HP, NIM, nama, atau data pribadi apa pun. Alamat IP dan user agent perangkat di-strip / diabaikan oleh server.
-- **Mode Teridentifikasi**: Pelapor mencantumkan data kontak yang dapat dihubungi oleh Satgas untuk tindak lanjut langsung.
-
-### 3.2. Generator Kode Kasus & PIN
-- Setiap laporan baru secara otomatis menghasilkan:
-  - **Kode Kasus Unik**: Contoh: `RA-7K2M-9QX4` (format ramah baca, kombinasi alfanumerik acak anti-bentrok).
-  - **PIN Rahasia**: 6–8 digit atau passphrase yang di-hash di database menggunakan `Argon2` atau `bcrypt`.
-- Kode kasus + PIN adalah satu-satunya kunci bagi pelapor anonim untuk membuka kembali laporan, membaca pesan Satgas, dan menambahkan bukti.
-
-### 3.3. Formulir Laporan Terpandu (*Guided Reporting*)
-- Form tahapan bertingkat (*multi-step wizard*) yang ramah pengguna:
-  - Jenis insiden / kekerasan.
-  - Perkiraan rentang waktu kejadian (bisa spesifik atau perkiraan jika korban trauma).
-  - Lokasi kejadian (pilihan area kampus/luar kampus).
-  - Deskripsi bebas dan unggahan berkas bukti.
-  - Pertanyaan opsional yang dapat dilewati kapan saja.
-
-### 3.4. Pelacakan Status Real-Time
-- Pelapor dapat memasukkan Kode Kasus + PIN pada halaman pelacakan untuk melihat status kasus secara transparan:
-  1. `Diterima`: Laporan masuk ke sistem.
-  2. `Ditinjau`: Satgas sedang memvalidasi data dan bukti.
-  3. `Dalam Pendampingan`: Satgas atau konselor telah mengambil tindakan pendampingan medis/psikologis/hukum.
-  4. `Selesai`: Penanganan laporan selesai berdasarkan kesepakatan korban dan Satgas.
-
-### 3.5. Chat Aman Dua Arah (*Secure Case-Bound Chat*)
-- Ruang komunikasi pesan teks antara Satgas dan pelapor.
-- Terikat strictly pada Kode Kasus.
-- Satgas tidak dapat melihat identitas asli pelapor anonim.
-- Pelapor dapat mengirim pesan tambahan atau menanyakan perkembangan kasus.
-
-### 3.6. Direktori Bantuan Terfilter
-- Daftar layanan bantuan yang relevan:
-  - Konselor dan Psikolog Kampus.
-  - Kontak Resmi Satgas PPKS.
-  - Lembaga Bantuan Hukum (LBH) / Asosiasi Perempuan untuk Keadilan.
-  - Hotline Nasional (misal: SAPA 129, kepolisian, ambulans).
-- Filter berdasarkan lokasi, kota, atau unit institusi.
-
-### 3.7. Dashboard & Alur Verifikasi Admin Satgas
-- Tabel laporan masuk dengan pemilahan tingkat keparahan/urgensi.
-- Catatan internal Satgas (*internal notes*) yang tidak terlihat oleh pelapor.
-- Alur verifikasi laporan terstruktur untuk memvalidasi indikasi laporan palsu (*spam/hoax*) tanpa mengesampingkan laporan yang rentan.
-- Rekam jejak riwayat tindakan (*audit trail*) setiap perubahan status.
-
-### 3.8. Halaman Edukasi
-- Penjelasan ragam bentuk kekerasan seksual (verbal, non-fisik, fisik, daring/KBGO).
-- Panduan hak-hak korban dan perlindungan saksi.
-- Alur resmi penanganan kekerasan seksual di institusi dalam bahasa sederhana dan mudah dipahami.
-
-### 3.9. Sistem Akun Fleksibel (Register/Login Opsional) & Riwayat Laporan
-- **Pendaftaran & Masuk Akun Bersifat Pilihan (Non-Mandatory)**:
-  - Pelapor sama sekali **tidak diwajibkan** mendaftar atau login untuk membuat laporan. Filosofi akses tanpa hambatan (*zero barrier to report*) tetap diutamakan.
-  - Pengguna tanpa akun (*tamu*) tetap dapat melapor dan mengakses kembali laporannya kapan saja hanya bermodalkan **Kode Kasus + PIN**.
-- **Fitur Khusus Pengguna yang Login (Riwayat Laporan Saya)**:
-  - **Dasbor Riwayat Laporan Personal**: Bagi pelapor yang memilih mendaftar/login, sistem menyediakan halaman riwayat yang menampilkan seluruh laporan yang pernah diajukan dari akun tersebut secara otomatis tanpa perlu mengingat/memasukkan Kode Kasus dan PIN berulang kali.
-  - **Monitoring Status Terpusat**: Pengguna dapat melihat daftar status penanganan seluruh laporannya (Diterima, Ditinjau, Dalam Pendampingan, Selesai), ringkasan tanggal, dan tombol cepat menuju ruang chat 2 arah terikat kasus.
-  - **Tautkan Laporan Tamu (*Link/Claim Existing Case*)**: Pengguna yang sebelumnya melapor sebagai tamu anonim dapat menautkan laporan tersebut ke akun mereka dengan memasukkan Kode Kasus + PIN yang valid.
-  - **Kerahasiaan Identitas Tetap Fleksibel**: Pengguna yang login tetap dapat memilih apakah suatu laporan diajukan secara **Teridentifikasi** (data profil dibagikan ke Satgas) atau **Anonim Terlindung** (identitas akun disembunyikan/dihash sehingga Satgas tetap memperlakukan laporan sebagai anonim murni, namun tetap muncul di riwayat pribadi pengguna).
-  - **Kunci Keamanan Tambahan Riwayat**: Opsi penguncian halaman riwayat dengan PIN akun lokal atau auto-logout cepat saat perangkat tidak aktif guna melindungi kerahasiaan saat gawai dipinjam orang lain.
+| Kategori | Fitur Spesifik | Status Backend API | Status Frontend UI | Keterangan & Gap Analysis |
+| :--- | :--- | :---: | :---: | :--- |
+| **RBAC** | Akses Pelapor / Korban | ✅ Selesai | ❌ Belum | Endpoint create, track, register, login, my-reports siap. UI pelapor belum dibuat. |
+| **RBAC** | Pelaporan Saksi / Pendamping | ✅ Selesai | ❌ Belum | Backend mendukung `reporter_type: witness` & `witness_relation`. UI form saksi belum ada. |
+| **RBAC** | Panel Admin Satgas | 🟡 Sebagian | ❌ Belum | Model, role, & auth siap. Endpoint dashboard satgas (list, filter, verify, notes) belum di-expose. |
+| **RBAC** | Panel Super Admin | 🟡 Sebagian | ❌ Belum | Role `super_admin` ada di DB. Endpoint manajemen anggota & statistik agregat belum dibuat. |
+| **Fitur Inti** | Mode Lapor Anonim vs Teridentifikasi | ✅ Selesai | ❌ Belum | Backend mendukung `privacy_mode` (anonim, anonim_terlindung, teridentifikasi). |
+| **Fitur Inti** | Generator Kode Kasus & PIN | ✅ Selesai | ❌ Belum | Format `RA-XXXX-XXXX` + PIN 6 digit (Argon2id / bcrypt) selesai. |
+| **Fitur Inti** | Formulir Laporan Terpandu | ✅ Selesai | ❌ Belum | Endpoint `/api/reports/create` (multipart) selesai. UI multi-step wizard belum dibuat. |
+| **Fitur Inti** | Pelacakan Status Real-Time | ✅ Selesai | ❌ Belum | Endpoint `/api/reports/track` via Kode Kasus + PIN selesai. UI tracking belum dibuat. |
+| **Fitur Inti** | Chat Aman Dua Arah Kasus | 🟡 Sebagian | ❌ Belum | Tabel DB & query `chat_messages` siap, tapi endpoint HTTP/WebSocket `/api/chat` belum di-expose. |
+| **Fitur Inti** | Direktori Bantuan Terfilter | ✅ Selesai | ❌ Belum | Endpoint `/api/directory` selesai (perlu penambahan query filter kota/kategori). UI belum ada. |
+| **Fitur Inti** | Dashboard Admin Satgas | ❌ Belum | ❌ Belum | Handler API pemilahan laporan, filter prioritas, dan riwayat tindakan belum di-expose. |
+| **Fitur Inti** | Alur Verifikasi Laporan Satgas | 🟡 Sebagian | ❌ Belum | Kolom `verification_status` ada di DB, handler API verifikasi belum dihubungkan. |
+| **Fitur Inti** | Halaman Edukasi | ❌ Belum | ❌ Belum | Konten ragam kekerasan, hak korban, dan alur penanganan belum ada endpoint/halaman. |
+| **Fitur Inti** | Autentikasi Fleksibel & Riwayat Laporan | ✅ Selesai | ❌ Belum | Endpoint `/api/auth/register`, `/api/auth/login`, dan `/api/reports/my-reports` selesai. |
+| **Inovasi** | Quick Exit (Keluar Cepat) | ❌ Belum | ❌ Belum | Fitur frontend murni (redirect instan + purge session/history). |
+| **Inovasi** | Mode Tampilan Menyamar (Camouflage) | ❌ Belum | ❌ Belum | Fitur frontend murni (ganti title/favicon jadi Kalkulator/Catatan Kuliah + PIN). |
+| **Inovasi** | Notifikasi Netral | 🟡 Sebagian | ❌ Belum | Flag `disguised_notification` & `disguised_title` ada di DB, web-push belum diintegrasikan. |
+| **Inovasi** | Brankas Bukti Digital | 🟡 Sebagian | ❌ Belum | Skema `vault_owner_key` ada di DB, endpoint mandiri pra-lapor belum di-expose. |
+| **Inovasi** | Hash SHA-256 & Cap Waktu | ✅ Selesai | ❌ Belum | `security.ComputeSHA256` + ISO 8601 UTC timestamp aktif di backend. |
+| **Inovasi** | Enkripsi Sisi Klien (Web Crypto API) | 🟡 Sebagian | ❌ Belum | Kolom `is_client_encrypted` & `iv` siap di DB. Pustaka Web Crypto API di browser belum dibuat. |
+| **Inovasi** | Informasi Batasan Hukum Bukti | ❌ Belum | ❌ Belum | Komponen banner transparansi hukum pada UI form belum dibuat. |
+| **Inovasi** | Asisten Penyusun Kronologi & Generator | ❌ Belum | ❌ Belum | Modul tanya-jawab interaktif dan generator dokumen kronologi rapi belum dibuat. |
+| **Inovasi** | Opsi Lewati Pertanyaan | ❌ Belum | ❌ Belum | Opsi interaksi UI form ramah trauma belum dibuat. |
+| **Inovasi** | Penilai Risiko & Triase Otomatis | ✅ Selesai | ❌ Belum | Algoritma `security.CalculateTriageScore` otomatis menghitung skor urgensi saat lapor. |
+| **Inovasi** | Pengurutan & Peringatan Kasus Mendesak | 🟡 Sebagian | ❌ Belum | Data prioritas tersimpan di DB, sistem alert/notifikasi instan ke Satgas belum dibuat. |
+| **Inovasi** | Peta Panas Anonim (Heatmap) | ❌ Belum | ❌ Belum | Query agregasi spasial dan visualisasi peta belum dibuat. |
+| **Inovasi** | Ambang Minimum Privasi (k-anonymity >= 5) | ❌ Belum | ❌ Belum | Algoritma ambang batas privasi statistik belum diimplementasikan. |
+| **Inovasi** | Tombol Darurat SOS | ❌ Belum | ❌ Belum | Pemicu panggilan cepat/lokasi darurat di frontend belum dibuat. |
+| **Aksesibilitas**| Multibahasa (ID, Jawa, Sunda) | ❌ Belum | ❌ Belum | Sistem i18n antarmuka belum dibuat. |
+| **Aksesibilitas**| Mode Ramah Disabilitas (WCAG 2.1 AA) | ❌ Belum | ❌ Belum | Kontras tinggi, aria-labels, screen reader support belum dibuat. |
+| **Aksesibilitas**| Konselor Virtual Awal (PFA Decision Tree)| ❌ Belum | ❌ Belum | Decision tree FAQ pertolongan pertama belum dibuat. |
+| **Aksesibilitas**| Modul Pendamping Sebaya | ❌ Belum | ❌ Belum | Materi edukasi panduan respon suportif teman korban belum dibuat. |
+| **Aksesibilitas**| Mode Offline (PWA) | ❌ Belum | ❌ Belum | Service worker & manifest PWA belum dikonfigurasi. |
+| **Keamanan** | Minimasi Data (Zero IP Logging) | ✅ Selesai | N/A | `ZeroIPAndPrivacyMiddleware` aktif di backend. |
+| **Keamanan** | Kriptografi (TLS, Cloudinary, Argon2, JWT)| ✅ Selesai | N/A | TLS, Cloudinary Storage, Argon2id, bcrypt, JWT aktif. |
+| **Keamanan** | Log Audit Akses Admin (Tamper-proof) | ✅ Selesai | ❌ Belum | Hash chain audit trail (`AppendAuditLog`) aktif di DB backend. UI audit log belum ada. |
+| **Keamanan** | Hak Hapus & Retensi Data | 🟡 Sebagian | ❌ Belum | Skema `ON DELETE CASCADE` ada di DB, endpoint publik penarikan laporan belum di-expose. |
+| **Keamanan** | Gerbang Persetujuan Eksplisit | ✅ Selesai | ❌ Belum | Field `external_consent` & `consent_scope` tersimpan di backend. UI persetujuan belum ada. |
+| **Keamanan** | Isolasi Analitik Chat | ✅ Selesai | N/A | Arsitektur backend bersih dari script analitik pihak ketiga. |
 
 ---
 
-## 4. Fitur Pembeda Utama (Inovasi Unggulan)
+## 3. Rincian Arsitektur & Spesifikasi Fitur
 
-### 4.1. Quick Exit (Tombol Keluar Cepat)
-- Selalu tersedia di sudut layar (*floating button*) di semua halaman.
-- Sekali klik langsung me-redirect browser ke halaman netral (misalnya Google Search, Wikipedia, atau portal berita).
-- Otomatis membersihkan state sesi aktif, cache lokal sensitif, dan me-replace riwayat browser (*history replace*) agar tombol *Back* tidak membuka kembali halaman Ruang Aman.
+### 3.1. Manajemen Pengguna dan Peran (RBAC)
+1. **Pelapor / Korban**:
+   - Akses melapor tanpa akun (*Guest*) atau dengan akun terdaftar (*Registered*).
+   - Melacak laporan via **Kode Kasus + PIN** atau via halaman **Riwayat Laporan Saya**.
+   - Hak persetujuan pelepasan data dan hak hapus.
+2. **Saksi / Pendamping**:
+   - Mengirim laporan atas nama orang lain dengan mencantumkan informasi relasi saksi.
+3. **Admin Satgas**:
+   - Dashboard pengelolaan laporan masuk, pembaruan status penanganan (`Diterima`, `Ditinjau`, `Dalam Pendampingan`, `Selesai`), catatan internal terisolasi, dan obrolan kasus 2 arah.
+4. **Super Admin**:
+   - Pengelolaan anggota Satgas, kebijakan retensi institusi, dan monitoring statistik agregat.
 
-### 4.2. Mode Tampilan Menyamar (*Camouflage Mode*)
-- Pengguna dapat beralih ke mode penyamaran dalam 1 klik atau tombol pintas:
-  - Judul tab browser (*document.title*) dan favicon berubah menjadi situs netral (contoh: "Catatan Kuliah", "Portal Akademik", atau "Kalkulator Sederhana").
-  - Antarmuka utama berganti menjadi tampilan catatan kuliah atau kalkulator fungsional.
-  - Masukkan PIN rahasia untuk kembali ke antarmuka Ruang Aman.
+### 3.2. Fitur Inti (MVP)
+- **Mode Anonim & Teridentifikasi**: Pilihan tegas di awal tanpa paksaan identitas.
+- **Generator Kode Kasus & PIN**: Format `RA-XXXX-XXXX` + PIN rahasia (di-hash Argon2id/bcrypt).
+- **Formulir Laporan Terpandu**: Multi-step ramah trauma (waktu, lokasi, kategori, narasi, bukti).
+- **Pelacakan Status Real-Time**: Transparansi tahapan penanganan kasus.
+- **Chat Aman Terikat Kasus**: Obrolan rahasia 2 arah pelapor dan Satgas berbasis Kode Kasus.
+- **Direktori Bantuan Terfilter**: Kontak konselor kampus, Satgas PPKS, LBH, psikolog, hotline resmi.
+- **Dashboard & Verifikasi Satgas**: Pemilahan urgensi, validasi keabsahan, dan catatan investigasi internal.
+- **Halaman Edukasi**: Informasi ragam kekerasan, hak korban, dan SOP penanganan kampus.
+- **Autentikasi Akun Fleksibel & Riwayat Laporan**: Register dan login opsional + dasbor riwayat terpadu.
 
-### 4.3. Notifikasi Netral (*Disguised Notifications*)
-- Opsi notifikasi web push atau email bersandi netral (misal: "Pemberitahuan Tugas Kuliah Baru" atau "Pengingat Jadwal Kuliah") untuk melindungi korban dari kecurigaan pihak sekitar.
+### 3.3. Inovasi Pembeda Unggulan
+- **Quick Exit**: Tombol darurat di semua halaman yang me-redirect ke Google/Wikipedia dan membersihkan sesi.
+- **Mode Tampilan Menyamar (Camouflage)**: Mengubah tab & antarmuka menjadi catatan kuliah atau kalkulator dengan PIN.
+- **Notifikasi Netral**: Pesan notifikasi tersamar (misal: "Pengingat Jadwal Kuliah").
+- **Brankas Bukti Digital**: Unggah dan amankan bukti sebelum korban siap melapor formal.
+- **Hash SHA-256 & Cap Waktu**: Bukti keutuhan berkas digital + banner informasi batasan hukum bukti.
+- **Enkripsi Sisi Klien (Web Crypto API)**: Enkripsi file di browser sebelum diunggah ke server.
+- **Asisten Penyusun Kronologi & Generator Dokumen**: Tanya jawab bertahap empatik dengan opsi lewati -> generator PDF/teks kronologi rapi.
+- **Penilai Risiko & Triase Otomatis**: Algoritma skor ancaman, relasi kuasa, dan pengurutan kasus mendesak.
+- **Peta Panas Anonim (Heatmap) & Ambang k-anonymity (>= 5)**: Visualisasi area rawan tanpa identitas korban.
+- **Tombol Darurat SOS**: Pemicu cepat kirim lokasi & pesan ke kontak tepercaya.
 
-### 4.4. Brankas Bukti Digital (*Digital Evidence Vault*)
-- Fitur bagi korban yang belum siap melapor secara formal, namun ingin mengamankan bukti:
-  - Unggah tangkapan layar, foto, rekaman audio, atau dokumen.
-  - Bukti tersimpan aman di brankas digital pribadi.
-  - Kapan pun korban siap, bukti di brankas dapat langsung ditautkan ke formulir laporan resmi.
+### 3.4. Aksesibilitas & Pendukung
+- **Dukungan Multibahasa**: Bahasa Indonesia, Bahasa Jawa, Bahasa Sunda.
+- **Mode Ramah Disabilitas (WCAG 2.1 AA)**: Screen reader, kontras tinggi, font scaler.
+- **Konselor Virtual Awal**: Decision tree FAQ Psychological First Aid (PFA).
+- **Modul Pendamping Sebaya**: Edukasi respon suportif untuk teman korban.
+- **PWA Offline Mode**: Caching formulir dan brankas bukti saat jaringan buruk.
 
-### 4.5. Hash SHA-256 & Cap Waktu (*Proof of Existence & Integrity*)
-- Setiap berkas bukti yang diunggah langsung dihitung nilai hash kriptografisnya (`SHA-256`) dan dicatat cap waktu (*ISO 8601 UTC timestamp*).
-- Menghasilkan ringkasan integritas untuk membuktikan bahwa berkas tidak mengalami manipulasi sejak tanggal dan jam unggah.
-- **Informasi Batasan Hukum Bukti**: Banner transparan di antarmuka yang menjelaskan bahwa sistem hash menjamin keaslian dan keutuhan berkas digital, tetapi keputusan status alat bukti hukum tunduk pada peraturan perundang-undangan dan aparat penegak hukum yang berlaku.
-
-### 4.6. Enkripsi Sisi Klien (*Client-Side Zero-Knowledge Encryption*)
-- Berkas sensitif dienkripsi di peramban pengguna menggunakan **Web Crypto API** (AES-GCM 256-bit) sebelum dikirimkan ke server.
-- Kunci dekripsi diturunkan dari PIN/Kunci yang hanya dipegang pelapor (dan diberikan ke Satgas jika korban menyetujui pembukaan bukti).
-- Pihak pengelola server atau database tidak dapat melihat isi berkas tanpa kunci otorisasi.
-
-### 4.7. Asisten Penyusun Kronologi & Generator Dokumen
-- Pendekatan dialog terpandu (*conversational multi-step flow*) yang empatik:
-  - Pertanyaan terstruktur bertahap (Waktu, Lokasi, Pihak Terlibat, Rangkaian Peristiwa, Saksi).
-  - Opsi *"Lewati, saya belum siap menjawab ini"* di setiap tahapan tanpa membatalkan proses.
-- **Generator Dokumen Kronologis**: Mengompilasi jawaban menjadi narasi kronologi kejadian yang runtut, rapi, dan siap unduh/cetak untuk kebutuhan investigasi Satgas atau pelaporan ke aparat kepolisian (berbasis aturan terstruktur atau model AI/LLM yang telah di-anonimkan tanpa data pribadi).
-
-### 4.8. Penilai Risiko & Prioritas Otomatis (*Automated Triage Scoring*)
-- Algoritma penilaian risiko menghitung skor urgensi kasus berdasarkan parameter objektif:
-  - Adanya ancaman fisik / keselamatan jiwa langsung.
-  - Relasi kuasa (*power imbalance*, misal dosen-mahasiswa, atasan-bawahan).
-  - Kejadian berulang (*pattern of abuse*).
-  - Korban di bawah umur atau kondisi rentan khusus.
-- Kasus dengan skor risiko tinggi otomatis dinaikkan ke urutan teratas dashboard Satgas disertai indikator visual darurat dan notifikasi langsung ke petugas piket Satgas.
-
-### 4.9. Peta Panas Anonim (*Anonymous Heatmap*)
-- Visualisasi peta kampus/area publik yang menampilkan area rawan dan tren waktu kejadian tanpa pernah membuka identitas korban atau detail kasus spesifik.
-- **Ambang Batas Minimum Privasi (*k-anonymity threshold*)**: Titik panas atau agregat statistik hanya ditampilkan jika suatu area telah mencapai batas minimum pelaporan (misal: minimal 5 laporan agregat) guna mencegah korban atau pelaku teridentifikasi secara silang.
-
-### 4.10. Tombol Darurat SOS (*Panic Button*)
-- Pemicu satu ketukan (*one-tap*) atau tekan lama (*long-press*) pada tombol khusus atau elemen tersembunyi.
-- Membuka panggilan langsung ke hotline darurat atau mengirimkan koordinat lokasi serta pesan darurat yang telah diatur sebelumnya ke kontak tepercaya yang didaftarkan.
+### 3.5. Keamanan, Privasi, & Infrastruktur
+- **Minimasi Data (Zero IP Logging)** pada jalur anonim.
+- **Kriptografi & Auth**: TLS, Object Storage Cloudinary, JWT short-lived, Argon2id/bcrypt.
+- **Log Audit Tamper-proof** untuk setiap akses admin.
+- **Hak Hapus & Kebijakan Retensi Otomatis**.
+- **Gerbang Persetujuan Eksplisit** sebelum data dibagikan ke pihak luar.
+- **Isolasi Analitik Chat** dari pihak ketiga.
 
 ---
 
-## 5. Fitur Pendukung & Aksesibilitas
-
-1. **Dukungan Multibahasa**:
-   - Bahasa Indonesia (Default).
-   - Bahasa daerah: Bahasa Jawa dan Bahasa Sunda.
-   - Bahasa Inggris (opsional).
-2. **Mode Ramah Disabilitas (WCAG 2.1 AA Compliant)**:
-   - Dukungan pembaca layar (*screen reader friendly*, aria-labels lengkap).
-   - Mode kontras tinggi (*high-contrast theme*).
-   - Kontrol pembesaran ukuran huruf tanpa merusak tata letak responsif.
-   - Navigasi penuh melalui papan ketik (*keyboard navigation*).
-3. **Konselor Virtual Awal (Pertolongan Pertama Psikologis / PFA)**:
-   - Modul FAQ interaktif berbasis pohon keputusan (*decision tree*) untuk panduan stabilisasi emosi dan pertolongan pertama pascakejadian.
-   - Tombol langsung untuk menghubungkan ke konselor/pendamping manusia.
-4. **Modul Pendamping Sebaya (*Peer Counselor Guide*)**:
-   - Materi edukasi ringkas di dalam sistem bagi teman sebaya tentang etika menerima cerita korban (*active listening, non-blaming, trauma acknowledgment*).
-5. **Dukungan Offline (Progressive Web App - PWA)**:
-   - Service worker untuk caching halaman kritis.
-   - Formulir draft pelaporan dan brankas bukti lokal yang dapat disimpan saat jaringan lemah/terputus dan disinkronkan saat koneksi kembali stabil.
-
----
-
-## 6. Arsitektur Keamanan, Privasi, dan Infrastruktur
-
-1. **Prinsip Minimasi Data (*Zero-Knowledge & Privacy-by-Design*)**:
-   - Untuk mode anonim: Web server dan aplikasi dikonfigurasi agar **TIDAK MENCATAT** alamat IP (*IP address masking/dropping*), `User-Agent`, atau sidik jari peramban (*browser fingerprinting*).
-2. **Kriptografi & Autentikasi**:
-   - Komunikasi seluruhnya melalui TLS 1.3 terkini.
-   - Penyimpanan berkas bukti di Object Storage (S3-compatible) dengan *Server-Side Encryption* (SSE) + *Client-Side Encryption* (CSE).
-   - Autentikasi Admin & Satgas menggunakan JWT terenkripsi dengan *short-lived access tokens* dan rotasi *refresh token*.
-   - Hash PIN Kode Kasus menggunakan `Argon2id` atau `bcrypt` (faktor kerja tinggi).
-3. **Log Audit Akses Admin (*Audit Trail*)**:
-   - Setiap tindakan personil Satgas (melihat laporan, mengunduh bukti, mengubah status, mengirim pesan) dicatat dalam log audit yang tidak dapat diubah (*tamper-proof / append-only audit log*).
-4. **Hak Hapus dan Retensi Data (*Right to Erasure & Auto-retention*)**:
-   - Korban memiliki hak kapan saja untuk membatalkan atau meminta penghapusan total (*hard delete*) atas berkas bukti dan laporannya.
-   - Kebijakan retensi otomatis: Laporan non-aktif/selesai secara berkala diarsipkan atau dihapus sesuai regulasi kampus.
-5. **Gerbang Persetujuan Eksplisit (*Explicit Consent Gate*)**:
-   - Bukti atau data detail kejadian tidak dapat dibagikan atau diekspor ke pihak eksternal (misal: dekanat, rektorat, atau kepolisian) tanpa persetujuan eksplisit (*opt-in consent*) dari pelapor.
-6. **Isolasi Analitik Chat**:
-   - Endpoint obrolan rahasia diisolasi dari pustaka analitik pihak ketiga (Google Analytics, Mixpanel, Sentry, dsb.) untuk mencegah kebocoran percakapan korban.
-
----
-
-## 7. Rekomendasi Tech Stack
-- **Frontend**: Next.js / React, Tailwind CSS, Shadcn UI / Radix Primitives, Lucide Icons, Web Crypto API, PWA (next-pwa / serwist).
-- **Backend / API**: Next.js API Routes / NestJS / Express / Go / FastAPI.
-- **Database**: PostgreSQL (dengan ekstensi `pgcrypto` & skema relasional aman) atau Supabase.
-- **Storage**: S3-compatible Object Storage (MinIO / Cloudflare R2 / AWS S3) dengan akses *Pre-signed URLs* berdurasi terbatas.
-- **Keamanan**: Helmet, CORS ketat, Rate Limiting (Redis / Upstash) untuk mencegah brute-force pada endpoint verifikasi Kode Kasus + PIN.
-
----
-
-## 8. Panduan Khusus AI Assistant (Agent Rules)
-Saat mengembangkan atau mengedit kode untuk proyek ini:
-- **Prioritaskan Keamanan & Privasi**: Jangan pernah mengimplementasikan logging IP, pelacakan analitik pada chat, atau penyimpanan berkas sensitif dalam bentuk teks polos (*plaintext*).
-- **Gunakan Bahasa Empatik**: Semua salinan antarmuka (*UI copy*) harus bernada suportif, ramah, tidak menyalahkan korban, dan mengutamakan rasa aman.
-- **Pertahankan Mekanisme Quick Exit**: Pastikan tombol Quick Exit tidak terhalang oleh modal, dialog, atau error banner.
-- **Validasi Sisi Klien & Sisi Server**: Terapkan sanitasi input ketat terhadap berkas yang diunggah untuk mencegah ancaman malware tanpa membatasi korban mengirimkan bukti tangkapan layar atau rekaman.
+## 4. Rencana Kerja Selanjutnya (Next Execution Steps)
+1. **Penyelesaian Sisa Endpoint Backend**:
+   - Endpoint Satgas Dashboard (`GET /api/satgas/reports`, filter status & prioritas).
+   - Endpoint Verifikasi Kasus & Catatan Internal (`POST /api/satgas/reports/verify`, `/notes`).
+   - Endpoint Chat 2 Arah Kasus (`GET /api/chat`, `POST /api/chat`).
+   - Endpoint Brankas Bukti Mandiri (`POST /api/vault/upload`).
+   - Endpoint Peta Panas Agregat dengan filter *k-anonymity* min. 5 laporan (`GET /api/public/heatmap`).
+   - Endpoint Hak Hapus Laporan oleh Pelapor (`DELETE /api/reports/delete`).
+2. **Pembangunan Antarmuka Frontend (Next.js / Tailwind / PWA)**:
+   - Inisialisasi proyek antarmuka web modern responsif.
+   - Pemasangan tombol *Quick Exit* global & *Camouflage Mode*.
+   - Formulir pelaporan bertingkat ramah trauma dengan enkripsi Web Crypto API.
+   - Dasbor pelacakan status & ruang chat rahasia.
+   - Dasbor Satgas PPKS untuk manajemen kasus.
+   - PWA Service Worker (offline mode) dan modul multibahasa.

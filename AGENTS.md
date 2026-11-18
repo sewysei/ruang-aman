@@ -8,7 +8,8 @@ Semua AI Agent (Antigravity, Claude, Cursor, OpenAI Codex, Gemini, dll.) yang be
 3. **Fitur Keselamatan Wajib**: Quick Exit darurat harus selalu tersedia di seluruh halaman dan membersihkan sesi. Mode penyamaran (Camouflage) menyamarkan tab dan antarmuka.
 4. **Validasi & Integritas**: Kode Kasus + PIN (di-hash dengan Argon2/bcrypt), berkas bukti dengan hash SHA-256 + ISO 8601 timestamp, dan isolasi analitik chat.
 5. **Autentikasi Fleksibel (Zero Barrier)**: Register/login adalah opsional dan tidak boleh menghalangi proses lapor anonim. Pengguna yang login memiliki akses ke dasbor personal "Riwayat Laporan Saya".
+6. **Konsistensi Status Pengembangan**: Selalu periksa matriks status implementasi di [PROJECT_SPEC.md](file:///e:/Sekul/Kuliah/RuangAman/PROJECT_SPEC.md) sebelum mulai mengerjakan fitur baru.
 
 Silakan baca dokumen lengkap:
-- Spesifikasi Arsitektur & Fitur Lengkap: [PROJECT_SPEC.md](file:///e:/Sekul/Kuliah/RuangAman/PROJECT_SPEC.md)
-- Instruksi & Panduan Teknis: [GEMINI.md](file:///e:/Sekul/Kuliah/RuangAman/GEMINI.md)
+- Matriks Status & Spesifikasi Lengkap: [PROJECT_SPEC.md](file:///e:/Sekul/Kuliah/RuangAman/PROJECT_SPEC.md)
+- Instruksi & Panduan Teknis AI: [GEMINI.md](file:///e:/Sekul/Kuliah/RuangAman/GEMINI.md)
