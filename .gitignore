@@ -1,0 +1,80 @@
+# ==========================================
+# Berkas Environment & Rahasia Kredensial
+# ==========================================
+.env
+.env*.local
+*.env
+# Kecualikan template contoh konfigurasi agar tetap terlacak di repo
+!.env.example
+
+# ==========================================
+# Hasil Kompilasi & Binary Executable (Go)
+# ==========================================
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+ruangaman.exe
+bin/
+dist/
+
+# ==========================================
+# Direktori Bukti & File Upload Lokal
+# (Penting untuk keamanan & privasi korban)
+# ==========================================
+uploads/
+storage/
+temp/
+tmp/
+
+# ==========================================
+# Dependensi & Build Frontend (Node.js/Next.js)
+# ==========================================
+node_modules/
+.next/
+out/
+build/
+.pnpm-store/
+.npm/
+.eslintcache
+.turbo/
+
+# ==========================================
+# File Log & Debugging
+# ==========================================
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ==========================================
+# Editor & IDE
+# ==========================================
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# ==========================================
+# Sistem Operasi (OS Generated)
+# ==========================================
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
