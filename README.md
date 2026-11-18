@@ -1,72 +1,69 @@
-# Ruang Aman (Safe Space)
+# Ruang Aman (Safe Space) - Backend API
 
-Platform Pelaporan, Pendampingan, dan Dokumentasi Aman untuk Penanganan Kasus Kekerasan Seksual di Lingkungan Kampus / Institusi Pendidikan.
+Backend REST API Server untuk platform **Ruang Aman**: Sistem Pelaporan, Pendampingan, dan Dokumentasi Aman untuk Penanganan Kasus Kekerasan Seksual di Lingkungan Kampus / Institusi Pendidikan.
+
+> **Catatan Cakupan (Scope)**: Repositori ini berfokus khusus pada pengembangan **Backend REST API (Go)**. Antarmuka pengguna (Frontend UI / Web / PWA) merupakan aplikasi klien terpisah yang mengonsumsi endpoint dari API ini.
 
 ---
 
 ## 📌 Dokumentasi & Aturan Proyek
-- 📖 **Spesifikasi Lengkap & Matriks Status Implementasi**: [PROJECT_SPEC.md](file:///e:/Sekul/Kuliah/RuangAman/PROJECT_SPEC.md)
+- 📖 **Spesifikasi Teknis & Matriks Status Backend API**: [PROJECT_SPEC.md](file:///e:/Sekul/Kuliah/RuangAman/PROJECT_SPEC.md)
 - 🤖 **Instruksi Khusus AI Assistant & Coding Guidelines**: [GEMINI.md](file:///e:/Sekul/Kuliah/RuangAman/GEMINI.md) / [AGENTS.md](file:///e:/Sekul/Kuliah/RuangAman/AGENTS.md)
 - 📬 **Koleksi Postman API**: [postman_collection.json](file:///e:/Sekul/Kuliah/RuangAman/postman_collection.json)
 
 ---
 
-## 📊 Matriks Status Implementasi Fitur
+## 📊 Matriks Status Implementasi Endpoint Backend API
 
 ### 1. Manajemen Pengguna dan Peran (RBAC)
-- [x] **Akses Pelapor / Korban (Backend API)** *(Create report, tracking, auth, my-reports)*
-- [ ] **Akses Pelapor / Korban (Frontend UI)**
-- [x] **Pelaporan Saksi / Pendamping (Backend API)** *(Dukungan data pihak ketiga & relasi)*
-- [ ] **Pelaporan Saksi / Pendamping (Frontend UI)**
-- [x] **Model & Autentikasi Admin Satgas (Backend API)**
-- [ ] **Dashboard Penanganan & Verifikasi Satgas (Backend API & Frontend UI)**
-- [ ] **Panel Super Admin (Manajemen Anggota & Statistik Agregat)**
+- [x] **Akses Pelapor / Korban**: Endpoint `/api/reports/create`, `/api/reports/track`, `/api/reports/my-reports`, `/api/auth/register`, `/api/auth/login`.
+- [x] **Pelaporan Saksi / Pendamping**: Backend mendukung `reporter_type: witness` & `witness_relation`.
+- [x] **Model & Autentikasi Admin Satgas & Super Admin**: Hashing bcrypt/Argon2id, JWT Auth, peran RBAC (`pelapor`, `saksi`, `satgas`, `super_admin`).
+- [x] **Endpoint Panel Satgas**: `GET /api/satgas/reports` (filter status & prioritas), `GET /api/satgas/reports/{case_code}`, `POST /api/satgas/reports/update-status`, `POST /api/satgas/reports/notes`.
+- [x] **Endpoint Panel Super Admin**: `GET /api/admin/users`, `POST /api/admin/users/toggle`, `GET /api/admin/stats` (statistik agregat).
 
-### 2. Fitur Inti (MVP Wajib)
-- [x] **Mode Lapor Anonim dan Teridentifikasi (Backend API)**
-- [x] **Generator Kode Kasus (`RA-XXXX-XXXX`) & PIN Rahasia (Argon2id/bcrypt)**
-- [x] **Formulir Laporan Terpandu (Backend API Multipart)**
-- [ ] **Formulir Laporan Terpandu (Frontend UI Wizard Ramah Trauma)**
-- [x] **Pelacakan Status Real-Time (Backend API `/api/reports/track`)**
-- [ ] **Pelacakan Status Real-Time (Frontend UI Tracking)**
-- [ ] **Chat Aman Dua Arah Kasus (Endpoint `/api/chat` & UI Chat)**
-- [x] **Direktori Bantuan Terfilter (Backend API `/api/directory`)**
-- [ ] **Direktori Bantuan Terfilter (Frontend UI)**
-- [ ] **Dashboard Admin Satgas (Tabel Laporan, Filter Urgensi, Catatan Internal)**
-- [ ] **Alur Verifikasi Laporan Satgas (API & UI)**
-- [ ] **Halaman Edukasi (Hak Korban, Ragam Kekerasan, SOP Institusi)**
-- [x] **Autentikasi Akun Fleksibel (Register & Login Opsional di Backend API)**
-- [x] **Dasbor Riwayat Laporan Saya (Backend API `/api/reports/my-reports`)**
-- [ ] **Dasbor Riwayat Laporan Saya (Frontend UI)**
+### 2. Fitur Inti (MVP Backend)
+- [x] **Mode Lapor Anonim vs Teridentifikasi**: Penanganan `privacy_mode` (`anonim`, `anonim_terlindung`, `teridentifikasi`).
+- [x] **Generator Kode Kasus (`RA-XXXX-XXXX`) & PIN Rahasia**: Hashing Argon2id / bcrypt dengan rate limiter anti brute-force.
+- [x] **Formulir Laporan Terpandu**: Endpoint multipart `/api/reports/create` (kategori, waktu, lokasi, relasi pelaku, narasi, bukti).
+- [x] **Pelacakan Status Real-Time**: Endpoint `/api/reports/track` via Kode Kasus + PIN rahasia.
+- [x] **Autentikasi Akun Fleksibel (Zero Barrier)**: Register & login bersifat opsional; pelaporan anonim tidak mewajibkan akun.
+- [x] **Dasbor Riwayat Laporan Saya**: Endpoint `/api/reports/my-reports` berbasis hash HMAC akun.
+- [x] **Direktori Bantuan**: Endpoint `/api/directory` (kontak Satgas, psikolog, hotline darurat).
+- [x] **Chat Aman Dua Arah Kasus**: Endpoint `GET /api/chat/messages` dan `POST /api/chat/send` berbasis Kode Kasus + PIN / JWT Satgas.
+- [x] **Endpoint Edukasi Publik**: `GET /api/public/education` (panduan hak korban, ragam kekerasan, dan SOP kampus).
 
-### 3. Inovasi Pembeda Utama
-- [ ] **Tombol Keluar Cepat (Quick Exit) di Seluruh Halaman**
-- [ ] **Mode Tampilan Menyamar (Camouflage Tab & Kalkulator/Catatan + PIN)**
-- [ ] **Notifikasi Netral (Tersamar)**
-- [ ] **Brankas Bukti Digital Mandiri (Pra-Lapor)**
-- [x] **Hash Kriptografis SHA-256 & Cap Waktu ISO 8601 UTC (Backend)**
-- [ ] **Enkripsi Sisi Klien (Web Crypto API di Browser)**
-- [ ] **Informasi Batasan Hukum Bukti (Banner Disclaimer UI)**
-- [ ] **Asisten Penyusun Kronologi & Generator Dokumen Rapi**
-- [ ] **Opsi Lewati Pertanyaan ("Lewati, saya belum siap")**
-- [x] **Penilai Risiko & Triase Otomatis (Algoritma Skor Urgensi di Backend)**
-- [ ] **Pengurutan Kasus Mendesak & Alert Instan ke Satgas**
-- [ ] **Peta Panas Anonim (Heatmap) Kampus**
-- [ ] **Ambang Batas Minimum Privasi Statistik (*k-anonymity* >= 5 laporan)**
-- [ ] **Tombol Darurat SOS (One-tap Location & Hotline)**
+### 3. Inovasi & Keamanan Data
+- [x] **Hash Kriptografis SHA-256 & Cap Waktu ISO 8601 UTC**: Validasi integritas setiap berkas bukti di backend.
+- [x] **Penyimpanan Berkas Bukti**: Integrasi Cloudinary Storage dengan fallback penyimpanan lokal.
+- [x] **Penilai Risiko & Triase Otomatis**: Algoritma `security.CalculateTriageScore` otomatis menghitung bobot urgensi kasus.
+- [x] **Dukungan Metadata Enkripsi Klien**: Penyimpanan flag `is_client_encrypted` & `encryption_iv` berkas bukti.
+- [x] **Brankas Bukti Digital Mandiri (Pra-Lapor)**: Endpoint `POST /api/vault/upload` untuk menyimpan bukti sebelum pelaporan resmi.
+- [x] **Peta Panas Anonim (Heatmap)**: Endpoint `GET /api/public/heatmap` agregasi area rawan dengan *k-anonymity* (min. 5 laporan).
+- [x] **Hak Hapus & Penarikan Laporan**: Endpoint `DELETE /api/reports/delete` oleh pelapor (Kode Kasus + PIN).
 
-### 4. Fitur Pendukung & Aksesibilitas
-- [ ] **Dukungan Multibahasa (Bahasa Indonesia, Jawa, Sunda)**
-- [ ] **Mode Ramah Disabilitas (WCAG 2.1 AA, High Contrast, Screen Reader)**
-- [ ] **Konselor Virtual Awal (Decision Tree Psychological First Aid)**
-- [ ] **Modul Pendamping Sebaya (Panduan Etika Mendampingi Korban)**
-- [ ] **Mode Offline Progressive Web App (PWA Service Worker)**
+### 4. Keamanan, Privasi, & Infrastruktur
+- [x] **Minimasi Data (Zero IP Logging)**: Middleware `ZeroIPAndPrivacyMiddleware` otomatis menghapus IP, User-Agent, dan header pelacak.
+- [x] **Kriptografi & Storage**: TLS, Object Storage Cloudinary, Argon2id, bcrypt, JWT, anti-caching header.
+- [x] **Log Audit Akses Admin (Tamper-proof)**: Pencatatan append-only audit trail dengan rantai hash kriptografis (`AppendAuditLog`).
+- [x] **Gerbang Persetujuan Eksplisit Korban**: Validasi field `external_consent` & `consent_scope` di backend.
+- [x] **Isolasi Analitik Chat**: Header keamanan khusus chat (`X-Analytics-Isolated: true`, CSP ketat).
+- [x] **Dual-Mode Deployment**: Dukungan server mandiri lokal (Port 5000 / auto-fallback) dan Vercel Serverless Function (`api/index.go`).
 
-### 5. Keamanan, Privasi, & Infrastruktur
-- [x] **Minimasi Data (Zero IP Logging & Header Dropping)**
-- [x] **Kriptografi & Storage (TLS, Object Storage Cloudinary, Argon2id, bcrypt, JWT)**
-- [x] **Log Audit Akses Admin (Tamper-proof Cryptographic Hash Chain di DB)**
-- [ ] **Endpoint Hak Hapus Laporan oleh Korban**
-- [x] **Gerbang Persetujuan Eksplisit Korban (Field Consent di Backend)**
-- [x] **Isolasi Analitik Chat (Bebas Pelacak Pihak Ketiga)**
-- [x] **Dual-Mode Deployment (Lokal Express-like di Port 5000 & Vercel Serverless Function)**
+---
+
+## 🚀 Cara Menjalankan Backend API
+
+### 1. Lokal (Local Development)
+```bash
+# Pastikan konfigurasi .env sudah sesuai
+go run main.go
+# Server berjalan di http://localhost:5000
+```
+
+### 2. Deployment Vercel Serverless
+Backend dikonfigurasi melalui `vercel.json` dan entrypoint `api/index.go`.
+```bash
+git push origin main
+```
+Live URL: `https://ruang-aman-backend.vercel.app`

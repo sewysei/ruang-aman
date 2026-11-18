@@ -3,13 +3,14 @@
 Petunjuk proyek ini identik dengan [GEMINI.md](file:///e:/Sekul/Kuliah/RuangAman/GEMINI.md) dan [PROJECT_SPEC.md](file:///e:/Sekul/Kuliah/RuangAman/PROJECT_SPEC.md).
 
 Semua AI Agent (Antigravity, Claude, Cursor, OpenAI Codex, Gemini, dll.) yang bekerja pada repositori **Ruang Aman** wajib mematuhi aturan berikut:
-1. **Prinsip Trauma-Informed**: Menggunakan bahasa empatik, tidak menyalahkan korban, dan menyediakan opsi lewati/batal kapan saja.
-2. **Privasi & Anonimitas Mutlak**: Dilarang mencatat IP, User-Agent, atau data pribadi pada mode anonim. Enkripsi berkas sensitif di sisi klien (*Web Crypto API*) sebelum upload.
-3. **Fitur Keselamatan Wajib**: Quick Exit darurat harus selalu tersedia di seluruh halaman dan membersihkan sesi. Mode penyamaran (Camouflage) menyamarkan tab dan antarmuka.
-4. **Validasi & Integritas**: Kode Kasus + PIN (di-hash dengan Argon2/bcrypt), berkas bukti dengan hash SHA-256 + ISO 8601 timestamp, dan isolasi analitik chat.
-5. **Autentikasi Fleksibel (Zero Barrier)**: Register/login adalah opsional dan tidak boleh menghalangi proses lapor anonim. Pengguna yang login memiliki akses ke dasbor personal "Riwayat Laporan Saya".
-6. **Konsistensi Status Pengembangan**: Selalu periksa matriks status implementasi di [PROJECT_SPEC.md](file:///e:/Sekul/Kuliah/RuangAman/PROJECT_SPEC.md) sebelum mulai mengerjakan fitur baru.
+1. **Ruang Lingkup Eksklusif Backend**: Repositori ini difokuskan hanya untuk **Backend REST API Server (Go)**. Komponen Frontend UI tidak dikerjakan di repositori ini.
+2. **Prinsip Trauma-Informed**: Menggunakan bahasa empatik pada setiap pesan respons error atau validasi backend, tidak menyalahkan korban, dan mendukung opsi lewati pada input non-kritis.
+3. **Privasi & Anonimitas Mutlak**: Dilarang mencatat IP, User-Agent, atau data pribadi pada mode anonim (`ZeroIPAndPrivacyMiddleware`).
+4. **Validasi & Integritas Kriptografis**: Kode Kasus + PIN (di-hash dengan Argon2id/bcrypt), berkas bukti dengan hash SHA-256 + ISO 8601 UTC timestamp, dan isolasi analitik chat.
+5. **Autentikasi Fleksibel (Zero Barrier)**: Register/login adalah opsional dan tidak boleh menghalangi proses lapor anonim. Pengguna yang login memiliki akses ke endpoint "Riwayat Laporan Saya" (`/api/reports/my-reports`).
+6. **Konsistensi Status Pengembangan**: Selalu periksa matriks status implementasi di [PROJECT_SPEC.md](file:///e:/Sekul/Kuliah/RuangAman/PROJECT_SPEC.md) dan [README.md](file:///e:/Sekul/Kuliah/RuangAman/README.md) sebelum mulai mengerjakan endpoint baru.
 
 Silakan baca dokumen lengkap:
 - Matriks Status & Spesifikasi Lengkap: [PROJECT_SPEC.md](file:///e:/Sekul/Kuliah/RuangAman/PROJECT_SPEC.md)
 - Instruksi & Panduan Teknis AI: [GEMINI.md](file:///e:/Sekul/Kuliah/RuangAman/GEMINI.md)
+- Catatan Proyek & Quick Start: [README.md](file:///e:/Sekul/Kuliah/RuangAman/README.md)

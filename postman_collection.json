@@ -340,7 +340,65 @@
 					"response": []
 				},
 				{
-					"name": "Riwayat Laporan Saya (My Reports)",
+					"name": "Hak Hapus / Hapus Permanen Laporan",
+					"request": {
+						"method": "DELETE",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"case_code\": \"{{caseCode}}\",\n  \"pin\": \"{{pin}}\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/reports/delete",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "reports", "delete"]
+						},
+						"description": "Pelapor memiliki hak hapus laporan beserta bukti digitalnya dari database."
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "4. Brankas Bukti Digital (Vault)",
+			"item": [
+				{
+					"name": "Unggah Bukti Pra-Lapor",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "formdata",
+							"formdata": [
+								{
+									"key": "evidence_file",
+									"type": "file",
+									"src": [],
+									"description": "File gambar/bukti yang ingin diunggah ke brankas rahasia sebelum laporan formal dibuat."
+								}
+							]
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/vault/upload",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "vault", "upload"]
+						},
+						"description": "Korban dapat mengamankan bukti terlebih dahulu dan sistem akan membalas dengan `vault_key`."
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "5. Chat Terikat Kasus",
+			"item": [
+				{
+					"name": "Ambil Riwayat Chat (Pelapor/Satgas)",
 					"request": {
 						"auth": {
 							"type": "bearer",
@@ -355,11 +413,305 @@
 						"method": "GET",
 						"header": [],
 						"url": {
-							"raw": "{{baseUrl}}/api/reports/my-reports",
+							"raw": "{{baseUrl}}/api/chat/messages?case_code={{caseCode}}&pin={{pin}}",
 							"host": ["{{baseUrl}}"],
-							"path": ["api", "reports", "my-reports"]
+							"path": ["api", "chat", "messages"],
+							"query": [
+								{
+									"key": "case_code",
+									"value": "{{caseCode}}"
+								},
+								{
+									"key": "pin",
+									"value": "{{pin}}",
+									"description": "PIN hanya wajib jika diakses oleh pelapor tanpa akun"
+								}
+							]
 						},
-						"description": "Melihat seluruh daftar laporan yang pernah diajukan oleh pengguna yang sedang login."
+						"description": "Mengambil pesan dari laporan tertentu. Otorisasi bisa dari parameter `case_code` + `pin` (Pelapor anonim) ATAU header `Authorization` (Satgas)."
+					},
+					"response": []
+				},
+				{
+					"name": "Kirim Pesan Chat",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"case_code\": \"{{caseCode}}\",\n  \"pin\": \"{{pin}}\",\n  \"message\": \"Tolong sampaikan perkembangan lebih lanjut, terima kasih.\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/chat/send",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "chat", "send"]
+						},
+						"description": "Mengirimkan pesan obrolan dua arah yang aman dari pelacakan dan analitik."
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "6. Fitur Publik Tambahan",
+			"item": [
+				{
+					"name": "Dapatkan Heatmap Rawan (Peta Panas)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/public/heatmap",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "public", "heatmap"]
+						},
+						"description": "Mengembalikan daftar agregasi titik rawan jika sudah memenuhi batas minimum pelaporan (k-anonymity)."
+					},
+					"response": []
+				},
+				{
+					"name": "Dapatkan Modul Edukasi Hak",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/public/education",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "public", "education"]
+						},
+						"description": "Mengambil pedoman edukasi publik (SOP, Hak Korban, Jenis Kekerasan)."
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "7. Panel Satgas (Protected)",
+			"item": [
+				{
+					"name": "Ambil Daftar Laporan (Dashboard)",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/satgas/reports?priority=Darurat / Kritis&status=Diterima",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "satgas", "reports"],
+							"query": [
+								{
+									"key": "priority",
+									"value": "Darurat / Kritis",
+									"description": "Opsional"
+								},
+								{
+									"key": "status",
+									"value": "Diterima",
+									"description": "Opsional"
+								}
+							]
+						},
+						"description": "Mengambil daftar laporan yang bisa difilter (Wajib JWT Satgas)."
+					},
+					"response": []
+				},
+				{
+					"name": "Rincian Laporan Kasus",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/satgas/reports/{{caseCode}}",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "satgas", "reports", "{{caseCode}}"]
+						},
+						"description": "Melihat informasi lengkap detail insiden termasuk log catatan rahasia Satgas."
+					},
+					"response": []
+				},
+				{
+					"name": "Pembaruan Status Penanganan",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"case_code\": \"{{caseCode}}\",\n  \"status\": \"Ditinjau\",\n  \"verification_status\": \"Verifikasi Tahap 1 Selesai\",\n  \"public_note\": \"Satgas sedang mendalami informasi laporan ini.\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/satgas/reports/update-status",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "satgas", "reports", "update-status"]
+						},
+						"description": "Memperbarui status kasus yang akan langsung terlihat oleh pelapor."
+					},
+					"response": []
+				},
+				{
+					"name": "Tambah Catatan Rahasia Investigasi",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"case_code\": \"{{caseCode}}\",\n  \"note\": \"Saya sudah mengecek lokasi kejadian dan benar ada CCTV di area yang disebutkan.\",\n  \"verification_flag\": \"VALID\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/satgas/reports/notes",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "satgas", "reports", "notes"]
+						},
+						"description": "Catatan ini tidak dapat dibaca oleh pelapor anonim, khusus untuk internal Satgas."
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "8. Panel Super Admin (Protected)",
+			"item": [
+				{
+					"name": "Statistik Metrik Agregat",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/admin/stats",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "admin", "stats"]
+						},
+						"description": "Menampilkan laporan analitik jumlah kasus tanpa membuka data privasi apa pun (Wajib JWT Super Admin)."
+					},
+					"response": []
+				},
+				{
+					"name": "Daftar Anggota Satgas",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/admin/users",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "admin", "users"]
+						},
+						"description": "Mengambil daftar staf di sistem."
+					},
+					"response": []
+				},
+				{
+					"name": "Buka/Tutup Akses (Toggle) Satgas",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"user_id\": \"usr_12345678\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/admin/users/toggle",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "admin", "users", "toggle"]
+						},
+						"description": "Menyalakan atau mematikan status `is_active` sebuah akun staf."
 					},
 					"response": []
 				}

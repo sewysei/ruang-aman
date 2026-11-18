@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -70,4 +71,42 @@ func GetClaims(r *http.Request) *security.JWTClaims {
 		}
 	}
 	return nil
+}
+
+// RequireRole membatasi akses handler hanya untuk pengguna login dengan peran (RBAC) tertentu
+func RequireRole(allowedRoles ...string) func(http.HandlerFunc) http.HandlerFunc {
+	return func(next http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			claims := GetClaims(r)
+			if claims == nil {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusUnauthorized)
+				json.NewEncoder(w).Encode(map[string]interface{}{
+					"success": false,
+					"message": "Sesi tidak ditemukan atau telah berakhir. Harap login terlebih dahulu.",
+				})
+				return
+			}
+
+			hasRole := false
+			for _, role := range allowedRoles {
+				if claims.Role == role {
+					hasRole = true
+					break
+				}
+			}
+
+			if !hasRole {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusForbidden)
+				json.NewEncoder(w).Encode(map[string]interface{}{
+					"success": false,
+					"message": "Akses ditolak: peran Anda tidak memiliki hak untuk melakukan tindakan ini.",
+				})
+				return
+			}
+
+			next.ServeHTTP(w, r)
+		}
+	}
 }

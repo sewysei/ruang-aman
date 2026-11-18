@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strings"
 	"sync"
 	"time"
 
@@ -26,20 +27,26 @@ type Store struct {
 
 // inMemoryFallback digunakan hanya jika Neon DB gagal terhubung (misalnya saat pengembangan awal)
 type inMemoryFallback struct {
-	Reports   map[string]models.Report
-	Users     map[string]models.User
-	AuditLogs []models.AuditLog
-	Directory []models.HelpDirectoryItem
+	Reports       map[string]models.Report
+	Users         map[string]models.User
+	AuditLogs     []models.AuditLog
+	Directory     []models.HelpDirectoryItem
+	InternalNotes map[string][]models.InternalNote
+	ChatMessages  map[string][]models.ChatMessage
+	EvidenceFiles map[string][]models.EvidenceFile
 }
 
 func NewStore(cfg *config.Config) (*Store, error) {
 	s := &Store{
 		cfg: cfg,
 		memory: &inMemoryFallback{
-			Reports:   make(map[string]models.Report),
-			Users:     make(map[string]models.User),
-			AuditLogs: make([]models.AuditLog, 0),
-			Directory: make([]models.HelpDirectoryItem, 0),
+			Reports:       make(map[string]models.Report),
+			Users:         make(map[string]models.User),
+			AuditLogs:     make([]models.AuditLog, 0),
+			Directory:     make([]models.HelpDirectoryItem, 0),
+			InternalNotes: make(map[string][]models.InternalNote),
+			ChatMessages:  make(map[string][]models.ChatMessage),
+			EvidenceFiles: make(map[string][]models.EvidenceFile),
 		},
 	}
 
@@ -180,6 +187,14 @@ func (s *Store) migrate() error {
 			service_hour VARCHAR(50),
 			description TEXT,
 			is_emergency BOOLEAN DEFAULT FALSE
+		);`,
+		`CREATE TABLE IF NOT EXISTS internal_notes (
+			id VARCHAR(50) PRIMARY KEY,
+			case_code VARCHAR(20) REFERENCES reports(case_code) ON DELETE CASCADE,
+			author_name VARCHAR(100) NOT NULL,
+			note TEXT NOT NULL,
+			verification_flag VARCHAR(50),
+			created_at_iso VARCHAR(50) NOT NULL
 		);`,
 	}
 
@@ -350,7 +365,13 @@ func (s *Store) CreateReport(r *models.Report) error {
 
 func (s *Store) SaveEvidenceFile(ef *models.EvidenceFile) error {
 	if s.db == nil {
-		// Abaikan untuk memori sementara
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		key := ef.CaseCode
+		if key == "" {
+			key = ef.VaultOwnerKey
+		}
+		s.memory.EvidenceFiles[key] = append(s.memory.EvidenceFiles[key], *ef)
 		return nil
 	}
 	_, err := s.db.Exec(`INSERT INTO evidence_files (id, case_code, vault_owner_key, file_name, file_url, cloudinary_public_id, mime_type, file_size, sha256_hash, uploaded_at_iso, is_client_encrypted, encryption_iv, description, storage_provider)
@@ -411,6 +432,20 @@ func (s *Store) GetReportByCaseCode(caseCode string) (*models.Report, error) {
 		}
 	}
 
+	// Fetch Internal Notes
+	noteRows, _ := s.db.Query(`SELECT id, case_code, author_name, note, verification_flag, created_at_iso FROM internal_notes WHERE case_code = $1 ORDER BY created_at_iso ASC`, caseCode)
+	if noteRows != nil {
+		defer noteRows.Close()
+		for noteRows.Next() {
+			var n models.InternalNote
+			var flag sql.NullString
+			if noteRows.Scan(&n.ID, &n.CaseCode, &n.AuthorName, &n.Note, &flag, &n.CreatedAtISO) == nil {
+				n.VerificationFlag = flag.String
+				r.InternalNotes = append(r.InternalNotes, n)
+			}
+		}
+	}
+
 	return &r, nil
 }
 
@@ -445,7 +480,13 @@ func (s *Store) GetReportsByAccountHash(accountHash string) ([]models.Report, er
 
 func (s *Store) SaveChatMessage(c *models.ChatMessage) error {
 	c.CreatedAtISO = time.Now().UTC().Format(time.RFC3339)
+	if c.ID == "" {
+		c.ID = security.GenerateID("msg")
+	}
 	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.memory.ChatMessages[c.CaseCode] = append(s.memory.ChatMessages[c.CaseCode], *c)
 		return nil
 	}
 	_, err := s.db.Exec(`INSERT INTO chat_messages (id, case_code, sender_role, sender_alias, message, disguised_title, created_at_iso) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
@@ -455,7 +496,13 @@ func (s *Store) SaveChatMessage(c *models.ChatMessage) error {
 
 func (s *Store) GetChatMessages(caseCode string) ([]models.ChatMessage, error) {
 	if s.db == nil {
-		return []models.ChatMessage{}, nil
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		msgs := s.memory.ChatMessages[caseCode]
+		if msgs == nil {
+			return []models.ChatMessage{}, nil
+		}
+		return msgs, nil
 	}
 	rows, err := s.db.Query(`SELECT id, case_code, sender_role, sender_alias, message, disguised_title, created_at_iso FROM chat_messages WHERE case_code = $1 ORDER BY created_at_iso ASC`, caseCode)
 	if err != nil {
@@ -489,27 +536,592 @@ func (s *Store) AppendAuditLog(actorID, actorName, actorRole, action, targetCase
 }
 
 func (s *Store) GetHelpDirectory() ([]models.HelpDirectoryItem, error) {
+	return s.GetHelpDirectoryFiltered("", "")
+}
+
+func (s *Store) GetHelpDirectoryFiltered(category, city string) ([]models.HelpDirectoryItem, error) {
 	if s.db == nil {
 		s.mu.RLock()
 		defer s.mu.RUnlock()
-		return s.memory.Directory, nil
+		var res []models.HelpDirectoryItem
+		for _, d := range s.memory.Directory {
+			if category != "" && !strings.EqualFold(d.Category, category) {
+				continue
+			}
+			if city != "" && !strings.Contains(strings.ToLower(d.CityOrUnit), strings.ToLower(city)) {
+				continue
+			}
+			res = append(res, d)
+		}
+		return res, nil
 	}
-	rows, err := s.db.Query(`SELECT id, name, category, city_or_unit, phone, whatsapp, service_hour, description, is_emergency FROM help_directory ORDER BY is_emergency DESC, name ASC`)
+
+	query := `SELECT id, name, category, city_or_unit, phone, whatsapp, service_hour, description, is_emergency FROM help_directory WHERE 1=1`
+	var args []interface{}
+	idx := 1
+
+	if category != "" {
+		query += fmt.Sprintf(" AND LOWER(category) = LOWER($%d)", idx)
+		args = append(args, category)
+		idx++
+	}
+	if city != "" {
+		query += fmt.Sprintf(" AND LOWER(city_or_unit) LIKE LOWER($%d)", idx)
+		args = append(args, "%"+city+"%")
+		idx++
+	}
+
+	query += ` ORDER BY is_emergency DESC, name ASC`
+
+	rows, err := s.db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
+
 	var res []models.HelpDirectoryItem
 	for rows.Next() {
 		var h models.HelpDirectoryItem
-		// Scan ...
-		var city, wa, sh, desc sql.NullString
-		if err := rows.Scan(&h.ID, &h.Name, &h.Category, &city, &h.Phone, &wa, &sh, &desc, &h.IsEmergency); err == nil {
-			h.CityOrUnit = city.String
+		var cityUnit, wa, sh, desc sql.NullString
+		if err := rows.Scan(&h.ID, &h.Name, &h.Category, &cityUnit, &h.Phone, &wa, &sh, &desc, &h.IsEmergency); err == nil {
+			h.CityOrUnit = cityUnit.String
 			h.Whatsapp = wa.String
 			h.ServiceHour = sh.String
 			h.Description = desc.String
 			res = append(res, h)
+		}
+	}
+	return res, nil
+}
+
+// GetAllReports mengembalikan seluruh laporan untuk Admin Satgas / Super Admin dengan filter opsional
+func (s *Store) GetAllReports(status, priority, category string) ([]models.Report, error) {
+	if s.db == nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		var res []models.Report
+		for _, r := range s.memory.Reports {
+			if status != "" && !strings.EqualFold(r.Status, status) {
+				continue
+			}
+			if priority != "" && !strings.EqualFold(r.PriorityLevel, priority) {
+				continue
+			}
+			if category != "" && !strings.EqualFold(r.IncidentCategory, category) {
+				continue
+			}
+			res = append(res, r)
+		}
+		return res, nil
+	}
+
+	query := `SELECT id, case_code, reporter_type, witness_relation, privacy_mode,
+		contact_name, contact_channel, incident_category, incident_time_range, time_of_day_band, campus_area, location_detail,
+		perpetrator_relation, description, immediate_threat, power_imbalance, repeat_abuse, vulnerable_victim,
+		risk_score, priority_level, status, verification_status, external_consent, consent_scope, created_at_iso, updated_at_iso
+		FROM reports WHERE 1=1`
+	var args []interface{}
+	idx := 1
+
+	if status != "" {
+		query += fmt.Sprintf(" AND LOWER(status) = LOWER($%d)", idx)
+		args = append(args, status)
+		idx++
+	}
+	if priority != "" {
+		query += fmt.Sprintf(" AND LOWER(priority_level) = LOWER($%d)", idx)
+		args = append(args, priority)
+		idx++
+	}
+	if category != "" {
+		query += fmt.Sprintf(" AND LOWER(incident_category) = LOWER($%d)", idx)
+		args = append(args, category)
+		idx++
+	}
+
+	query += ` ORDER BY 
+		CASE 
+			WHEN priority_level = 'Darurat / Kritis' THEN 1
+			WHEN priority_level = 'Tinggi' THEN 2
+			WHEN priority_level = 'Sedang' THEN 3
+			ELSE 4
+		END, created_at_iso DESC`
+
+	rows, err := s.db.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var res []models.Report
+	for rows.Next() {
+		var r models.Report
+		var contactName, contactChannel, witnessRel, timeBand, locDetail, perpRel, verStatus, consentScope sql.NullString
+		err := rows.Scan(&r.ID, &r.CaseCode, &r.ReporterType, &witnessRel, &r.PrivacyMode,
+			&contactName, &contactChannel, &r.IncidentCategory, &r.IncidentTimeRange, &timeBand, &r.CampusArea, &locDetail,
+			&perpRel, &r.Description, &r.ImmediateThreat, &r.PowerImbalance, &r.RepeatAbuse, &r.VulnerableVictim,
+			&r.RiskScore, &r.PriorityLevel, &r.Status, &verStatus, &r.ExternalConsent, &consentScope, &r.CreatedAtISO, &r.UpdatedAtISO)
+		if err == nil {
+			r.WitnessRelation = witnessRel.String
+			r.ContactName = contactName.String
+			r.ContactChannel = contactChannel.String
+			r.TimeOfDayBand = timeBand.String
+			r.LocationDetail = locDetail.String
+			r.PerpetratorRelation = perpRel.String
+			r.VerificationStatus = verStatus.String
+			r.ConsentScope = consentScope.String
+			res = append(res, r)
+		}
+	}
+	return res, nil
+}
+
+// UpdateReportStatus memperbarui tahapan penanganan kasus dan mencatat riwayat tindakan
+func (s *Store) UpdateReportStatus(caseCode, newStatus, publicNote, updatedBy, verificationStatus string) error {
+	now := time.Now().UTC().Format(time.RFC3339)
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		r, ok := s.memory.Reports[caseCode]
+		if !ok {
+			return errors.New("laporan tidak ditemukan")
+		}
+		if newStatus != "" {
+			r.Status = newStatus
+		}
+		if verificationStatus != "" {
+			r.VerificationStatus = verificationStatus
+		}
+		r.UpdatedAtISO = now
+		r.StatusHistory = append(r.StatusHistory, models.StatusHistoryItem{
+			ID:           security.GenerateID("hst"),
+			CaseCode:     caseCode,
+			Status:       r.Status,
+			PublicNote:   publicNote,
+			UpdatedBy:    updatedBy,
+			UpdatedAtISO: now,
+		})
+		s.memory.Reports[caseCode] = r
+		return nil
+	}
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if verificationStatus != "" && newStatus != "" {
+		_, err = tx.Exec(`UPDATE reports SET status = $1, verification_status = $2, updated_at_iso = $3 WHERE case_code = $4`,
+			newStatus, verificationStatus, now, caseCode)
+	} else if newStatus != "" {
+		_, err = tx.Exec(`UPDATE reports SET status = $1, updated_at_iso = $2 WHERE case_code = $3`,
+			newStatus, now, caseCode)
+	} else if verificationStatus != "" {
+		_, err = tx.Exec(`UPDATE reports SET verification_status = $1, updated_at_iso = $2 WHERE case_code = $3`,
+			verificationStatus, now, caseCode)
+	}
+	if err != nil {
+		return err
+	}
+
+	if newStatus != "" || publicNote != "" {
+		shID := security.GenerateID("hst")
+		currentStatus := newStatus
+		if currentStatus == "" {
+			_ = tx.QueryRow(`SELECT status FROM reports WHERE case_code = $1`, caseCode).Scan(&currentStatus)
+		}
+		_, err = tx.Exec(`INSERT INTO status_histories (id, case_code, status, public_note, updated_by, updated_at_iso) VALUES ($1,$2,$3,$4,$5,$6)`,
+			shID, caseCode, currentStatus, publicNote, updatedBy, now)
+		if err != nil {
+			return err
+		}
+	}
+
+	return tx.Commit()
+}
+
+// AddInternalNote menambahkan catatan rahasia internal Satgas
+func (s *Store) AddInternalNote(note *models.InternalNote) error {
+	note.CreatedAtISO = time.Now().UTC().Format(time.RFC3339)
+	if note.ID == "" {
+		note.ID = security.GenerateID("not")
+	}
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.memory.InternalNotes[note.CaseCode] = append(s.memory.InternalNotes[note.CaseCode], *note)
+		if note.VerificationFlag != "" {
+			if r, ok := s.memory.Reports[note.CaseCode]; ok {
+				r.VerificationStatus = note.VerificationFlag
+				r.UpdatedAtISO = note.CreatedAtISO
+				s.memory.Reports[note.CaseCode] = r
+			}
+		}
+		return nil
+	}
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	_, err = tx.Exec(`INSERT INTO internal_notes (id, case_code, author_name, note, verification_flag, created_at_iso) VALUES ($1,$2,$3,$4,$5,$6)`,
+		note.ID, note.CaseCode, note.AuthorName, note.Note, note.VerificationFlag, note.CreatedAtISO)
+	if err != nil {
+		return err
+	}
+
+	if note.VerificationFlag != "" {
+		_, err = tx.Exec(`UPDATE reports SET verification_status = $1, updated_at_iso = $2 WHERE case_code = $3`,
+			note.VerificationFlag, note.CreatedAtISO, note.CaseCode)
+		if err != nil {
+			return err
+		}
+	}
+
+	return tx.Commit()
+}
+
+// GetInternalNotes mengambil daftar catatan internal kasus
+func (s *Store) GetInternalNotes(caseCode string) ([]models.InternalNote, error) {
+	if s.db == nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		notes := s.memory.InternalNotes[caseCode]
+		if notes == nil {
+			return []models.InternalNote{}, nil
+		}
+		return notes, nil
+	}
+
+	rows, err := s.db.Query(`SELECT id, case_code, author_name, note, verification_flag, created_at_iso FROM internal_notes WHERE case_code = $1 ORDER BY created_at_iso ASC`, caseCode)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var res []models.InternalNote
+	for rows.Next() {
+		var n models.InternalNote
+		var flag sql.NullString
+		if err := rows.Scan(&n.ID, &n.CaseCode, &n.AuthorName, &n.Note, &flag, &n.CreatedAtISO); err == nil {
+			n.VerificationFlag = flag.String
+			res = append(res, n)
+		}
+	}
+	return res, nil
+}
+
+// GetAllUsers mengembalikan seluruh akun pengguna untuk panel Super Admin
+func (s *Store) GetAllUsers() ([]models.User, error) {
+	if s.db == nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		var res []models.User
+		for _, u := range s.memory.Users {
+			uClean := u
+			uClean.PasswordHash = ""
+			res = append(res, uClean)
+		}
+		return res, nil
+	}
+
+	rows, err := s.db.Query(`SELECT id, username, display_name, email, phone, role, unit, is_active, created_at_iso FROM users ORDER BY created_at_iso DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var res []models.User
+	for rows.Next() {
+		var u models.User
+		var email, phone, unit sql.NullString
+		if err := rows.Scan(&u.ID, &u.Username, &u.DisplayName, &email, &phone, &u.Role, &unit, &u.IsActive, &u.CreatedAt); err == nil {
+			u.Email = email.String
+			u.Phone = phone.String
+			u.Unit = unit.String
+			res = append(res, u)
+		}
+	}
+	return res, nil
+}
+
+// ToggleUserActive mengubah status aktif anggota Satgas
+func (s *Store) ToggleUserActive(userID string) (bool, error) {
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for uname, u := range s.memory.Users {
+			if u.ID == userID {
+				u.IsActive = !u.IsActive
+				s.memory.Users[uname] = u
+				return u.IsActive, nil
+			}
+		}
+		return false, errors.New("pengguna tidak ditemukan")
+	}
+
+	var newStatus bool
+	err := s.db.QueryRow(`UPDATE users SET is_active = NOT is_active WHERE id = $1 RETURNING is_active`, userID).Scan(&newStatus)
+	return newStatus, err
+}
+
+// GetAdminStats menghitung statistik metrik agregat kampus tanpa memuat data pribadi (Zero PII)
+func (s *Store) GetAdminStats() (map[string]interface{}, error) {
+	stats := map[string]interface{}{
+		"total_reports":          0,
+		"status_distribution":    map[string]int{},
+		"priority_distribution":  map[string]int{},
+		"category_distribution":  map[string]int{},
+		"immediate_threat_count": 0,
+		"total_satgas_users":     0,
+	}
+
+	if s.db == nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		total := len(s.memory.Reports)
+		stats["total_reports"] = total
+		stMap := make(map[string]int)
+		prMap := make(map[string]int)
+		catMap := make(map[string]int)
+		threatCount := 0
+
+		for _, r := range s.memory.Reports {
+			stMap[r.Status]++
+			prMap[r.PriorityLevel]++
+			catMap[r.IncidentCategory]++
+			if r.ImmediateThreat {
+				threatCount++
+			}
+		}
+		stats["status_distribution"] = stMap
+		stats["priority_distribution"] = prMap
+		stats["category_distribution"] = catMap
+		stats["immediate_threat_count"] = threatCount
+
+		satgasCount := 0
+		for _, u := range s.memory.Users {
+			if u.Role == models.RoleSatgas || u.Role == models.RoleSuperAdmin {
+				satgasCount++
+			}
+		}
+		stats["total_satgas_users"] = satgasCount
+		return stats, nil
+	}
+
+	var total int
+	_ = s.db.QueryRow(`SELECT COUNT(*) FROM reports`).Scan(&total)
+	stats["total_reports"] = total
+
+	var threatCount int
+	_ = s.db.QueryRow(`SELECT COUNT(*) FROM reports WHERE immediate_threat = true`).Scan(&threatCount)
+	stats["immediate_threat_count"] = threatCount
+
+	var satgasCount int
+	_ = s.db.QueryRow(`SELECT COUNT(*) FROM users WHERE role IN ('satgas', 'super_admin') AND is_active = true`).Scan(&satgasCount)
+	stats["total_satgas_users"] = satgasCount
+
+	// Status distribution
+	stMap := make(map[string]int)
+	if rows, err := s.db.Query(`SELECT status, COUNT(*) FROM reports GROUP BY status`); err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var st string
+			var c int
+			if rows.Scan(&st, &c) == nil {
+				stMap[st] = c
+			}
+		}
+	}
+	stats["status_distribution"] = stMap
+
+	// Priority distribution
+	prMap := make(map[string]int)
+	if rows, err := s.db.Query(`SELECT priority_level, COUNT(*) FROM reports GROUP BY priority_level`); err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var pr string
+			var c int
+			if rows.Scan(&pr, &c) == nil {
+				prMap[pr] = c
+			}
+		}
+	}
+	stats["priority_distribution"] = prMap
+
+	// Category distribution
+	catMap := make(map[string]int)
+	if rows, err := s.db.Query(`SELECT incident_category, COUNT(*) FROM reports GROUP BY incident_category`); err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var cat string
+			var c int
+			if rows.Scan(&cat, &c) == nil {
+				catMap[cat] = c
+			}
+		}
+	}
+	stats["category_distribution"] = catMap
+
+	return stats, nil
+}
+
+// DeleteReport menghapus laporan beserta seluruh bukti dan riwayatnya (Hak Hapus Korban)
+func (s *Store) DeleteReport(caseCode string) error {
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if _, ok := s.memory.Reports[caseCode]; !ok {
+			return errors.New("laporan tidak ditemukan")
+		}
+		delete(s.memory.Reports, caseCode)
+		delete(s.memory.InternalNotes, caseCode)
+		delete(s.memory.ChatMessages, caseCode)
+		delete(s.memory.EvidenceFiles, caseCode)
+		return nil
+	}
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	_, _ = tx.Exec(`DELETE FROM evidence_files WHERE case_code = $1`, caseCode)
+	_, _ = tx.Exec(`DELETE FROM internal_notes WHERE case_code = $1`, caseCode)
+	_, _ = tx.Exec(`DELETE FROM chat_messages WHERE case_code = $1`, caseCode)
+	_, _ = tx.Exec(`DELETE FROM status_histories WHERE case_code = $1`, caseCode)
+
+	res, err := tx.Exec(`DELETE FROM reports WHERE case_code = $1`, caseCode)
+	if err != nil {
+		return err
+	}
+	rowsAffected, _ := res.RowsAffected()
+	if rowsAffected == 0 {
+		return errors.New("laporan tidak ditemukan")
+	}
+
+	return tx.Commit()
+}
+
+// GetHeatmapData mengagregasi data lokasi rawan dengan ambang batas privasi k-anonymity
+func (s *Store) GetHeatmapData(kThreshold int) (*models.HeatmapResponse, error) {
+	if kThreshold <= 0 {
+		kThreshold = 5
+	}
+
+	resp := &models.HeatmapResponse{
+		KAnonymityThreshold: kThreshold,
+		VisibleAreas:        make([]models.HeatmapPoint, 0),
+		PrivacyNotice:       fmt.Sprintf("Sesuai prinsip privasi k-anonymity, hanya area kampus dengan minimal %d laporan yang ditampilkan secara agregat. Laporan di area lainnya disamarkan ke dalam agregat umum untuk mencegah identifikasi korban.", kThreshold),
+	}
+
+	if s.db == nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		areaCount := make(map[string]int)
+		for _, r := range s.memory.Reports {
+			area := strings.TrimSpace(r.CampusArea)
+			if area == "" {
+				area = "Area Kampus Umum"
+			}
+			areaCount[area]++
+			resp.TotalReports++
+		}
+
+		for area, count := range areaCount {
+			if count >= kThreshold {
+				resp.VisibleAreas = append(resp.VisibleAreas, models.HeatmapPoint{
+					CampusArea:      area,
+					ReportCount:     count,
+					MeetsKAnonymity: true,
+					RiskLevel:       computeAreaRiskLevel(count),
+				})
+			} else {
+				resp.MaskedAreasCount++
+				resp.MaskedReportsTotal += count
+			}
+		}
+		return resp, nil
+	}
+
+	rows, err := s.db.Query(`SELECT COALESCE(NULLIF(TRIM(campus_area), ''), 'Area Kampus Umum') as area, COUNT(*) as cnt FROM reports GROUP BY area ORDER BY cnt DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var area string
+		var count int
+		if err := rows.Scan(&area, &count); err == nil {
+			resp.TotalReports += count
+			if count >= kThreshold {
+				resp.VisibleAreas = append(resp.VisibleAreas, models.HeatmapPoint{
+					CampusArea:      area,
+					ReportCount:     count,
+					MeetsKAnonymity: true,
+					RiskLevel:       computeAreaRiskLevel(count),
+				})
+			} else {
+				resp.MaskedAreasCount++
+				resp.MaskedReportsTotal += count
+			}
+		}
+	}
+
+	return resp, nil
+}
+
+func computeAreaRiskLevel(count int) string {
+	if count >= 15 {
+		return "Kritis / Rawan Tinggi"
+	} else if count >= 10 {
+		return "Tinggi"
+	} else if count >= 5 {
+		return "Sedang"
+	}
+	return "Rendah"
+}
+
+// ClaimVaultFiles menghubungkan berkas bukti pra-lapor ke kode kasus yang baru diterbitkan
+func (s *Store) ClaimVaultFiles(vaultKey, caseCode string) ([]models.EvidenceFile, error) {
+	if vaultKey == "" {
+		return nil, nil
+	}
+
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		files := s.memory.EvidenceFiles[vaultKey]
+		for i := range files {
+			files[i].CaseCode = caseCode
+			files[i].VaultOwnerKey = ""
+		}
+		s.memory.EvidenceFiles[caseCode] = append(s.memory.EvidenceFiles[caseCode], files...)
+		delete(s.memory.EvidenceFiles, vaultKey)
+		return files, nil
+	}
+
+	_, err := s.db.Exec(`UPDATE evidence_files SET case_code = $1, vault_owner_key = '' WHERE vault_owner_key = $2`, caseCode, vaultKey)
+	if err != nil {
+		return nil, err
+	}
+
+	rows, err := s.db.Query(`SELECT id, case_code, file_name, file_url, cloudinary_public_id, mime_type, file_size, sha256_hash, uploaded_at_iso, is_client_encrypted, encryption_iv, description, storage_provider FROM evidence_files WHERE case_code = $1`, caseCode)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var res []models.EvidenceFile
+	for rows.Next() {
+		var ef models.EvidenceFile
+		if err := rows.Scan(&ef.ID, &ef.CaseCode, &ef.FileName, &ef.FileURL, &ef.CloudinaryPublicID, &ef.MimeType, &ef.FileSize, &ef.SHA256Hash, &ef.UploadedAtISO, &ef.IsClientEncrypted, &ef.EncryptionIV, &ef.Description, &ef.StorageProvider); err == nil {
+			res = append(res, ef)
 		}
 	}
 	return res, nil
