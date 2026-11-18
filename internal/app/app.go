@@ -41,33 +41,35 @@ func New() (*App, error) {
 	mux := http.NewServeMux()
 
 	// 1. Root & Health Check Endpoint
-	mux.HandleFunc("/", publicHandler.HealthCheck)
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" && r.URL.Path != "" {
+			http.NotFound(w, r)
+			return
+		}
+		publicHandler.HealthCheck(w, r)
+	})
 
-	// 2. Sub-Router API Endpoints
-	apiMux := http.NewServeMux()
-	apiMux.HandleFunc("/api/directory", publicHandler.GetDirectory)          // GET: Direktori Kontak Bantuan
-	apiMux.HandleFunc("/api/reports/create", reportHandler.CreateReport)     // POST: Buat Laporan Baru (Tamu/Login)
-	apiMux.HandleFunc("/api/reports/track", reportHandler.TrackStatus)       // POST: Cek Status Laporan via Kode Kasus + PIN
-	apiMux.HandleFunc("/api/reports/my-reports", reportHandler.GetMyReports) // GET: Riwayat Seluruh Laporan Milik Akun Login
-	apiMux.HandleFunc("/api/auth/register", authHandler.Register)            // POST: Registrasi Akun Pelapor Baru (Opsional)
-	apiMux.HandleFunc("/api/auth/login", authHandler.Login)                  // POST: Login Pengguna / Satgas
+	// 2. API Endpoints
+	mux.HandleFunc("/api/directory", publicHandler.GetDirectory)          // GET: Direktori Kontak Bantuan
+	mux.HandleFunc("/api/reports/create", reportHandler.CreateReport)     // POST: Buat Laporan Baru (Tamu/Login)
+	mux.HandleFunc("/api/reports/track", reportHandler.TrackStatus)       // POST: Cek Status Laporan via Kode Kasus + PIN
+	mux.HandleFunc("/api/reports/my-reports", reportHandler.GetMyReports) // GET: Riwayat Seluruh Laporan Milik Akun Login
+	mux.HandleFunc("/api/auth/register", authHandler.Register)            // POST: Registrasi Akun Pelapor Baru (Opsional)
+	mux.HandleFunc("/api/auth/login", authHandler.Login)                  // POST: Login Pengguna / Satgas
 
 	// Fallback baca berkas upload jika disimpan di lokal
-	apiMux.Handle("/uploads/", http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads"))))
+	mux.Handle("/uploads/", http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads"))))
 
-	// Rantai Middleware: CORS -> Zero-IP / Privacy -> JWT Auth
-	secureAPIHandler := middleware.CORSMiddleware(
+	// Rantai Middleware untuk seluruh aplikasi: CORS -> Zero-IP / Privacy -> JWT Auth
+	secureHandler := middleware.CORSMiddleware(
 		middleware.ZeroIPAndPrivacyMiddleware(
-			middleware.OptionalAuthMiddleware(cfg.JWTSecret, apiMux),
+			middleware.OptionalAuthMiddleware(cfg.JWTSecret, mux),
 		),
 	)
-
-	mux.Handle("/api/", secureAPIHandler)
-	mux.Handle("/uploads/", secureAPIHandler)
 
 	return &App{
 		Config:  cfg,
 		Store:   store,
-		Handler: mux,
+		Handler: secureHandler,
 	}, nil
 }

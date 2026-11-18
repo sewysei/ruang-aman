@@ -3,6 +3,7 @@ package handler
 import (
 	"log"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 
@@ -25,6 +26,36 @@ func getApp() (*app.App, error) {
 	return application, initErr
 }
 
+// resolvePath mengekstrak path asli yang dikirimkan oleh klien (browser / Postman)
+// menghindari masalah rewrite internal Vercel yang mengubah path menjadi '/api/index.go'
+func resolvePath(r *http.Request) string {
+	// 1. Cek header Vercel untuk URI asli
+	if fwd := r.Header.Get("x-forwarded-uri"); fwd != "" {
+		if idx := strings.Index(fwd, "?"); idx != -1 {
+			return fwd[:idx]
+		}
+		return fwd
+	}
+
+	if invoke := r.Header.Get("x-invoke-path"); invoke != "" {
+		return invoke
+	}
+
+	// 2. Ambil dari RequestURI jika bukan berkas biner/skrip internal
+	if r.RequestURI != "" && !strings.Contains(r.RequestURI, "index.go") {
+		if parsed, err := url.ParseRequestURI(r.RequestURI); err == nil && parsed.Path != "" {
+			return parsed.Path
+		}
+	}
+
+	// 3. Fallback ke URL.Path jika bersih
+	if r.URL != nil && r.URL.Path != "" && !strings.Contains(r.URL.Path, "index.go") {
+		return r.URL.Path
+	}
+
+	return "/"
+}
+
 // Handler adalah fungsi entrypoint resmi yang dipanggil oleh Vercel Serverless Function
 func Handler(w http.ResponseWriter, r *http.Request) {
 	a, err := getApp()
@@ -35,17 +66,9 @@ func Handler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Normalisasi path jika Vercel me-rewrite URL melalui header proxy
-	if matchedPath := r.Header.Get("x-matched-path"); matchedPath != "" {
-		r.URL.Path = matchedPath
-	} else if forwardUri := r.Header.Get("x-forwarded-uri"); forwardUri != "" {
-		// Bersihkan query string jika ada pada URI
-		if idx := strings.Index(forwardUri, "?"); idx != -1 {
-			r.URL.Path = forwardUri[:idx]
-		} else {
-			r.URL.Path = forwardUri
-		}
-	}
+	// Set URL Path yang bersih agar dikenali oleh Router Go
+	targetPath := resolvePath(r)
+	r.URL.Path = targetPath
 
 	a.Handler.ServeHTTP(w, r)
 }
