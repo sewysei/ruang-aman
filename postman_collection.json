@@ -8,7 +8,7 @@
 	"variable": [
 		{
 			"key": "baseUrl",
-			"value": "https://ruang-aman-backend.vercel.app/",
+			"value": "https://ruang-aman-backend.vercel.app",
 			"type": "string",
 			"description": "Ganti dengan https://ruang-aman-backend.vercel.app saat menguji di Vercel"
 		},
