@@ -8,7 +8,7 @@
 	"variable": [
 		{
 			"key": "baseUrl",
-			"value": "http://localhost:5000",
+			"value": "https://ruang-aman-backend.vercel.app/",
 			"type": "string",
 			"description": "Ganti dengan https://ruang-aman-backend.vercel.app saat menguji di Vercel"
 		},
@@ -40,8 +40,12 @@
 						"header": [],
 						"url": {
 							"raw": "{{baseUrl}}/",
-							"host": ["{{baseUrl}}"],
-							"path": [""]
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								""
+							]
 						},
 						"description": "Mengecek apakah server API dan Zero-Knowledge Privacy sudah aktif."
 					},
@@ -54,8 +58,13 @@
 						"header": [],
 						"url": {
 							"raw": "{{baseUrl}}/api/directory",
-							"host": ["{{baseUrl}}"],
-							"path": ["api", "directory"]
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"directory"
+							]
 						},
 						"description": "Mengambil daftar kontak darurat, Satgas PPKS, konselor, dan hotline resmi."
 					},
@@ -99,8 +108,14 @@
 						},
 						"url": {
 							"raw": "{{baseUrl}}/api/auth/register",
-							"host": ["{{baseUrl}}"],
-							"path": ["api", "auth", "register"]
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"auth",
+								"register"
+							]
 						},
 						"description": "Mendaftarkan akun pelapor baru. Token JWT otomatis disimpan ke variabel collection {{token}}."
 					},
@@ -139,8 +154,14 @@
 						},
 						"url": {
 							"raw": "{{baseUrl}}/api/auth/login",
-							"host": ["{{baseUrl}}"],
-							"path": ["api", "auth", "login"]
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"auth",
+								"login"
+							]
 						},
 						"description": "Login akun. Untuk login akun bawaan Satgas bisa gunakan username: 'satgas_pusat' dan password: 'satgas123'."
 					},
@@ -244,8 +265,14 @@
 						},
 						"url": {
 							"raw": "{{baseUrl}}/api/reports/create",
-							"host": ["{{baseUrl}}"],
-							"path": ["api", "reports", "create"]
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"reports",
+								"create"
+							]
 						},
 						"description": "Mengirimkan laporan baru. Respon berisi case_code dan pin yang otomatis disimpan ke variabel collection."
 					},
@@ -309,8 +336,14 @@
 						},
 						"url": {
 							"raw": "{{baseUrl}}/api/reports/create",
-							"host": ["{{baseUrl}}"],
-							"path": ["api", "reports", "create"]
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"reports",
+								"create"
+							]
 						},
 						"description": "Laporan yang dibuat saat login akan langsung tersimpan ke 'Riwayat Laporan Saya'."
 					},
@@ -332,8 +365,14 @@
 						},
 						"url": {
 							"raw": "{{baseUrl}}/api/reports/track",
-							"host": ["{{baseUrl}}"],
-							"path": ["api", "reports", "track"]
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"reports",
+								"track"
+							]
 						},
 						"description": "Melacak status penanganan kasus menggunakan Kode Kasus + PIN (rate-limited anti brute force)."
 					},
@@ -355,8 +394,14 @@
 						},
 						"url": {
 							"raw": "{{baseUrl}}/api/reports/delete",
-							"host": ["{{baseUrl}}"],
-							"path": ["api", "reports", "delete"]
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"reports",
+								"delete"
+							]
 						},
 						"description": "Pelapor memiliki hak hapus laporan beserta bukti digitalnya dari database."
 					},
@@ -385,8 +430,14 @@
 						},
 						"url": {
 							"raw": "{{baseUrl}}/api/vault/upload",
-							"host": ["{{baseUrl}}"],
-							"path": ["api", "vault", "upload"]
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"vault",
+								"upload"
+							]
 						},
 						"description": "Korban dapat mengamankan bukti terlebih dahulu dan sistem akan membalas dengan `vault_key`."
 					},
@@ -414,8 +465,14 @@
 						"header": [],
 						"url": {
 							"raw": "{{baseUrl}}/api/chat/messages?case_code={{caseCode}}&pin={{pin}}",
-							"host": ["{{baseUrl}}"],
-							"path": ["api", "chat", "messages"],
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"chat",
+								"messages"
+							],
 							"query": [
 								{
 									"key": "case_code",
@@ -458,8 +515,14 @@
 						},
 						"url": {
 							"raw": "{{baseUrl}}/api/chat/send",
-							"host": ["{{baseUrl}}"],
-							"path": ["api", "chat", "send"]
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"chat",
+								"send"
+							]
 						},
 						"description": "Mengirimkan pesan obrolan dua arah yang aman dari pelacakan dan analitik."
 					},
@@ -477,8 +540,14 @@
 						"header": [],
 						"url": {
 							"raw": "{{baseUrl}}/api/public/heatmap",
-							"host": ["{{baseUrl}}"],
-							"path": ["api", "public", "heatmap"]
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"public",
+								"heatmap"
+							]
 						},
 						"description": "Mengembalikan daftar agregasi titik rawan jika sudah memenuhi batas minimum pelaporan (k-anonymity)."
 					},
@@ -491,8 +560,14 @@
 						"header": [],
 						"url": {
 							"raw": "{{baseUrl}}/api/public/education",
-							"host": ["{{baseUrl}}"],
-							"path": ["api", "public", "education"]
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"public",
+								"education"
+							]
 						},
 						"description": "Mengambil pedoman edukasi publik (SOP, Hak Korban, Jenis Kekerasan)."
 					},
@@ -520,8 +595,14 @@
 						"header": [],
 						"url": {
 							"raw": "{{baseUrl}}/api/satgas/reports?priority=Darurat / Kritis&status=Diterima",
-							"host": ["{{baseUrl}}"],
-							"path": ["api", "satgas", "reports"],
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"satgas",
+								"reports"
+							],
 							"query": [
 								{
 									"key": "priority",
@@ -556,8 +637,15 @@
 						"header": [],
 						"url": {
 							"raw": "{{baseUrl}}/api/satgas/reports/{{caseCode}}",
-							"host": ["{{baseUrl}}"],
-							"path": ["api", "satgas", "reports", "{{caseCode}}"]
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"satgas",
+								"reports",
+								"{{caseCode}}"
+							]
 						},
 						"description": "Melihat informasi lengkap detail insiden termasuk log catatan rahasia Satgas."
 					},
@@ -589,8 +677,15 @@
 						},
 						"url": {
 							"raw": "{{baseUrl}}/api/satgas/reports/update-status",
-							"host": ["{{baseUrl}}"],
-							"path": ["api", "satgas", "reports", "update-status"]
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"satgas",
+								"reports",
+								"update-status"
+							]
 						},
 						"description": "Memperbarui status kasus yang akan langsung terlihat oleh pelapor."
 					},
@@ -622,8 +717,15 @@
 						},
 						"url": {
 							"raw": "{{baseUrl}}/api/satgas/reports/notes",
-							"host": ["{{baseUrl}}"],
-							"path": ["api", "satgas", "reports", "notes"]
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"satgas",
+								"reports",
+								"notes"
+							]
 						},
 						"description": "Catatan ini tidak dapat dibaca oleh pelapor anonim, khusus untuk internal Satgas."
 					},
@@ -651,8 +753,14 @@
 						"header": [],
 						"url": {
 							"raw": "{{baseUrl}}/api/admin/stats",
-							"host": ["{{baseUrl}}"],
-							"path": ["api", "admin", "stats"]
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"admin",
+								"stats"
+							]
 						},
 						"description": "Menampilkan laporan analitik jumlah kasus tanpa membuka data privasi apa pun (Wajib JWT Super Admin)."
 					},
@@ -675,8 +783,14 @@
 						"header": [],
 						"url": {
 							"raw": "{{baseUrl}}/api/admin/users",
-							"host": ["{{baseUrl}}"],
-							"path": ["api", "admin", "users"]
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"admin",
+								"users"
+							]
 						},
 						"description": "Mengambil daftar staf di sistem."
 					},
@@ -708,8 +822,15 @@
 						},
 						"url": {
 							"raw": "{{baseUrl}}/api/admin/users/toggle",
-							"host": ["{{baseUrl}}"],
-							"path": ["api", "admin", "users", "toggle"]
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"admin",
+								"users",
+								"toggle"
+							]
 						},
 						"description": "Menyalakan atau mematikan status `is_active` sebuah akun staf."
 					},
