@@ -189,3 +189,36 @@ func (h *ReportHandler) TrackStatus(w http.ResponseWriter, r *http.Request) {
 		"evidence_count": len(report.EvidenceFiles),
 	})
 }
+
+// GetMyReports mengembalikan seluruh riwayat laporan milik pengguna yang sedang login
+func (h *ReportHandler) GetMyReports(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	claims := middleware.GetClaims(r)
+	if claims == nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success": false,
+			"message": "Silakan login terlebih dahulu untuk mengakses riwayat laporan Anda.",
+		})
+		return
+	}
+
+	accountHash := security.HashAccountForProtectedReport(claims.UserID, h.cfg.AccountHashSalt)
+	reports, err := h.store.GetReportsByAccountHash(accountHash)
+	if err != nil {
+		http.Error(w, "Gagal mengambil riwayat laporan", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"success": true,
+		"count":   len(reports),
+		"data":    reports,
+	})
+}

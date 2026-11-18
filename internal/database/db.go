@@ -259,6 +259,35 @@ func (s *Store) GetUserByUsername(username string) (*models.User, error) {
 	return u, nil
 }
 
+// CreateUser mendaftarkan pengguna baru ke database atau in-memory fallback
+func (s *Store) CreateUser(u *models.User) error {
+	u.CreatedAt = time.Now().UTC().Format(time.RFC3339)
+	if u.ID == "" {
+		u.ID = security.GenerateID("usr")
+	}
+	if u.Role == "" {
+		u.Role = models.RolePelapor
+	}
+	u.IsActive = true
+
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if _, exists := s.memory.Users[u.Username]; exists {
+			return errors.New("username sudah digunakan")
+		}
+		s.memory.Users[u.Username] = *u
+		return nil
+	}
+
+	_, err := s.db.Exec(`INSERT INTO users (
+		id, username, display_name, email, phone, password_hash, role, unit, is_active, disguised_notification, history_lock_pin_set, created_at_iso
+	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+		u.ID, u.Username, u.DisplayName, u.Email, u.Phone, u.PasswordHash, u.Role, u.Unit, u.IsActive, u.DisguisedNotification, u.HistoryLockPINSet, u.CreatedAt)
+
+	return err
+}
+
 // CreateReport menyimpan laporan baru dan mengembalikan objek lengkap dengan EvidenceFiles & StatusHistory
 func (s *Store) CreateReport(r *models.Report) error {
 	r.CreatedAtISO = time.Now().UTC().Format(time.RFC3339)
