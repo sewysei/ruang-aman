@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"net/url"
-	"strings"
 	"sync"
 
 	"ruangaman/internal/app"
@@ -27,37 +25,9 @@ func getApp() (*app.App, error) {
 	return application, initErr
 }
 
-// resolvePath mengekstrak path asli yang dikirimkan oleh klien (browser / Postman)
-// menghindari masalah rewrite internal Vercel yang mengubah path menjadi '/api/index.go'
-func resolvePath(r *http.Request) string {
-	// 1. Cek header Vercel untuk URI asli
-	if fwd := r.Header.Get("x-forwarded-uri"); fwd != "" {
-		if idx := strings.Index(fwd, "?"); idx != -1 {
-			return fwd[:idx]
-		}
-		return fwd
-	}
-
-	if invoke := r.Header.Get("x-invoke-path"); invoke != "" {
-		return invoke
-	}
-
-	// 2. Ambil dari RequestURI jika bukan berkas biner/skrip internal
-	if r.RequestURI != "" && !strings.Contains(r.RequestURI, "index.go") {
-		if parsed, err := url.ParseRequestURI(r.RequestURI); err == nil && parsed.Path != "" {
-			return parsed.Path
-		}
-	}
-
-	// 3. Fallback ke URL.Path jika bersih
-	if r.URL != nil && r.URL.Path != "" && !strings.Contains(r.URL.Path, "index.go") {
-		return r.URL.Path
-	}
-
-	return "/"
-}
-
-// Handler adalah fungsi entrypoint resmi yang dipanggil oleh Vercel Serverless Function
+// Handler adalah fungsi entrypoint resmi yang dipanggil oleh Vercel Serverless Function.
+// Di Vercel, r.URL.Path sudah berisi path asli dari klien secara otomatis
+// (misalnya "/" atau "/api/directory") — tidak perlu dimanipulasi.
 func Handler(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		if rec := recover(); rec != nil {
@@ -72,13 +42,9 @@ func Handler(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusInternalServerError)
-		w.Write([]byte(`{"success":false,"message":"Inisialisasi server gagal: ` + err.Error() + `"}`))
+		w.Write([]byte(`{"success":false,"message":"` + err.Error() + `"}`))
 		return
 	}
-
-	// Set URL Path yang bersih agar dikenali oleh Router Go
-	targetPath := resolvePath(r)
-	r.URL.Path = targetPath
 
 	a.Handler.ServeHTTP(w, r)
 }

@@ -41,13 +41,7 @@ func New() (*App, error) {
 	mux := http.NewServeMux()
 
 	// 1. Root & Health Check Endpoint
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/" && r.URL.Path != "" {
-			http.NotFound(w, r)
-			return
-		}
-		publicHandler.HealthCheck(w, r)
-	})
+	mux.HandleFunc("/", publicHandler.HealthCheck)
 
 	// 2. API Endpoints
 	mux.HandleFunc("/api/directory", publicHandler.GetDirectory)          // GET: Direktori Kontak Bantuan
