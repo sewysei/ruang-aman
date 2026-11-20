@@ -37,6 +37,10 @@ func New() (*App, error) {
 	authHandler := handlers.NewAuthHandler(store, cfg)
 	reportHandler := handlers.NewReportHandler(store, cfg, cldService)
 	publicHandler := handlers.NewPublicHandler(store)
+	vaultHandler := handlers.NewVaultHandler(store, cldService)
+	chatHandler := handlers.NewChatHandler(store)
+	satgasHandler := handlers.NewSatgasHandler(store)
+	adminHandler := handlers.NewAdminHandler(store)
 
 	mux := http.NewServeMux()
 
@@ -50,6 +54,27 @@ func New() (*App, error) {
 	mux.HandleFunc("/api/reports/my-reports", reportHandler.GetMyReports) // GET: Riwayat Seluruh Laporan Milik Akun Login
 	mux.HandleFunc("/api/auth/register", authHandler.Register)            // POST: Registrasi Akun Pelapor Baru (Opsional)
 	mux.HandleFunc("/api/auth/login", authHandler.Login)                  // POST: Login Pengguna / Satgas
+	mux.HandleFunc("/api/vault/upload", vaultHandler.UploadPreReportEvidence)
+	mux.HandleFunc("/api/chat/messages", chatHandler.GetMessages)
+	mux.HandleFunc("/api/chat/send", chatHandler.SendMessage)
+
+	// Panel Satgas: hanya dapat diakses oleh Satgas atau Super Admin.
+	mux.HandleFunc("GET /api/satgas/reports",
+		middleware.RequireRole("satgas", "super_admin")(satgasHandler.GetReports))
+	mux.HandleFunc("GET /api/satgas/reports/{case_code}",
+		middleware.RequireRole("satgas", "super_admin")(satgasHandler.GetReportDetail))
+	mux.HandleFunc("POST /api/satgas/reports/update-status",
+		middleware.RequireRole("satgas", "super_admin")(satgasHandler.UpdateStatus))
+	mux.HandleFunc("POST /api/satgas/reports/notes",
+		middleware.RequireRole("satgas", "super_admin")(satgasHandler.AddNote))
+
+	// Panel Super Admin: hanya dapat diakses oleh Super Admin.
+	mux.HandleFunc("GET /api/admin/users",
+		middleware.RequireRole("super_admin")(adminHandler.GetUsers))
+	mux.HandleFunc("POST /api/admin/users/toggle",
+		middleware.RequireRole("super_admin")(adminHandler.ToggleUser))
+	mux.HandleFunc("GET /api/admin/stats",
+		middleware.RequireRole("super_admin")(adminHandler.GetStats))
 
 	// Fallback baca berkas upload jika disimpan di lokal
 	mux.Handle("/uploads/", http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads"))))
