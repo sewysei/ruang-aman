@@ -270,11 +270,15 @@ func (s *Store) GetUserByUsername(username string) (*models.User, error) {
 	}
 
 	u := &models.User{}
+	var email, phone, unit sql.NullString
 	err := s.db.QueryRow(`SELECT id, username, display_name, email, phone, password_hash, role, unit, is_active, disguised_notification, history_lock_pin_set, created_at_iso FROM users WHERE username = $1`, username).
-		Scan(&u.ID, &u.Username, &u.DisplayName, &u.Email, &u.Phone, &u.PasswordHash, &u.Role, &u.Unit, &u.IsActive, &u.DisguisedNotification, &u.HistoryLockPINSet, &u.CreatedAt)
+		Scan(&u.ID, &u.Username, &u.DisplayName, &email, &phone, &u.PasswordHash, &u.Role, &unit, &u.IsActive, &u.DisguisedNotification, &u.HistoryLockPINSet, &u.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
+	u.Email = email.String
+	u.Phone = phone.String
+	u.Unit = unit.String
 	return u, nil
 }
 
@@ -393,19 +397,31 @@ func (s *Store) GetReportByCaseCode(caseCode string) (*models.Report, error) {
 
 	var r models.Report
 	var needsBytes []byte
+	var witnessRel, acctHash, contactName, contactChan, timeBand, campusArea, locDetail, perpRel, chronNarrative, verStatus, consentScope sql.NullString
 	err := s.db.QueryRow(`SELECT id, case_code, pin_hash, reporter_type, witness_relation, privacy_mode, reporter_account_hash,
 		contact_name, contact_channel, incident_category, incident_time_range, time_of_day_band, campus_area, location_detail,
 		perpetrator_relation, description, chronology_narrative, support_needs, immediate_threat, power_imbalance,
 		repeat_abuse, vulnerable_victim, risk_score, priority_level, status, verification_status, external_consent, consent_scope, created_at_iso, updated_at_iso
 		FROM reports WHERE case_code = $1`, caseCode).
-		Scan(&r.ID, &r.CaseCode, &r.PINHash, &r.ReporterType, &r.WitnessRelation, &r.PrivacyMode, &r.ReporterAccountHash,
-			&r.ContactName, &r.ContactChannel, &r.IncidentCategory, &r.IncidentTimeRange, &r.TimeOfDayBand, &r.CampusArea, &r.LocationDetail,
-			&r.PerpetratorRelation, &r.Description, &r.ChronologyNarrative, &needsBytes, &r.ImmediateThreat, &r.PowerImbalance,
-			&r.RepeatAbuse, &r.VulnerableVictim, &r.RiskScore, &r.PriorityLevel, &r.Status, &r.VerificationStatus, &r.ExternalConsent, &r.ConsentScope, &r.CreatedAtISO, &r.UpdatedAtISO)
+		Scan(&r.ID, &r.CaseCode, &r.PINHash, &r.ReporterType, &witnessRel, &r.PrivacyMode, &acctHash,
+			&contactName, &contactChan, &r.IncidentCategory, &r.IncidentTimeRange, &timeBand, &campusArea, &locDetail,
+			&perpRel, &r.Description, &chronNarrative, &needsBytes, &r.ImmediateThreat, &r.PowerImbalance,
+			&r.RepeatAbuse, &r.VulnerableVictim, &r.RiskScore, &r.PriorityLevel, &r.Status, &verStatus, &r.ExternalConsent, &consentScope, &r.CreatedAtISO, &r.UpdatedAtISO)
 
 	if err != nil {
 		return nil, err
 	}
+	r.WitnessRelation = witnessRel.String
+	r.ReporterAccountHash = acctHash.String
+	r.ContactName = contactName.String
+	r.ContactChannel = contactChan.String
+	r.TimeOfDayBand = timeBand.String
+	r.CampusArea = campusArea.String
+	r.LocationDetail = locDetail.String
+	r.PerpetratorRelation = perpRel.String
+	r.ChronologyNarrative = chronNarrative.String
+	r.VerificationStatus = verStatus.String
+	r.ConsentScope = consentScope.String
 	if len(needsBytes) > 0 {
 		_ = json.Unmarshal(needsBytes, &r.SupportNeeds)
 	}
