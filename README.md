@@ -1,71 +1,95 @@
-# Ruang Aman (Safe Space) - Backend API
+# Ruang Aman - Backend API
 
-Backend REST API Server untuk platform **Ruang Aman**: Sistem Pelaporan, Pendampingan, dan Dokumentasi Aman untuk Penanganan Kasus Kekerasan Seksual di Lingkungan Kampus / Institusi Pendidikan.
+Backend REST API Go untuk pelaporan, pendampingan, dokumentasi aman, dan penanganan kasus kekerasan seksual di lingkungan kampus/institusi pendidikan.
 
-> **Catatan Cakupan (Scope)**: Repositori ini berfokus khusus pada pengembangan **Backend REST API (Go)**. Antarmuka pengguna (Frontend UI / Web / PWA) merupakan aplikasi klien terpisah yang mengonsumsi endpoint dari API ini.
+Repositori ini hanya mencakup backend. Frontend Web/PWA diperlakukan sebagai aplikasi klien terpisah.
 
----
+## Dokumentasi
 
-## 📌 Dokumentasi & Aturan Proyek
-- 📖 **Spesifikasi Teknis & Matriks Status Backend API**: [PROJECT_SPEC.md](file:///e:/Sekul/Kuliah/RuangAman/PROJECT_SPEC.md)
-- 🤖 **Instruksi Khusus AI Assistant & Coding Guidelines**: [GEMINI.md](file:///e:/Sekul/Kuliah/RuangAman/GEMINI.md) / [AGENTS.md](file:///e:/Sekul/Kuliah/RuangAman/AGENTS.md)
-- 📬 **Koleksi Postman API**: [postman_collection.json](file:///e:/Sekul/Kuliah/RuangAman/postman_collection.json)
+- [PROJECT_SPEC.md](PROJECT_SPEC.md) - status implementasi dan matriks spesifikasi
+- [GEMINI.md](GEMINI.md) - aturan pengembangan dan trauma-informed design
+- [AGENTS.md](AGENTS.md) - instruksi otomatis untuk AI agent
+- [API_INTEGRATION.md](API_INTEGRATION.md) - kontrak API untuk integrasi frontend
+- [postman_collection.json](postman_collection.json) - koleksi Postman
 
----
+## Cara Menjalankan
 
-## 📊 Matriks Status Implementasi Endpoint Backend API
+### Lokal
 
-### 1. Manajemen Pengguna dan Peran (RBAC)
-- [x] **Akses Pelapor / Korban**: Endpoint `/api/reports/create`, `/api/reports/track`, `/api/reports/my-reports`, `/api/auth/register`, `/api/auth/login`.
-- [x] **Pelaporan Saksi / Pendamping**: Backend mendukung `reporter_type: witness` & `witness_relation`.
-- [x] **Model & Autentikasi Admin Satgas & Super Admin**: Hashing bcrypt/Argon2id, JWT Auth, peran RBAC (`pelapor`, `saksi`, `satgas`, `super_admin`).
-- [x] **Endpoint Panel Satgas**: `GET /api/satgas/reports` (filter status & prioritas), `GET /api/satgas/reports/{case_code}`, `POST /api/satgas/reports/update-status`, `POST /api/satgas/reports/notes`.
-- [x] **Endpoint Panel Super Admin**: `GET /api/admin/users`, `POST /api/admin/users/toggle`, `GET /api/admin/stats` (statistik agregat).
-- [x] **Manajemen Direktori Layanan**: `POST /api/admin/directory`, `PUT /api/admin/directory/{id}`, `DELETE /api/admin/directory/{id}` khusus Super Admin.
-
-### 2. Fitur Inti (MVP Backend)
-- [x] **Mode Lapor Anonim vs Teridentifikasi**: Penanganan `privacy_mode` (`anonim`, `anonim_terlindung`, `teridentifikasi`).
-- [x] **Generator Kode Kasus (`RA-XXXX-XXXX`) & PIN Rahasia**: Hashing Argon2id / bcrypt dengan rate limiter anti brute-force.
-- [x] **Formulir Laporan Terpandu**: Endpoint multipart `/api/reports/create` (kategori, waktu, lokasi, relasi pelaku, narasi, bukti).
-- [x] **Pelacakan Status Real-Time**: Endpoint `/api/reports/track` via Kode Kasus + PIN rahasia.
-- [x] **Autentikasi Akun Fleksibel (Zero Barrier)**: Register & login bersifat opsional; pelaporan anonim tidak mewajibkan akun.
-- [x] **Dasbor Riwayat Laporan Saya**: Endpoint `/api/reports/my-reports` berbasis hash HMAC akun.
-- [x] **Direktori Bantuan**: Endpoint `/api/directory` (kontak Satgas, psikolog, hotline darurat).
-- [x] **Chat Aman Dua Arah Kasus**: Endpoint `GET /api/chat/messages` dan `POST /api/chat/send` berbasis Kode Kasus + PIN / JWT Satgas.
-- [x] **Endpoint Edukasi Publik**: `GET /api/public/education` (panduan hak korban, ragam kekerasan, dan SOP kampus).
-- [x] **Artikel Edukasi**: `GET /api/articles` dan `GET /api/articles/{id}` untuk materi publik; `POST/PUT/DELETE /api/admin/articles/{id}` khusus Super Admin. Tersedia 10 artikel dummy dan dapat difilter dengan `?category=`.
-
-### 3. Inovasi & Keamanan Data
-- [x] **Hash Kriptografis SHA-256 & Cap Waktu ISO 8601 UTC**: Validasi integritas setiap berkas bukti di backend.
-- [x] **Penyimpanan Berkas Bukti**: Integrasi Cloudinary Storage dengan fallback penyimpanan lokal.
-- [x] **Penilai Risiko & Triase Otomatis**: Algoritma `security.CalculateTriageScore` otomatis menghitung bobot urgensi kasus.
-- [x] **Dukungan Metadata Enkripsi Klien**: Penyimpanan flag `is_client_encrypted` & `encryption_iv` berkas bukti.
-- [x] **Brankas Bukti Digital Mandiri (Pra-Lapor)**: Endpoint `POST /api/vault/upload` untuk menyimpan bukti sebelum pelaporan resmi.
-- [x] **Peta Panas Anonim (Heatmap)**: Endpoint `GET /api/public/heatmap` agregasi area rawan dengan *k-anonymity* (min. 5 laporan).
-- [x] **Hak Hapus & Penarikan Laporan**: Endpoint `DELETE /api/reports/delete` oleh pelapor (Kode Kasus + PIN).
-
-### 4. Keamanan, Privasi, & Infrastruktur
-- [x] **Minimasi Data (Zero IP Logging)**: Middleware `ZeroIPAndPrivacyMiddleware` otomatis menghapus IP, User-Agent, dan header pelacak.
-- [x] **Kriptografi & Storage**: TLS, Object Storage Cloudinary, Argon2id, bcrypt, JWT, anti-caching header.
-- [x] **Log Audit Akses Admin (Tamper-proof)**: Pencatatan append-only audit trail dengan rantai hash kriptografis (`AppendAuditLog`).
-- [x] **Gerbang Persetujuan Eksplisit Korban**: Validasi field `external_consent` & `consent_scope` di backend.
-- [x] **Isolasi Analitik Chat**: Header keamanan khusus chat (`X-Analytics-Isolated: true`, CSP ketat).
-- [x] **Dual-Mode Deployment**: Dukungan server mandiri lokal (Port 5000 / auto-fallback) dan Vercel Serverless Function (`api/index.go`).
-
----
-
-## 🚀 Cara Menjalankan Backend API
-
-### 1. Lokal (Local Development)
 ```bash
-# Pastikan konfigurasi .env sudah sesuai
+# Pastikan konfigurasi environment sudah tersedia
 go run main.go
-# Server berjalan di http://localhost:5000
 ```
 
-### 2. Deployment Vercel Serverless
-Backend dikonfigurasi melalui `vercel.json` dan entrypoint `api/index.go`.
+Server mencoba port dari konfigurasi, lalu port cadangan `5000`, `8888`, `9000`, `4000`, atau `3000`.
+
+```text
+http://localhost:<port>
+```
+
+### Vercel Serverless
+
+Entrypoint: `api/index.go`
+
 ```bash
 git push origin main
 ```
-Live URL: `https://ruang-aman-backend.vercel.app`
+
+Live URL default proyek: `https://ruang-aman-backend.vercel.app`
+
+## Daftar Endpoint Aktif
+
+| Metode | Endpoint | Akses |
+|---|---|---|
+| GET | `/` | Publik, health check |
+| GET | `/api/directory?category=&city=` | Publik |
+| POST | `/api/auth/register` | Publik |
+| POST | `/api/auth/login` | Publik |
+| POST | `/api/reports/create` | Publik atau JWT |
+| POST | `/api/reports/track` | Kode kasus + PIN |
+| GET | `/api/reports/my-reports` | JWT pelapor |
+| DELETE | `/api/reports/delete` | Kode kasus + PIN |
+| POST | `/api/vault/upload` | Publik |
+| GET | `/api/chat/messages?case_code=&pin=` | Pelapor via kode/PIN atau JWT Satgas |
+| POST | `/api/chat/send` | Pelapor via kode/PIN atau JWT |
+| GET | `/api/articles?category=` | Publik |
+| GET | `/api/articles/{id}` | Publik |
+| GET | `/api/public/education?category=` | Publik |
+| GET | `/api/public/heatmap?k=5` | Publik |
+| GET | `/api/satgas/reports?status=&priority=&category=` | JWT `satgas` atau `super_admin` |
+| GET | `/api/satgas/reports/{case_code}` | JWT `satgas` atau `super_admin` |
+| POST | `/api/satgas/reports/update-status` | JWT `satgas` atau `super_admin` |
+| POST | `/api/satgas/reports/notes` | JWT `satgas` atau `super_admin` |
+| GET | `/api/admin/users` | JWT `super_admin` |
+| POST | `/api/admin/users/toggle` | JWT `super_admin` |
+| GET | `/api/admin/stats` | JWT `super_admin` |
+| POST | `/api/admin/directory` | JWT `super_admin` |
+| PUT | `/api/admin/directory/{id}` | JWT `super_admin` |
+| DELETE | `/api/admin/directory/{id}` | JWT `super_admin` |
+| POST | `/api/admin/articles` | JWT `super_admin` |
+| PUT | `/api/admin/articles/{id}` | JWT `super_admin` |
+| DELETE | `/api/admin/articles/{id}` | JWT `super_admin` |
+| GET | `/uploads/{file}` | Berkas penyimpanan lokal |
+
+## Prinsip Implementasi
+
+- Pelaporan anonim tidak memerlukan akun atau login.
+- Jangan menyimpan atau mencatat IP, User-Agent, email, atau identitas pelacak pada mode anonim.
+- PIN tidak disimpan dalam bentuk plaintext; gunakan hash PIN yang aman.
+- Bukti digital dihitung dengan SHA-256 dan diberi timestamp UTC ISO 8601.
+- Chat dikaitkan dengan kasus dan dipisahkan dari analitik pihak ketiga.
+- Aksi Satgas/Super Admin dicatat melalui rantai hash audit.
+- Respons dan validasi memakai bahasa empatik, non-victim-blaming, dan tidak memaksa.
+
+## Keamanan dan RBAC
+
+Gunakan header berikut untuk endpoint terlindungi:
+
+```http
+Authorization: Bearer <jwt>
+```
+
+- `satgas` dan `super_admin`: dapat mengakses endpoint `/api/satgas/*`.
+- `super_admin`: dapat mengakses endpoint `/api/admin/*`.
+- JWT dipublikasikan saat register/login dengan masa berlaku 48 jam.
+- CORS mengizinkan `GET, POST, PUT, DELETE, OPTIONS`.

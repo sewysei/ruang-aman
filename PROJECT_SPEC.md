@@ -1,84 +1,94 @@
-# SPESIFIKASI PROYEK & STATUS IMPLEMENTASI: RUANG AMAN (BACKEND API)
-> Platform Pelaporan, Pendampingan, dan Dokumentasi Aman untuk Penanganan Kasus Kekerasan Seksual di Lingkungan Kampus / Institusi Pendidikan.
+# Spesifikasi dan Status Implementasi Ruang Aman
 
----
+Status audit: **23 November 2026**
 
-## 1. Ringkasan & Ruang Lingkup (Scope)
-Repositori ini dikhususkan untuk pengembangan **Backend REST API Server (Go)** dari platform **Ruang Aman**. Backend ini bertindak sebagai pusat layanan data, keamanan kriptografis, alur verifikasi kasus, triase risiko otomatis, dan privasi tingkat tinggi yang melayani klien antarmuka pengguna (Frontend Web / PWA) sebagai konsumsi API terpisah.
+Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi bukti, triase risiko, chat terikat kasus, dan manajemen penanganan kekerasan seksual di kampus.
 
-### Prinsip Fundamental Arsitektur Backend:
-1. **Trauma-Informed & Non-Victim Blaming**: Respons error dan notifikasi backend dirancang empatik dan tidak menghakimi.
-2. **Zero-Knowledge Privacy & Zero IP Logging**: Sistem backend sama sekali tidak mencatat alamat IP, User-Agent, atau sidik jari jaringan pelapor pada rute anonim (`ZeroIPAndPrivacyMiddleware`).
-3. **Kriptografi & Integritas Bukti**: Hashing PIN dengan Argon2id / bcrypt, cap waktu ISO 8601 UTC, hash berkas SHA-256, rantai hash audit tamper-proof, dan enkripsi HMAC pengenal akun anonim.
-4. **Privasi Agregat (*k-anonymity*)**: Peta panas kampus hanya menampilkan statistik agregat jika memenuhi ambang batas minimum (minimal 5 laporan) agar identitas korban tidak dapat diidentifikasi secara spasial.
+## Ruang Lingkup
 
----
+- Backend REST API Go; bukan aplikasi frontend.
+- Pelaporan mendukung mode anonim, anonim terlindung, dan teridentifikasi.
+- Registrasi dan login bersifat opsional; pelaporan tetap dapat dilakukan oleh tamu.
+- Data pribadi pelapor diminimalkan, terutama pada mode anonim.
+- Bukti digital memiliki integritas SHA-256 dan metadata waktu UTC ISO 8601.
+- Tindakan administratif dicatat dalam audit trail berantai hash.
 
-## 2. Matriks Status Implementasi Endpoint Backend API
+## Matriks Endpoint
 
-Status audit terkini per **18 November 2026**:
+| Modul | Metode dan Endpoint | Status | Akses dan catatan |
+|---|---|---|---|
+| Health Check | `GET /` | Selesai | Status server dan versi. |
+| Direktori Bantuan | `GET /api/directory?category=&city=` | Selesai | Filter kategori/kota opsional. |
+| Registrasi | `POST /api/auth/register` | Selesai | Opsional; menghasilkan JWT. |
+| Login | `POST /api/auth/login` | Selesai | Mendukung role pelapor, saksi, satgas, super_admin. |
+| Buat Laporan | `POST /api/reports/create` | Selesai | `multipart/form-data`; meliputi laporan, bukti, vault key, dan triase. |
+| Pelacakan | `POST /api/reports/track` | Selesai | Membutuhkan kode kasus dan PIN; anti brute-force. |
+| Riwayat Saya | `GET /api/reports/my-reports` | Selesai | JWT; daftar berdasarkan pengenal akun HMAC. |
+| Hapus Laporan | `DELETE /api/reports/delete` | Selesai | Membutuhkan kode kasus dan PIN; menghapus laporan serta relasinya. |
+| Brankas Bukti | `POST /api/vault/upload` | Selesai | Unggah bukti pra-lapor dan menghasilkan vault token. |
+| Chat - Baca | `GET /api/chat/messages` | Selesai | Kode kasus+PIN untuk pelapor atau JWT untuk Satgas. |
+| Chat - Kirim | `POST /api/chat/send` | Selesai | Pelapor via kode/PIN atau pengguna terautentikasi. |
+| Artikel Publik | `GET /api/articles?category=` | Selesai | Daftar artikel, filter kategori opsional. |
+| Detail Artikel | `GET /api/articles/{id}` | Selesai | Detail artikel publik. |
+| Edukasi Publik | `GET /api/public/education?category=` | Selesai | Mengembalikan daftar artikel edukasi. |
+| Peta Panas | `GET /api/public/heatmap?k=5` | Selesai | Hanya area yang memenuhi ambang k-anonymity ditampilkan. |
+| Satgas - Daftar | `GET /api/satgas/reports?status=&priority=&category=` | Selesai | JWT `satgas` atau `super_admin`. |
+| Satgas - Detail | `GET /api/satgas/reports/{case_code}` | Selesai | JWT `satgas` atau `super_admin`. |
+| Satgas - Status | `POST /api/satgas/reports/update-status` | Selesai | Perbarui status dan catatan publik. |
+| Satgas - Catatan | `POST /api/satgas/reports/notes` | Selesai | Catatan internal rahasia. |
+| Admin - Pengguna | `GET /api/admin/users` | Selesai | Daftar akun; JWT `super_admin`. |
+| Admin - Toggle Pengguna | `POST /api/admin/users/toggle` | Selesai | Aktif/nonaktif akun; JWT `super_admin`. |
+| Admin - Statistik | `GET /api/admin/stats` | Selesai | Statistik agregat tanpa data pribadi. |
+| Admin - Buat Direktori | `POST /api/admin/directory` | Selesai | JWT `super_admin`. |
+| Admin - Ubah Direktori | `PUT /api/admin/directory/{id}` | Selesai | JWT `super_admin`. |
+| Admin - Hapus Direktori | `DELETE /api/admin/directory/{id}` | Selesai | JWT `super_admin`. |
+| Admin - Buat Artikel | `POST /api/admin/articles` | Selesai | JWT `super_admin`. |
+| Admin - Ubah Artikel | `PUT /api/admin/articles/{id}` | Selesai | JWT `super_admin`. |
+| Admin - Hapus Artikel | `DELETE /api/admin/articles/{id}` | Selesai | JWT `super_admin`. |
+| Berkas Lokal | `GET /uploads/{file}` | Selesai | Fallback HTTP untuk berkas yang tersimpan lokal. |
 
-| Modul / Fitur | Endpoint & Metode HTTP | Status Backend | Keterangan & Catatan Teknis |
-| :--- | :--- | :---: | :--- |
-| **Health Check** | `GET /` | ✅ Selesai | Cek status server & uptime. |
-| **Registrasi Akun (Opsional)** | `POST /api/auth/register` | ✅ Selesai | Pendaftaran akun pelapor/saksi sukarela (zero barrier). |
-| **Login Pengguna / Satgas** | `POST /api/auth/login` | ✅ Selesai | Otentikasi JWT (pelapor, satgas, super_admin). |
-| **Buat Laporan Baru** | `POST /api/reports/create` | ✅ Selesai | Menerima form multipart: narasi, kategori, bukti, kalkulasi triase skor otomatis. |
-| **Pelacakan Status Kasus** | `POST /api/reports/track` | ✅ Selesai | Cek progres status real-time via Kode Kasus + PIN dengan anti brute-force rate limiter. |
-| **Riwayat Laporan Saya** | `GET /api/reports/my-reports` | ✅ Selesai | Daftar laporan milik akun login via HMAC hash terenkripsi tanpa membuka identitas. |
-| **Direktori Bantuan** | `GET /api/directory` | ✅ Selesai | Daftar kontak Satgas, konselor psikologis, LBH, dan hotline darurat. |
-| **Panel Satgas: Daftar Laporan** | `GET /api/satgas/reports` | ✅ Selesai | Menampilkan daftar laporan dengan filter status, kategori, dan prioritas urgensi (JWT Satgas). |
-| **Panel Satgas: Detail Kasus** | `GET /api/satgas/reports/{case_code}` | ✅ Selesai | Mengambil detail lengkap kasus untuk penanganan Satgas (JWT Satgas). |
-| **Panel Satgas: Update Status** | `POST /api/satgas/reports/update-status` | ✅ Selesai | Mengubah status penanganan (`Diterima`, `Ditinjau`, `Dalam Pendampingan`, `Selesai`) + catatan publik. |
-| **Panel Satgas: Catatan Internal** | `POST /api/satgas/reports/notes` | ✅ Selesai | Menambahkan catatan verifikasi rahasia yang hanya bisa dibaca oleh Satgas. |
-| **Panel Super Admin: Manajemen Akun** | `GET /api/admin/users`, `POST /api/admin/users/toggle` | ✅ Selesai | Daftar akun Satgas & pengaktifan/penonaktifan anggota Satgas (JWT Super Admin). |
-| **Panel Super Admin: Statistik Agregat** | `GET /api/admin/stats` | ✅ Selesai | Statistik metrik kampus tanpa memuat data pribadi. |
-| **Panel Super Admin: Manajemen Layanan Bantuan** | `POST/PUT/DELETE /api/admin/directory/{id}` | ✅ Selesai | Menambah, memperbarui, dan menghapus layanan pada direktori bantuan (JWT Super Admin). |
-| **Chat Kasus: Baca Pesan** | `GET /api/chat/messages` | ✅ Selesai | Mengambil riwayat pesan obrolan rahasia berdasarkan Kode Kasus + PIN (pelapor) atau JWT (Satgas). |
-| **Chat Kasus: Kirim Pesan** | `POST /api/chat/send` | ✅ Selesai | Mengirim pesan dua arah terisolasi dari analitik pihak ketiga. |
-| **Brankas Bukti Digital Mandiri** | `POST /api/vault/upload` | ✅ Selesai | Unggah berkas bukti pra-lapor (menghasilkan vault token untuk klaim saat lapor resmi). |
-| **Peta Panas Anonim (Heatmap)** | `GET /api/public/heatmap` | ✅ Selesai | Agregasi lokasi rawan kampus dengan aturan *k-anonymity* (ambang minimum >= 5 laporan). |
-| **Hak Hapus / Tarik Laporan** | `DELETE /api/reports/delete` | ✅ Selesai | Memberikan kendali penuh kepada pelapor untuk menghapus laporan beserta seluruh bukti & riwayat. |
-| **Edukasi Hak & Alur Publik** | `GET /api/public/education` | ✅ Selesai | Menyajikan materi panduan hak korban, ragam kekerasan, dan alur SOP kampus. |
-| **Artikel Edukasi & Manajemen Konten** | `GET /api/articles`, `GET /api/articles/{id}`, `POST/PUT/DELETE /api/admin/articles/{id}` | ✅ Selesai | Daftar artikel publik berfilter kategori dan CRUD artikel khusus Super Admin. Sepuluh artikel dummy tersedia saat inisialisasi. |
+## Spesifikasi Teknis
 
----
+### Format dan Privasi
 
-## 3. Spesifikasi Teknis Endpoint Backend
+- Kode kasus menggunakan format `RA-XXXX-XXXX`.
+- PIN dibuat acak, hanya dikembalikan saat laporan dibuat, dan disimpan sebagai hash.
+- Bukti dihitung `SHA-256` serta dicatat timestamp `uploaded_at_iso` dalam format UTC.
+- Berkas mendukung penyimpanan Cloudinary dan fallback penyimpanan lokal/in-memory.
+- Mode lapor anonim tidak boleh mencatat IP, User-Agent, atau sidik jari browser.
+- Chat tidak boleh mengirim data kasus ke analitik pihak ketiga.
 
-### 3.1. Autentikasi & RBAC
-- **Peran (Roles)**:
-  - `pelapor`: Korban kekerasan seksual yang melapor sukarela.
-  - `saksi`: Pihak ketiga / pendamping yang melapor atas nama korban.
-  - `satgas`: Anggota Satuan Tugas PPKS penanganan kasus kampus.
-  - `super_admin`: Administrator sistem / Rektorat untuk monitoring kebijakan dan akun Satgas.
-- **Header Keamanan**:
-  - `Authorization: Bearer <jwt_token>` (opsional untuk rute publik/lapor, wajib untuk rute `/api/satgas/*` dan `/api/admin/*`).
+### RBAC
 
-### 3.2. Penilai Risiko & Triase Otomatis (`security.CalculateTriageScore`)
-Backend secara otomatis menghitung skor urgensi kasus (0-100) dan menentukan level prioritas:
-- Skor >= 75 atau `immediate_threat == true`: **"Darurat / Kritis"** (dinaikkan ke antrean teratas Satgas).
-- Skor 55 - 74: **"Tinggi"**.
-- Skor 35 - 54: **"Sedang"**.
-- Skor < 35: **"Standar"**.
+- `pelapor`: akses riwayat akun dan laporan teridentifikasi milik akun.
+- `saksi`: dapat membuat laporan dengan relasi saksi.
+- `satgas`: akses `/api/satgas/*`.
+- `super_admin`: akses `/api/satgas/*` dan seluruh `/api/admin/*`.
 
-### 3.3. Integritas Bukti & Penyimpanan Berkas
-- Setiap bukti yang diterima via multipart diproses ke Cloudinary Storage (atau fallback folder lokal).
-- Dihitung `sha256_hash` dari payload berkas dan dicatat `uploaded_at_iso` (ISO 8601 UTC).
-- Field `is_client_encrypted` dan `encryption_iv` didukung di database untuk berkas yang dienkripsi browser.
+Token menggunakan header `Authorization: Bearer <jwt>`, masa berlaku 48 jam.
 
-### 3.4. Log Audit Anti-Manipulasi (Tamper-Proof Audit Trail)
-Setiap tindakan administratif Satgas dan Super Admin dicatat dalam tabel `audit_logs` dengan rantai hash SHA-256 (`ComputeAuditIntegrityHash`):
+### Triase Otomatis
+
+Skor triase berkisar 0-100:
+
+| Kondisi | Prioritas |
+|---|---|
+| Skor >= 75 atau ancaman segera | `Darurat / Kritis` |
+| Skor 55-74 | `Tinggi` |
+| Skor 35-54 | `Sedang` |
+| Skor < 35 | `Standar` |
+
+### Integritas Audit
+
+Setiap tindakan administratif dicatat pada audit trail dengan rantai hash:
+
 ```text
-integrity_hash = SHA256(prev_hash | actor_id | action | target_case_code | details | created_at_iso)
+SHA256(prev_hash | actor_id | action | target_case_code | details | created_at_iso)
 ```
 
----
+## Deployment
 
-## 4. Status Penyelesaian Backend (100% Selesai)
-Seluruh paket handler telah selesai diimplementasikan:
-1. ✅ **Paket Handler Satgas (`internal/handlers/satgas_handler.go`)**
-2. ✅ **Paket Handler Admin (`internal/handlers/admin_handler.go`)**
-3. ✅ **Paket Handler Chat Kasus (`internal/handlers/chat_handler.go`)**
-4. ✅ **Paket Handler Brankas Bukti (`internal/handlers/vault_handler.go`)**
-5. ✅ **Peta Panas & Fitur Publik (`internal/handlers/public_handler.go`)**
+- Jalankan lokal menggunakan `main.go` dan `internal/app/app.go`.
+- Jalankan serverless melalui `api/index.go`.
+- Konfigurasi CORS mendukung `GET, POST, PUT, DELETE, OPTIONS`.
+- Middleware global menerapkan CORS, perlindungan privasi, dan autentikasi opsional.
