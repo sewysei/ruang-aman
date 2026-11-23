@@ -146,6 +146,17 @@ type HelpDirectoryItem struct {
 	IsEmergency bool   `json:"is_emergency"`
 }
 
+type Article struct {
+	ID               string `json:"id"`
+	Category         string `json:"category"`
+	Title            string `json:"title"`
+	ShortDescription string `json:"short_description"`
+	Content          string `json:"content"`
+	ReadTimeMinutes  int    `json:"read_time_minutes"`
+	CreatedAtISO     string `json:"created_at_iso"`
+	UpdatedAtISO     string `json:"updated_at_iso"`
+}
+
 type SystemSettings struct {
 	InstitutionName      string `json:"institution_name"`
 	RetentionDays        int    `json:"retention_days"`

@@ -41,6 +41,7 @@ func New() (*App, error) {
 	chatHandler := handlers.NewChatHandler(store)
 	satgasHandler := handlers.NewSatgasHandler(store)
 	adminHandler := handlers.NewAdminHandler(store)
+	articleHandler := handlers.NewArticleHandler(store)
 
 	mux := http.NewServeMux()
 
@@ -57,6 +58,9 @@ func New() (*App, error) {
 	mux.HandleFunc("/api/vault/upload", vaultHandler.UploadPreReportEvidence)
 	mux.HandleFunc("/api/chat/messages", chatHandler.GetMessages)
 	mux.HandleFunc("/api/chat/send", chatHandler.SendMessage)
+	mux.HandleFunc("GET /api/articles", articleHandler.GetArticles)
+	mux.HandleFunc("GET /api/articles/{id}", articleHandler.GetArticle)
+	mux.HandleFunc("GET /api/public/education", articleHandler.GetArticles)
 
 	// Panel Satgas: hanya dapat diakses oleh Satgas atau Super Admin.
 	mux.HandleFunc("GET /api/satgas/reports",
@@ -75,6 +79,12 @@ func New() (*App, error) {
 		middleware.RequireRole("super_admin")(adminHandler.ToggleUser))
 	mux.HandleFunc("GET /api/admin/stats",
 		middleware.RequireRole("super_admin")(adminHandler.GetStats))
+	mux.HandleFunc("POST /api/admin/articles",
+		middleware.RequireRole("super_admin")(articleHandler.CreateArticle))
+	mux.HandleFunc("PUT /api/admin/articles/{id}",
+		middleware.RequireRole("super_admin")(articleHandler.UpdateArticle))
+	mux.HandleFunc("DELETE /api/admin/articles/{id}",
+		middleware.RequireRole("super_admin")(articleHandler.DeleteArticle))
 
 	// Fallback baca berkas upload jika disimpan di lokal
 	mux.Handle("/uploads/", http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads"))))

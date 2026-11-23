@@ -32,6 +32,7 @@ Backend REST API Server untuk platform **Ruang Aman**: Sistem Pelaporan, Pendamp
 - [x] **Direktori Bantuan**: Endpoint `/api/directory` (kontak Satgas, psikolog, hotline darurat).
 - [x] **Chat Aman Dua Arah Kasus**: Endpoint `GET /api/chat/messages` dan `POST /api/chat/send` berbasis Kode Kasus + PIN / JWT Satgas.
 - [x] **Endpoint Edukasi Publik**: `GET /api/public/education` (panduan hak korban, ragam kekerasan, dan SOP kampus).
+- [x] **Artikel Edukasi**: `GET /api/articles` dan `GET /api/articles/{id}` untuk materi publik; `POST/PUT/DELETE /api/admin/articles/{id}` khusus Super Admin. Tersedia 10 artikel dummy dan dapat difilter dengan `?category=`.
 
 ### 3. Inovasi & Keamanan Data
 - [x] **Hash Kriptografis SHA-256 & Cap Waktu ISO 8601 UTC**: Validasi integritas setiap berkas bukti di backend.

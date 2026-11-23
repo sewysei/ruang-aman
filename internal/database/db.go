@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -31,6 +32,7 @@ type inMemoryFallback struct {
 	Users         map[string]models.User
 	AuditLogs     []models.AuditLog
 	Directory     []models.HelpDirectoryItem
+	Articles      map[string]models.Article
 	InternalNotes map[string][]models.InternalNote
 	ChatMessages  map[string][]models.ChatMessage
 	EvidenceFiles map[string][]models.EvidenceFile
@@ -44,6 +46,7 @@ func NewStore(cfg *config.Config) (*Store, error) {
 			Users:         make(map[string]models.User),
 			AuditLogs:     make([]models.AuditLog, 0),
 			Directory:     make([]models.HelpDirectoryItem, 0),
+			Articles:      make(map[string]models.Article),
 			InternalNotes: make(map[string][]models.InternalNote),
 			ChatMessages:  make(map[string][]models.ChatMessage),
 			EvidenceFiles: make(map[string][]models.EvidenceFile),
@@ -80,6 +83,7 @@ func NewStore(cfg *config.Config) (*Store, error) {
 		return nil, fmt.Errorf("gagal menjalankan migrasi skema database: %w", err)
 	}
 	s.seedDatabase()
+	s.seedArticles()
 
 	return s, nil
 }
@@ -196,6 +200,16 @@ func (s *Store) migrate() error {
 			verification_flag VARCHAR(50),
 			created_at_iso VARCHAR(50) NOT NULL
 		);`,
+		`CREATE TABLE IF NOT EXISTS articles (
+			id VARCHAR(50) PRIMARY KEY,
+			category VARCHAR(100) NOT NULL,
+			title VARCHAR(180) NOT NULL,
+			short_description TEXT NOT NULL,
+			content TEXT NOT NULL,
+			read_time_minutes INT NOT NULL DEFAULT 1,
+			created_at_iso VARCHAR(50) NOT NULL,
+			updated_at_iso VARCHAR(50) NOT NULL
+		);`,
 	}
 
 	for _, q := range queries {
@@ -255,6 +269,180 @@ func (s *Store) seedInMemory() {
 		Phone:       "129",
 		IsEmergency: true,
 	})
+	s.seedArticles()
+}
+
+func (s *Store) seedArticles() {
+	articles := []models.Article{
+		{ID: security.GenerateID("art"), Category: "Hak dan Perlindungan", Title: "Kamu berhak didengar tanpa dihukimi", ShortDescription: "Memahami hak dasar ketika mencari bantuan atau menyampaikan laporan.", Content: "Setiap korban dan saksi berhak didengar, dihormati, dan memperoleh perlindungan yang aman. Kamu boleh memutuskan langkah apa yang paling nyaman bagi diri sendiri. Jika belum siap membuat laporan formal, kamu tetap dapat menyimpan bukti secara mandiri atau menghubungi pendamping.", ReadTimeMinutes: 6},
+		{ID: security.GenerateID("art"), Category: "Keamanan Digital", Title: "Menjaga bukti digital dengan lebih teratur", ShortDescription: "Langkah praktis menyimpan tangkapan layar dan dokumen penting.", Content: "Simpan bukti dalam bentuk salinan asli, catat waktu dan sumbernya, serta hindari mengubah isi berkas jika memungkinkan. Gunakan penyimpanan yang aman dan jangan membagikannya kepada pihak yang tidak diperlukan. Brankas bukti di Ruang Aman dapat digunakan sebelum membuat laporan formal.", ReadTimeMinutes: 8},
+		{ID: security.GenerateID("art"), Category: "Cara Mendukung Korban", Title: "Menjadi teman yang hadir dan mendukung", ShortDescription: "Kalimat yang membantu, hal yang sebaiknya dihindari, dan cara menghangatkan pilihan.", Content: "Dengarkan tanpa memotong, yakinkan bahwa keputusan pelaku bukan salah korban, dan tanyakan bentuk bantuan yang diinginkan. Hindari menjamin kerahasiaan mutlak atau memaksa korban untuk melapor. Jika aman, bantu korban menghubungi Satgas atau layanan pendamping.", ReadTimeMinutes: 5},
+		{ID: security.GenerateID("art"), Category: "Mengenal Kekerasan Seksual", Title: "Apa yang dimaksud dengan kekerasan seksual?", ShortDescription: "Memahami ragam perilaku dan pentingnya persetujuan yang bebas.", Content: "Kekerasan seksual mencakup berbagai tindakan seksual tanpa persetujuan, termasuk komentar, sentuhan, pemaksaan, eksploitasi, dan ancaman. Persetujuan harus diberikan secara sukarela, jelas, spesifik, dan dapat ditarik kapan saja. Diam atau tidak melawan tidak berarti menyetujui.", ReadTimeMinutes: 7},
+		{ID: security.GenerateID("art"), Category: "Proses Pelaporan", Title: "Alur pelaporan yang aman dan bertahap", ShortDescription: "Gambaran umum proses mulai dari menerima bantuan hingga tindak lanjut.", Content: "Proses pelaporan dapat dimulai secara anonim atau teridentifikasi sesuai pilihanmu. Setelah laporan diterima, Satgas melakukan verifikasi dan peninjauan secara empatik. Kamu dapat melihat status melalui kode kasus dan PIN tanpa membuka identitasmu kepada publik.", ReadTimeMinutes: 6},
+		{ID: security.GenerateID("art"), Category: "Hak dan Perlindungan", Title: "Hakmu mendapatkan pendampingan", ShortDescription: "Informasi tentang pendampingan psikologis dan perlindungan selama proses.", Content: "Korban berhak meminta pendamping, informasi mengenai proses penanganan, serta perlindungan dari intimidasi atau pembalasan. Jika proses terasa terlalu berat, kamu dapat meminta jeda atau bantuan tambahan tanpa kehilangan hak atas perlindungan.", ReadTimeMinutes: 5},
+		{ID: security.GenerateID("art"), Category: "Keamanan Digital", Title: "Mengenali risiko akun dan tautan mencurigakan", ShortDescription: "Tips menjaga akun agar tidak memberikan informasi pribadi kepada pihak tidak dikenal.", Content: "Periksa alamat tautan, aktifkan autentikasi dua langkah, dan gunakan kata sandi yang unik. Jangan membagikan kode verifikasi atau PIN kasus kepada orang lain. Keluar dari akun pada perangkat bersama dan laporkan aktivitas mencurigakan.", ReadTimeMinutes: 4},
+		{ID: security.GenerateID("art"), Category: "Cara Mendukung Korban", Title: "Berkomunikasi tanpa mengulang trauma", ShortDescription: "Cara menanyakan pengalaman dengan bahasa yang aman dan tidak memaksa.", Content: "Gunakan pertanyaan terbuka dan beri pilihan untuk tidak menjawab. Jangan meminta korban mengulang detail secara berlebihan. Katakan bahwa kamu percaya pada pengalaman mereka dan bahwa mereka tidak sendirian dalam mencari dukungan.", ReadTimeMinutes: 5},
+		{ID: security.GenerateID("art"), Category: "Proses Pelaporan", Title: "Menyiapkan informasi sebelum berkonsultasi", ShortDescription: "Catatan ringan yang dapat membantu proses konsultasi berlangsung lebih terarah.", Content: "Kamu dapat menyiapkan kronologi singkat, waktu kejadian, lokasi umum, dan kebutuhan pendampingan. Informasi ini bersifat pilihan; jangan memaksakan diri mengingat detail jika belum siap. Tim pendamping dapat membantu menentukan langkah berikutnya.", ReadTimeMinutes: 7},
+		{ID: security.GenerateID("art"), Category: "Mengenal Kekerasan Seksual", Title: "Perbedaan persetujuan dan kerelaan", ShortDescription: "Mengapa persetujuan harus aktif, sukarela, dan dapat dicabut.", Content: "Kerelaan tidak selalu berarti persetujuan. Seseorang dapat diam, takut, tertekan, atau tidak mampu mengambil keputusan. Persetujuan hanya sah jika diberikan dengan bebas dan jelas, serta dapat dicabut pada setiap tahap tanpa konsekuensi.", ReadTimeMinutes: 6},
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if len(s.memory.Articles) == 0 {
+			for i := range articles {
+				articles[i].CreatedAtISO = now
+				articles[i].UpdatedAtISO = now
+				s.memory.Articles[articles[i].ID] = articles[i]
+			}
+		}
+		return
+	}
+	var count int
+	_ = s.db.QueryRow("SELECT COUNT(*) FROM articles").Scan(&count)
+	if count > 0 {
+		return
+	}
+	for i := range articles {
+		articles[i].CreatedAtISO = now
+		articles[i].UpdatedAtISO = now
+		_, _ = s.db.Exec(`INSERT INTO articles (id, category, title, short_description, content, read_time_minutes, created_at_iso, updated_at_iso)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+			articles[i].ID, articles[i].Category, articles[i].Title, articles[i].ShortDescription,
+			articles[i].Content, articles[i].ReadTimeMinutes, articles[i].CreatedAtISO, articles[i].UpdatedAtISO)
+	}
+}
+
+func (s *Store) GetArticles(category string) ([]models.Article, error) {
+	if s.db == nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		res := make([]models.Article, 0)
+		for _, article := range s.memory.Articles {
+			if category != "" && !strings.EqualFold(article.Category, category) {
+				continue
+			}
+			res = append(res, article)
+		}
+		sort.Slice(res, func(i, j int) bool { return res[i].CreatedAtISO > res[j].CreatedAtISO })
+		return res, nil
+	}
+	query := `SELECT id, category, title, short_description, content, read_time_minutes, created_at_iso, updated_at_iso FROM articles`
+	var args []interface{}
+	if strings.TrimSpace(category) != "" {
+		query += ` WHERE LOWER(category) = LOWER($1)`
+		args = append(args, strings.TrimSpace(category))
+	}
+	query += ` ORDER BY created_at_iso DESC`
+	rows, err := s.db.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	res := make([]models.Article, 0)
+	for rows.Next() {
+		var article models.Article
+		if err := rows.Scan(&article.ID, &article.Category, &article.Title, &article.ShortDescription,
+			&article.Content, &article.ReadTimeMinutes, &article.CreatedAtISO, &article.UpdatedAtISO); err == nil {
+			res = append(res, article)
+		}
+	}
+	return res, nil
+}
+
+func (s *Store) GetArticle(id string) (*models.Article, error) {
+	if s.db == nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		article, ok := s.memory.Articles[id]
+		if !ok {
+			return nil, sql.ErrNoRows
+		}
+		return &article, nil
+	}
+	var article models.Article
+	err := s.db.QueryRow(`SELECT id, category, title, short_description, content, read_time_minutes, created_at_iso, updated_at_iso
+		FROM articles WHERE id = $1`, id).
+		Scan(&article.ID, &article.Category, &article.Title, &article.ShortDescription,
+			&article.Content, &article.ReadTimeMinutes, &article.CreatedAtISO, &article.UpdatedAtISO)
+	if err != nil {
+		return nil, err
+	}
+	return &article, nil
+}
+
+func (s *Store) CreateArticle(article *models.Article) error {
+	now := time.Now().UTC().Format(time.RFC3339)
+	if article.ID == "" {
+		article.ID = security.GenerateID("art")
+	}
+	article.CreatedAtISO = now
+	article.UpdatedAtISO = now
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.memory.Articles[article.ID] = *article
+		return nil
+	}
+	_, err := s.db.Exec(`INSERT INTO articles (id, category, title, short_description, content, read_time_minutes, created_at_iso, updated_at_iso)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+		article.ID, article.Category, article.Title, article.ShortDescription,
+		article.Content, article.ReadTimeMinutes, article.CreatedAtISO, article.UpdatedAtISO)
+	return err
+}
+
+func (s *Store) UpdateArticle(article *models.Article) error {
+	article.UpdatedAtISO = time.Now().UTC().Format(time.RFC3339)
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		existing, ok := s.memory.Articles[article.ID]
+		if !ok {
+			return sql.ErrNoRows
+		}
+		article.CreatedAtISO = existing.CreatedAtISO
+		s.memory.Articles[article.ID] = *article
+		return nil
+	}
+	result, err := s.db.Exec(`UPDATE articles SET category=$1, title=$2, short_description=$3, content=$4,
+		read_time_minutes=$5, updated_at_iso=$6 WHERE id=$7`,
+		article.Category, article.Title, article.ShortDescription, article.Content,
+		article.ReadTimeMinutes, article.UpdatedAtISO, article.ID)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
+func (s *Store) DeleteArticle(id string) error {
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if _, ok := s.memory.Articles[id]; !ok {
+			return sql.ErrNoRows
+		}
+		delete(s.memory.Articles, id)
+		return nil
+	}
+	result, err := s.db.Exec(`DELETE FROM articles WHERE id=$1`, id)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
 }
 
 // GetUserByUsername mendapatkan data pengguna

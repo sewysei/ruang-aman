@@ -39,6 +39,7 @@ func main() {
 	fmt.Println(" Endpoint Tersedia:")
 	fmt.Println("  [GET]  http://localhost:" + activePort + "/              (Health Check)")
 	fmt.Println("  [GET]  http://localhost:" + activePort + "/api/directory  (Daftar Kontak Bantuan)")
+	fmt.Println("  [GET]  http://localhost:" + activePort + "/api/articles   (Daftar Artikel Edukasi)")
 	fmt.Println("  [POST] http://localhost:" + activePort + "/api/auth/register (Daftar Akun Pelapor Baru)")
 	fmt.Println("  [POST] http://localhost:" + activePort + "/api/auth/login     (Login Akun/Satgas)")
 	fmt.Println("  [POST] http://localhost:" + activePort + "/api/reports/create (Buat Laporan Baru)")

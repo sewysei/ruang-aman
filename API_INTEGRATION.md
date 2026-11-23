@@ -43,6 +43,9 @@ OPTIONS`. Response chat memiliki header `X-Analytics-Isolated: true`.
 | POST | `/api/reports/create` | Publik atau JWT |
 | POST | `/api/reports/track` | Kode kasus + PIN |
 | GET | `/api/reports/my-reports` | JWT pengguna |
+| GET | `/api/articles` | Publik |
+| GET | `/api/articles/{id}` | Publik |
+| GET | `/api/public/education` | Publik |
 | POST | `/api/vault/upload` | Publik |
 | GET | `/api/chat/messages` | Kode kasus + PIN atau JWT Satgas |
 | POST | `/api/chat/send` | Kode kasus + PIN atau JWT Satgas |
@@ -53,6 +56,9 @@ OPTIONS`. Response chat memiliki header `X-Analytics-Isolated: true`.
 | GET | `/api/admin/users` | JWT `super_admin` |
 | POST | `/api/admin/users/toggle` | JWT `super_admin` |
 | GET | `/api/admin/stats` | JWT `super_admin` |
+| POST | `/api/admin/articles` | JWT `super_admin` |
+| PUT | `/api/admin/articles/{id}` | JWT `super_admin` |
+| DELETE | `/api/admin/articles/{id}` | JWT `super_admin` |
 | GET | `/uploads/{file}` | Publik, hanya fallback storage lokal |
 
 ### Status handler
@@ -62,11 +68,9 @@ ke router.
 
 ### Endpoint tercantum tetapi belum memiliki implementasi handler
 
-`/api/reports/delete`, `/api/public/heatmap`, dan `/api/public/education` tercantum
-di spesifikasi/Postman, tetapi belum memiliki handler pada source saat ini. Request
-ke endpoint tersebut juga akan menghasilkan `404`. Kontrak parsial untuk heatmap
-dan edukasi di bagian 9 hanya berfungsi sebagai catatan kebutuhan, bukan jaminan
-response yang sudah tersedia.
+`/api/reports/delete` dan `/api/public/heatmap` tercantum di spesifikasi/Postman,
+tetapi belum memiliki handler pada source saat ini. `/api/public/education` sekarang
+menggunakan daftar artikel edukasi dari tabel `articles`.
 
 ## 3. Format Error dan Status HTTP
 
@@ -445,10 +449,35 @@ Kontrak data yang disiapkan:
 }
 ```
 
-### `GET /api/public/education` *(belum diimplementasikan)*
+### `GET /api/public/education`
 
-Endpoint ini tercantum pada spesifikasi/Postman, tetapi belum memiliki handler pada
-source saat ini. Tidak ada response backend yang dapat dijadikan kontrak final.
+Endpoint ini mengembalikan daftar artikel edukasi yang sama dengan
+`GET /api/articles`. Tambahkan `?category=...` untuk memfilter kategori.
+
+### Artikel Edukasi
+
+`GET /api/articles` mengembalikan seluruh artikel dan mendukung filter
+`?category=Keamanan%20Digital`. `GET /api/articles/{id}` mengembalikan satu artikel.
+
+Super Admin dapat mengelola artikel dengan endpoint:
+
+```http
+POST   /api/admin/articles
+PUT    /api/admin/articles/{id}
+DELETE /api/admin/articles/{id}
+```
+
+Contoh body `POST` dan `PUT`:
+
+```json
+{
+  "category": "Hak dan Perlindungan",
+  "title": "Judul artikel",
+  "short_description": "Ringkasan singkat untuk kartu artikel.",
+  "content": "Isi lengkap materi edukasi.",
+  "read_time_minutes": 6
+}
+```
 
 ### Endpoint Satgas
 

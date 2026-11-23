@@ -27,6 +27,12 @@
 			"key": "pin",
 			"value": "123456",
 			"type": "string"
+		},
+		{
+			"key": "articleId",
+			"value": "",
+			"type": "string",
+			"description": "ID artikel hasil request tambah artikel"
 		}
 	],
 	"item": [
@@ -572,6 +578,70 @@
 						"description": "Mengambil pedoman edukasi publik (SOP, Hak Korban, Jenis Kekerasan)."
 					},
 					"response": []
+				},
+				{
+					"name": "Daftar Artikel Edukasi",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/articles",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"articles"
+							]
+						},
+						"description": "Mengambil seluruh artikel edukasi. Tambahkan query ?category=Keamanan%20Digital untuk memfilter kategori."
+					},
+					"response": []
+				},
+				{
+					"name": "Daftar Artikel Berdasarkan Kategori",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/articles?category=Keamanan%20Digital",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"articles"
+							],
+							"query": [
+								{
+									"key": "category",
+									"value": "Keamanan Digital"
+								}
+							]
+						},
+						"description": "Mengambil artikel edukasi sesuai kategori."
+					},
+					"response": []
+				},
+				{
+					"name": "Detail Artikel Edukasi",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/articles/{{articleId}}",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"articles",
+								"{{articleId}}"
+							]
+						},
+						"description": "Mengambil detail satu artikel berdasarkan ID artikel."
+					},
+					"response": []
 				}
 			]
 		},
@@ -833,6 +903,132 @@
 							]
 						},
 						"description": "Menyalakan atau mematikan status `is_active` sebuah akun staf."
+					},
+					"response": []
+				},
+				{
+					"name": "Tambah Artikel Edukasi",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"if (pm.response.code === 201) {",
+									"    const jsonData = pm.response.json();",
+									"    if (jsonData.data && jsonData.data.id) {",
+									"        pm.collectionVariables.set('articleId', jsonData.data.id);",
+									"    }",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"category\": \"Hak dan Perlindungan\",\n  \"title\": \"Judul artikel baru\",\n  \"short_description\": \"Ringkasan singkat untuk ditampilkan pada kartu artikel.\",\n  \"content\": \"Isi lengkap materi edukasi yang empatik dan mudah dipahami.\",\n  \"read_time_minutes\": 6\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/admin/articles",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"admin",
+								"articles"
+							]
+						},
+						"description": "Menambahkan artikel edukasi baru (Wajib JWT Super Admin). ID artikel otomatis disimpan ke variabel articleId."
+					},
+					"response": []
+				},
+				{
+					"name": "Perbarui Artikel Edukasi",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"category\": \"Hak dan Perlindungan\",\n  \"title\": \"Judul artikel diperbarui\",\n  \"short_description\": \"Deskripsi singkat artikel setelah diperbarui.\",\n  \"content\": \"Isi lengkap artikel yang sudah diperbarui.\",\n  \"read_time_minutes\": 7\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/admin/articles/{{articleId}}",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"admin",
+								"articles",
+								"{{articleId}}"
+							]
+						},
+						"description": "Memperbarui artikel berdasarkan articleId (Wajib JWT Super Admin)."
+					},
+					"response": []
+				},
+				{
+					"name": "Hapus Artikel Edukasi",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "DELETE",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/admin/articles/{{articleId}}",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"admin",
+								"articles",
+								"{{articleId}}"
+							]
+						},
+						"description": "Menghapus artikel berdasarkan articleId (Wajib JWT Super Admin)."
 					},
 					"response": []
 				}

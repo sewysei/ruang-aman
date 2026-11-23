@@ -39,6 +39,7 @@ Status audit terkini per **18 November 2026**:
 | **Peta Panas Anonim (Heatmap)** | `GET /api/public/heatmap` | ✅ Selesai | Agregasi lokasi rawan kampus dengan aturan *k-anonymity* (ambang minimum >= 5 laporan). |
 | **Hak Hapus / Tarik Laporan** | `DELETE /api/reports/delete` | ✅ Selesai | Memberikan kendali penuh kepada pelapor untuk menghapus laporan beserta seluruh bukti & riwayat. |
 | **Edukasi Hak & Alur Publik** | `GET /api/public/education` | ✅ Selesai | Menyajikan materi panduan hak korban, ragam kekerasan, dan alur SOP kampus. |
+| **Artikel Edukasi & Manajemen Konten** | `GET /api/articles`, `GET /api/articles/{id}`, `POST/PUT/DELETE /api/admin/articles/{id}` | ✅ Selesai | Daftar artikel publik berfilter kategori dan CRUD artikel khusus Super Admin. Sepuluh artikel dummy tersedia saat inisialisasi. |
 
 ---
 
