@@ -33,6 +33,18 @@
 			"value": "",
 			"type": "string",
 			"description": "ID artikel hasil request tambah artikel"
+		},
+		{
+			"key": "vaultKey",
+			"value": "",
+			"type": "string",
+			"description": "Vault key hasil upload bukti pra-lapor"
+		},
+		{
+			"key": "directoryId",
+			"value": "",
+			"type": "string",
+			"description": "ID layanan bantuan hasil request tambah layanan"
 		}
 	],
 	"item": [
@@ -63,16 +75,28 @@
 						"method": "GET",
 						"header": [],
 						"url": {
-							"raw": "{{baseUrl}}/api/directory",
+							"raw": "{{baseUrl}}/api/directory?category=&city=",
 							"host": [
 								"{{baseUrl}}"
 							],
 							"path": [
 								"api",
 								"directory"
+							],
+							"query": [
+								{
+									"key": "category",
+									"value": "",
+									"description": "Opsional: Satgas PPKS, Konselor, LBH, atau Hotline Darurat"
+								},
+								{
+									"key": "city",
+									"value": "",
+									"description": "Opsional: filter wilayah atau unit"
+								}
 							]
 						},
-						"description": "Mengambil daftar kontak darurat, Satgas PPKS, konselor, dan hotline resmi."
+						"description": "Mengambil daftar kontak darurat, Satgas PPKS, konselor, dan hotline resmi. Mendukung filter category dan city."
 					},
 					"response": []
 				}
@@ -266,6 +290,12 @@
 									"type": "file",
 									"src": [],
 									"description": "Opsional: Unggah foto/screenshot bukti digital"
+								},
+								{
+									"key": "vault_key",
+									"value": "{{vaultKey}}",
+									"type": "text",
+									"description": "Opsional: kaitkan bukti dari /api/vault/upload"
 								}
 							]
 						},
@@ -409,7 +439,7 @@
 								"delete"
 							]
 						},
-						"description": "Pelapor memiliki hak hapus laporan beserta bukti digitalnya dari database."
+						"description": "Memverifikasi Kode Kasus dan PIN, lalu menghapus permanen laporan beserta bukti, riwayat status, chat, dan catatan terkait."
 					},
 					"response": []
 				}
@@ -420,6 +450,22 @@
 			"item": [
 				{
 					"name": "Unggah Bukti Pra-Lapor",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"if (pm.response.code === 200) {",
+									"    const jsonData = pm.response.json();",
+									"    if (jsonData.vault_key) {",
+									"        pm.collectionVariables.set('vaultKey', jsonData.vault_key);",
+									"    }",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
 					"request": {
 						"method": "POST",
 						"header": [],
@@ -545,7 +591,7 @@
 						"method": "GET",
 						"header": [],
 						"url": {
-							"raw": "{{baseUrl}}/api/public/heatmap",
+							"raw": "{{baseUrl}}/api/public/heatmap?k=5",
 							"host": [
 								"{{baseUrl}}"
 							],
@@ -553,6 +599,13 @@
 								"api",
 								"public",
 								"heatmap"
+							],
+							"query": [
+								{
+									"key": "k",
+									"value": "5",
+									"description": "Opsional: ambang minimum k-anonymity"
+								}
 							]
 						},
 						"description": "Mengembalikan daftar agregasi titik rawan jika sudah memenuhi batas minimum pelaporan (k-anonymity)."
@@ -903,6 +956,132 @@
 							]
 						},
 						"description": "Menyalakan atau mematikan status `is_active` sebuah akun staf."
+					},
+					"response": []
+				},
+				{
+					"name": "Tambah Layanan Bantuan",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"if (pm.response.code === 201) {",
+									"    const jsonData = pm.response.json();",
+									"    if (jsonData.data && jsonData.data.id) {",
+									"        pm.collectionVariables.set('directoryId', jsonData.data.id);",
+									"    }",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"name\": \"Layanan Konseling Kampus\",\n  \"category\": \"Satgas PPKS\",\n  \"city_or_unit\": \"Gedung Utama Kampus\",\n  \"phone\": \"021123456\",\n  \"whatsapp\": \"081234567890\",\n  \"service_hour\": \"08.00-16.00\",\n  \"description\": \"Layanan pendampingan dan konseling yang aman.\",\n  \"is_emergency\": false\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/admin/directory",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"admin",
+								"directory"
+							]
+						},
+						"description": "Menambahkan layanan bantuan baru (Wajib JWT Super Admin). ID layanan otomatis disimpan ke variabel directoryId."
+					},
+					"response": []
+				},
+				{
+					"name": "Perbarui Layanan Bantuan",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"name\": \"Layanan Konseling Kampus Diperbarui\",\n  \"category\": \"Satgas PPKS\",\n  \"city_or_unit\": \"Gedung Utama Kampus\",\n  \"phone\": \"021123456\",\n  \"whatsapp\": \"081234567890\",\n  \"service_hour\": \"09.00-17.00\",\n  \"description\": \"Layanan pendampingan dan konseling yang sudah diperbarui.\",\n  \"is_emergency\": false\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/admin/directory/{{directoryId}}",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"admin",
+								"directory",
+								"{{directoryId}}"
+							]
+						},
+						"description": "Memperbarui layanan bantuan berdasarkan directoryId (Wajib JWT Super Admin)."
+					},
+					"response": []
+				},
+				{
+					"name": "Hapus Layanan Bantuan",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "DELETE",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/admin/directory/{{directoryId}}",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"admin",
+								"directory",
+								"{{directoryId}}"
+							]
+						},
+						"description": "Menghapus layanan bantuan berdasarkan directoryId (Wajib JWT Super Admin)."
 					},
 					"response": []
 				},

@@ -33,6 +33,7 @@ Status audit terkini per **18 November 2026**:
 | **Panel Satgas: Catatan Internal** | `POST /api/satgas/reports/notes` | ✅ Selesai | Menambahkan catatan verifikasi rahasia yang hanya bisa dibaca oleh Satgas. |
 | **Panel Super Admin: Manajemen Akun** | `GET /api/admin/users`, `POST /api/admin/users/toggle` | ✅ Selesai | Daftar akun Satgas & pengaktifan/penonaktifan anggota Satgas (JWT Super Admin). |
 | **Panel Super Admin: Statistik Agregat** | `GET /api/admin/stats` | ✅ Selesai | Statistik metrik kampus tanpa memuat data pribadi. |
+| **Panel Super Admin: Manajemen Layanan Bantuan** | `POST/PUT/DELETE /api/admin/directory/{id}` | ✅ Selesai | Menambah, memperbarui, dan menghapus layanan pada direktori bantuan (JWT Super Admin). |
 | **Chat Kasus: Baca Pesan** | `GET /api/chat/messages` | ✅ Selesai | Mengambil riwayat pesan obrolan rahasia berdasarkan Kode Kasus + PIN (pelapor) atau JWT (Satgas). |
 | **Chat Kasus: Kirim Pesan** | `POST /api/chat/send` | ✅ Selesai | Mengirim pesan dua arah terisolasi dari analitik pihak ketiga. |
 | **Brankas Bukti Digital Mandiri** | `POST /api/vault/upload` | ✅ Selesai | Unggah berkas bukti pra-lapor (menghasilkan vault token untuk klaim saat lapor resmi). |

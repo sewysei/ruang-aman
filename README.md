@@ -21,6 +21,7 @@ Backend REST API Server untuk platform **Ruang Aman**: Sistem Pelaporan, Pendamp
 - [x] **Model & Autentikasi Admin Satgas & Super Admin**: Hashing bcrypt/Argon2id, JWT Auth, peran RBAC (`pelapor`, `saksi`, `satgas`, `super_admin`).
 - [x] **Endpoint Panel Satgas**: `GET /api/satgas/reports` (filter status & prioritas), `GET /api/satgas/reports/{case_code}`, `POST /api/satgas/reports/update-status`, `POST /api/satgas/reports/notes`.
 - [x] **Endpoint Panel Super Admin**: `GET /api/admin/users`, `POST /api/admin/users/toggle`, `GET /api/admin/stats` (statistik agregat).
+- [x] **Manajemen Direktori Layanan**: `POST /api/admin/directory`, `PUT /api/admin/directory/{id}`, `DELETE /api/admin/directory/{id}` khusus Super Admin.
 
 ### 2. Fitur Inti (MVP Backend)
 - [x] **Mode Lapor Anonim vs Teridentifikasi**: Penanganan `privacy_mode` (`anonim`, `anonim_terlindung`, `teridentifikasi`).

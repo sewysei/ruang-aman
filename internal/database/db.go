@@ -798,6 +798,80 @@ func (s *Store) GetHelpDirectoryFiltered(category, city string) ([]models.HelpDi
 	return res, nil
 }
 
+func (s *Store) CreateHelpDirectoryItem(item *models.HelpDirectoryItem) error {
+	if item.ID == "" {
+		item.ID = security.GenerateID("dir")
+	}
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.memory.Directory = append(s.memory.Directory, *item)
+		return nil
+	}
+	_, err := s.db.Exec(`INSERT INTO help_directory
+		(id, name, category, city_or_unit, phone, whatsapp, service_hour, description, is_emergency)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+		item.ID, item.Name, item.Category, item.CityOrUnit, item.Phone,
+		item.Whatsapp, item.ServiceHour, item.Description, item.IsEmergency)
+	return err
+}
+
+func (s *Store) UpdateHelpDirectoryItem(item *models.HelpDirectoryItem) error {
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for i := range s.memory.Directory {
+			if s.memory.Directory[i].ID == item.ID {
+				s.memory.Directory[i] = *item
+				return nil
+			}
+		}
+		return sql.ErrNoRows
+	}
+	result, err := s.db.Exec(`UPDATE help_directory SET
+		name=$1, category=$2, city_or_unit=$3, phone=$4, whatsapp=$5,
+		service_hour=$6, description=$7, is_emergency=$8 WHERE id=$9`,
+		item.Name, item.Category, item.CityOrUnit, item.Phone, item.Whatsapp,
+		item.ServiceHour, item.Description, item.IsEmergency, item.ID)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
+func (s *Store) DeleteHelpDirectoryItem(id string) error {
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for i := range s.memory.Directory {
+			if s.memory.Directory[i].ID == id {
+				s.memory.Directory = append(s.memory.Directory[:i], s.memory.Directory[i+1:]...)
+				return nil
+			}
+		}
+		return sql.ErrNoRows
+	}
+	result, err := s.db.Exec(`DELETE FROM help_directory WHERE id=$1`, id)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
 // GetAllReports mengembalikan seluruh laporan untuk Admin Satgas / Super Admin dengan filter opsional
 func (s *Store) GetAllReports(status, priority, category string) ([]models.Report, error) {
 	if s.db == nil {

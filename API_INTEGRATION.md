@@ -59,6 +59,9 @@ OPTIONS`. Response chat memiliki header `X-Analytics-Isolated: true`.
 | POST | `/api/admin/articles` | JWT `super_admin` |
 | PUT | `/api/admin/articles/{id}` | JWT `super_admin` |
 | DELETE | `/api/admin/articles/{id}` | JWT `super_admin` |
+| POST | `/api/admin/directory` | JWT `super_admin` |
+| PUT | `/api/admin/directory/{id}` | JWT `super_admin` |
+| DELETE | `/api/admin/directory/{id}` | JWT `super_admin` |
 | GET | `/uploads/{file}` | Publik, hanya fallback storage lokal |
 
 ### Status handler
@@ -66,11 +69,10 @@ OPTIONS`. Response chat memiliki header `X-Analytics-Isolated: true`.
 Seluruh handler yang tersedia pada daftar endpoint aktif di atas sudah didaftarkan
 ke router.
 
-### Endpoint tercantum tetapi belum memiliki implementasi handler
+### Endpoint tambahan yang telah aktif
 
-`/api/reports/delete` dan `/api/public/heatmap` tercantum di spesifikasi/Postman,
-tetapi belum memiliki handler pada source saat ini. `/api/public/education` sekarang
-menggunakan daftar artikel edukasi dari tabel `articles`.
+`/api/reports/delete` dan `/api/public/heatmap` telah terdaftar pada router.
+`/api/public/education` menggunakan daftar artikel edukasi dari tabel `articles`.
 
 ## 3. Format Error dan Status HTTP
 
@@ -227,6 +229,7 @@ laporan dapat muncul pada riwayat akun melalui hash akun satu arah.
 | `power_imbalance` | text | `"true"` atau `"false"` |
 | `external_consent` | text | `"true"` atau `"false"` |
 | `evidence_files` | file[] | Bukti opsional; total form maksimal 10 MB |
+| `vault_key` | text | Token opsional dari `/api/vault/upload` untuk mengaitkan bukti pra-lapor |
 
 Response `200`:
 
@@ -349,7 +352,7 @@ Kontrak berikut berlaku untuk implementasi handler saat ini, tetapi endpoint aka
 `404` sampai didaftarkan pada router. Endpoint yang menggunakan JWT harus menerapkan
 otorisasi role `satgas`/`super_admin` atau `super_admin` sesuai kebutuhan produk.
 
-### `DELETE /api/reports/delete` *(belum diimplementasikan)*
+### `DELETE /api/reports/delete`
 
 Request JSON:
 
@@ -357,8 +360,8 @@ Request JSON:
 { "case_code": "RA-AB12-CD34", "pin": "123456" }
 ```
 
-Handler penghapusan belum tersedia pada source saat ini, sehingga belum ada response
-sukses final yang dapat dijadikan kontrak frontend.
+Handler memverifikasi Kode Kasus dan PIN, kemudian menghapus laporan, status,
+pesan chat, catatan internal, serta metadata dan berkas bukti terkait.
 
 ### `POST /api/vault/upload`
 
@@ -424,7 +427,7 @@ Request JSON:
 }
 ```
 
-### `GET /api/public/heatmap` *(belum diimplementasikan)*
+### `GET /api/public/heatmap`
 
 Kontrak data yang disiapkan:
 

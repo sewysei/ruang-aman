@@ -93,6 +93,14 @@ func (h *ReportHandler) CreateReport(w http.ResponseWriter, r *http.Request) {
 	report.Status = models.StatusDiterima
 
 	// 5. Tangani Upload Bukti jika ada
+	vaultKey := strings.TrimSpace(r.FormValue("vault_key"))
+	if vaultKey != "" {
+		vaultFiles, err := h.store.ClaimVaultFiles(vaultKey, caseCode)
+		if err == nil {
+			report.EvidenceFiles = append(report.EvidenceFiles, vaultFiles...)
+		}
+	}
+
 	files := r.MultipartForm.File["evidence_files"]
 	for _, fileHeader := range files {
 		f, err := fileHeader.Open()
@@ -138,6 +146,91 @@ func (h *ReportHandler) CreateReport(w http.ResponseWriter, r *http.Request) {
 		"case_code": caseCode,
 		"pin":       pin, // Hanya dikembalikan sekali saat pembuatan
 		"message":   "Laporan berhasil diamankan. Harap simpan Kode Kasus dan PIN di tempat yang aman.",
+	})
+}
+
+// DeleteReport menghapus laporan dan bukti setelah Kode Kasus serta PIN diverifikasi.
+func (h *ReportHandler) DeleteReport(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodDelete {
+		http.Error(w, "Metode tidak diizinkan", http.StatusMethodNotAllowed)
+		return
+	}
+
+	var req struct {
+		CaseCode string `json:"case_code"`
+		PIN      string `json:"pin"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success": false,
+			"message": "Data permintaan belum dapat dibaca. Silakan periksa kembali.",
+		})
+		return
+	}
+
+	req.CaseCode = strings.ToUpper(strings.TrimSpace(req.CaseCode))
+	req.PIN = strings.TrimSpace(req.PIN)
+	if req.CaseCode == "" || req.PIN == "" {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success": false,
+			"message": "Kode Kasus dan PIN diperlukan untuk melanjutkan.",
+		})
+		return
+	}
+
+	if !h.limiter.Allow(req.CaseCode) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusTooManyRequests)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success": false,
+			"message": "Terlalu banyak percobaan. Silakan coba kembali setelah beberapa saat.",
+		})
+		return
+	}
+
+	report, err := h.store.GetReportByCaseCode(req.CaseCode)
+	if err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success": false,
+			"message": "Laporan tidak ditemukan. Kamu tetap aman dan dapat memeriksa kembali data yang dimiliki.",
+		})
+		return
+	}
+	if !security.VerifyPIN(req.PIN, report.PINHash) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success": false,
+			"message": "PIN belum sesuai. Silakan coba lagi dengan aman.",
+		})
+		return
+	}
+
+	h.limiter.Reset(req.CaseCode)
+	for _, evidence := range report.EvidenceFiles {
+		_ = h.cloudinary.DeleteFile(evidence.CloudinaryPublicID)
+	}
+
+	if err := h.store.DeleteReport(req.CaseCode); err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success": false,
+			"message": "Laporan belum dapat dihapus. Silakan coba kembali.",
+		})
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"success": true,
+		"message": "Laporan beserta riwayat dan bukti terkait telah dihapus.",
 	})
 }
 

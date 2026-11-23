@@ -53,14 +53,16 @@ func New() (*App, error) {
 	mux.HandleFunc("/api/reports/create", reportHandler.CreateReport)     // POST: Buat Laporan Baru (Tamu/Login)
 	mux.HandleFunc("/api/reports/track", reportHandler.TrackStatus)       // POST: Cek Status Laporan via Kode Kasus + PIN
 	mux.HandleFunc("/api/reports/my-reports", reportHandler.GetMyReports) // GET: Riwayat Seluruh Laporan Milik Akun Login
-	mux.HandleFunc("/api/auth/register", authHandler.Register)            // POST: Registrasi Akun Pelapor Baru (Opsional)
-	mux.HandleFunc("/api/auth/login", authHandler.Login)                  // POST: Login Pengguna / Satgas
+	mux.HandleFunc("DELETE /api/reports/delete", reportHandler.DeleteReport)
+	mux.HandleFunc("/api/auth/register", authHandler.Register) // POST: Registrasi Akun Pelapor Baru (Opsional)
+	mux.HandleFunc("/api/auth/login", authHandler.Login)       // POST: Login Pengguna / Satgas
 	mux.HandleFunc("/api/vault/upload", vaultHandler.UploadPreReportEvidence)
 	mux.HandleFunc("/api/chat/messages", chatHandler.GetMessages)
 	mux.HandleFunc("/api/chat/send", chatHandler.SendMessage)
 	mux.HandleFunc("GET /api/articles", articleHandler.GetArticles)
 	mux.HandleFunc("GET /api/articles/{id}", articleHandler.GetArticle)
 	mux.HandleFunc("GET /api/public/education", articleHandler.GetArticles)
+	mux.HandleFunc("GET /api/public/heatmap", publicHandler.GetHeatmap)
 
 	// Panel Satgas: hanya dapat diakses oleh Satgas atau Super Admin.
 	mux.HandleFunc("GET /api/satgas/reports",
@@ -79,6 +81,12 @@ func New() (*App, error) {
 		middleware.RequireRole("super_admin")(adminHandler.ToggleUser))
 	mux.HandleFunc("GET /api/admin/stats",
 		middleware.RequireRole("super_admin")(adminHandler.GetStats))
+	mux.HandleFunc("POST /api/admin/directory",
+		middleware.RequireRole("super_admin")(adminHandler.CreateDirectoryItem))
+	mux.HandleFunc("PUT /api/admin/directory/{id}",
+		middleware.RequireRole("super_admin")(adminHandler.UpdateDirectoryItem))
+	mux.HandleFunc("DELETE /api/admin/directory/{id}",
+		middleware.RequireRole("super_admin")(adminHandler.DeleteDirectoryItem))
 	mux.HandleFunc("POST /api/admin/articles",
 		middleware.RequireRole("super_admin")(articleHandler.CreateArticle))
 	mux.HandleFunc("PUT /api/admin/articles/{id}",
