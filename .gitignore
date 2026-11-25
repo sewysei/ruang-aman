@@ -54,7 +54,6 @@ pnpm-debug.log*
 # ==========================================
 # Editor & IDE
 # ==========================================
-new_api.md
 .idea/
 .vscode/*
 !.vscode/settings.json
@@ -64,6 +63,7 @@ new_api.md
 *.njsproj
 *.sln
 *.sw?
+new_api.md
 
 # ==========================================
 # Sistem Operasi (OS Generated)

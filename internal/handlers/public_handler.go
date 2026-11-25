@@ -24,11 +24,20 @@ func (h *PublicHandler) GetDirectory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	universityID := strings.TrimSpace(r.URL.Query().Get("university_id"))
+	if universityID == "" {
+		writeDirectoryError(w, http.StatusBadRequest, "Pilih universitas agar direktori bantuan yang sesuai dapat ditampilkan.")
+		return
+	}
+	if _, err := h.store.GetUniversityByID(universityID, true); err != nil {
+		writeDirectoryError(w, http.StatusNotFound, "Universitas yang dipilih belum tersedia.")
+		return
+	}
 	category := strings.TrimSpace(r.URL.Query().Get("category"))
 	city := strings.TrimSpace(r.URL.Query().Get("city"))
-	dirs, err := h.store.GetHelpDirectoryFiltered(category, city)
+	dirs, err := h.store.GetHelpDirectoryForUniversity(universityID, category, city)
 	if err != nil {
-		http.Error(w, "Gagal mengambil direktori bantuan", http.StatusInternalServerError)
+		writeDirectoryError(w, http.StatusInternalServerError, "Direktori bantuan belum dapat dimuat. Silakan coba kembali.")
 		return
 	}
 

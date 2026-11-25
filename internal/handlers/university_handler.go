@@ -227,7 +227,7 @@ func (h *UniversityHandler) CreateApplication(w http.ResponseWriter, r *http.Req
 	applicant := &models.User{
 		ID: security.GenerateID("usr"), Username: username, DisplayName: adminName,
 		Email: adminEmail, Phone: adminPhone, PasswordHash: passwordHash,
-		Role: models.RoleSatgas, IsActive: false,
+		Role: models.RoleAdmin, IsActive: false,
 	}
 	documentHash := sha256.Sum256(document)
 	application := &models.UniversityApplication{
@@ -303,11 +303,12 @@ func (h *UniversityHandler) GetAdminUniversities(w http.ResponseWriter, r *http.
 
 func (h *UniversityHandler) CreateUniversity(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Name       string `json:"name"`
-		CityID     string `json:"city_id"`
-		ProvinceID string `json:"province_id"`
-		City       string `json:"city"`
-		Province   string `json:"province"`
+		Name        string `json:"name"`
+		CityID      string `json:"city_id"`
+		ProvinceID  string `json:"province_id"`
+		City        string `json:"city"`
+		Province    string `json:"province"`
+		AdminUserID string `json:"admin_user_id"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeUniversityResponse(w, http.StatusBadRequest, map[string]interface{}{
@@ -339,6 +340,13 @@ func (h *UniversityHandler) CreateUniversity(w http.ResponseWriter, r *http.Requ
 		})
 		return
 	}
+	adminUserID := strings.TrimSpace(req.AdminUserID)
+	if adminUserID == "" {
+		writeUniversityResponse(w, http.StatusBadRequest, map[string]interface{}{
+			"success": false, "message": "Pilih akun admin untuk universitas ini sebelum membuatnya.",
+		})
+		return
+	}
 	existing, err := h.store.ListUniversities(false)
 	if err != nil {
 		writeUniversityResponse(w, http.StatusInternalServerError, map[string]interface{}{
@@ -354,10 +362,22 @@ func (h *UniversityHandler) CreateUniversity(w http.ResponseWriter, r *http.Requ
 			return
 		}
 	}
-	if err := h.store.CreateUniversity(&university); err != nil {
+	if err := h.store.CreateUniversityWithAdmin(&university, adminUserID); err != nil {
 		if errors.Is(err, database.ErrUniversityAlreadyExists) {
 			writeUniversityResponse(w, http.StatusConflict, map[string]interface{}{
 				"success": false, "message": "Universitas tersebut sudah terdaftar.",
+			})
+			return
+		}
+		if errors.Is(err, database.ErrUserNotEligibleForUniversityAdmin) {
+			writeUniversityResponse(w, http.StatusBadRequest, map[string]interface{}{
+				"success": false, "message": "Akun admin yang dipilih belum siap atau sudah terikat pada universitas lain.",
+			})
+			return
+		}
+		if errors.Is(err, database.ErrUniversityAdminAlreadyAssigned) {
+			writeUniversityResponse(w, http.StatusConflict, map[string]interface{}{
+				"success": false, "message": "Akun admin yang dipilih sudah ditetapkan pada universitas lain.",
 			})
 			return
 		}
@@ -422,7 +442,7 @@ func (h *UniversityHandler) ReviewApplication(w http.ResponseWriter, r *http.Req
 			message = "Pengajuan sudah ditinjau atau universitas telah terdaftar."
 		} else if errors.Is(err, database.ErrUniversityApplicantIneligible) {
 			status = http.StatusConflict
-			message = "Akun pemohon tidak lagi dapat menerima penetapan Satgas. Periksa status akun sebelum meninjau permohonan."
+			message = "Akun pemohon tidak lagi memenuhi syarat untuk menjadi admin universitas. Periksa status akun sebelum meninjau permohonan."
 		}
 		writeUniversityResponse(w, status, map[string]interface{}{"success": false, "message": message})
 		return

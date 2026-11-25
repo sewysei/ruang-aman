@@ -62,7 +62,7 @@ func New() (*App, error) {
 	mux.HandleFunc("/api/reports/my-reports", reportHandler.GetMyReports) // GET: Riwayat Seluruh Laporan Milik Akun Login
 	mux.HandleFunc("DELETE /api/reports/delete", reportHandler.DeleteReport)
 	mux.HandleFunc("/api/auth/register", authHandler.Register) // POST: Registrasi Akun Pelapor Baru (Opsional)
-	mux.HandleFunc("/api/auth/login", authHandler.Login)       // POST: Login Pengguna / Satgas
+	mux.HandleFunc("/api/auth/login", authHandler.Login)       // POST: Login Pengguna / Satgas / Admin
 	mux.HandleFunc("PUT /api/auth/university",
 		middleware.RequireRole("pelapor", "saksi")(authHandler.UpdateUniversity))
 	mux.HandleFunc("/api/vault/upload", vaultHandler.UploadPreReportEvidence)
@@ -84,42 +84,62 @@ func New() (*App, error) {
 		middleware.RequireRole("satgas", "super_admin")(satgasHandler.AddNote))
 
 	// Panel Super Admin: hanya dapat diakses oleh Super Admin.
-	mux.HandleFunc("GET /api/admin/users",
+	mux.HandleFunc("GET /api/superadmin/users",
 		middleware.RequireRole("super_admin")(adminHandler.GetUsers))
-	mux.HandleFunc("POST /api/admin/users",
+	mux.HandleFunc("POST /api/superadmin/users",
 		middleware.RequireRole("super_admin")(adminHandler.CreateUser))
-	mux.HandleFunc("POST /api/admin/users/toggle",
+	mux.HandleFunc("POST /api/superadmin/users/toggle",
 		middleware.RequireRole("super_admin")(adminHandler.ToggleUser))
-	mux.HandleFunc("GET /api/admin/stats",
+	mux.HandleFunc("GET /api/superadmin/stats",
 		middleware.RequireRole("super_admin")(adminHandler.GetStats))
-	mux.HandleFunc("GET /api/admin/universities",
+	mux.HandleFunc("GET /api/superadmin/universities",
 		middleware.RequireRole("super_admin")(universityHandler.GetAdminUniversities))
-	mux.HandleFunc("POST /api/admin/universities",
+	mux.HandleFunc("POST /api/superadmin/universities",
 		middleware.RequireRole("super_admin")(universityHandler.CreateUniversity))
-	mux.HandleFunc("GET /api/admin/university-applications",
+	mux.HandleFunc("PUT /api/superadmin/universities/{id}/admin",
+		middleware.RequireRole("super_admin")(adminHandler.SetUniversityAdmin))
+	mux.HandleFunc("GET /api/superadmin/university-applications",
 		middleware.RequireRole("super_admin")(universityHandler.GetApplications))
-	mux.HandleFunc("POST /api/admin/university-applications/{id}/review",
+	mux.HandleFunc("POST /api/superadmin/university-applications/{id}/review",
 		middleware.RequireRole("super_admin")(universityHandler.ReviewApplication))
-	mux.HandleFunc("GET /api/admin/university-applications/{id}/document",
+	mux.HandleFunc("GET /api/superadmin/university-applications/{id}/document",
 		middleware.RequireRole("super_admin")(universityHandler.GetApplicationDocument))
-	mux.HandleFunc("POST /api/admin/university-applications/{id}/notify",
+	mux.HandleFunc("POST /api/superadmin/university-applications/{id}/notify",
 		middleware.RequireRole("super_admin")(universityHandler.NotifyApplication))
-	mux.HandleFunc("PUT /api/admin/reports/{case_code}/university",
+	mux.HandleFunc("PUT /api/superadmin/reports/{case_code}/university",
 		middleware.RequireRole("super_admin")(universityHandler.AssignLegacyReport))
-	mux.HandleFunc("PUT /api/admin/users/{id}/university",
+	mux.HandleFunc("PUT /api/superadmin/users/{id}/university",
 		middleware.RequireRole("super_admin")(adminHandler.SetSatgasUniversity))
-	mux.HandleFunc("POST /api/admin/directory",
+	mux.HandleFunc("GET /api/superadmin/directory",
+		middleware.RequireRole("super_admin")(adminHandler.GetSuperAdminDirectory))
+	mux.HandleFunc("POST /api/superadmin/directory",
 		middleware.RequireRole("super_admin")(adminHandler.CreateDirectoryItem))
-	mux.HandleFunc("PUT /api/admin/directory/{id}",
+	mux.HandleFunc("PUT /api/superadmin/directory/{id}",
 		middleware.RequireRole("super_admin")(adminHandler.UpdateDirectoryItem))
-	mux.HandleFunc("DELETE /api/admin/directory/{id}",
+	mux.HandleFunc("DELETE /api/superadmin/directory/{id}",
 		middleware.RequireRole("super_admin")(adminHandler.DeleteDirectoryItem))
-	mux.HandleFunc("POST /api/admin/articles",
+	mux.HandleFunc("POST /api/superadmin/articles",
 		middleware.RequireRole("super_admin")(articleHandler.CreateArticle))
-	mux.HandleFunc("PUT /api/admin/articles/{id}",
+	mux.HandleFunc("PUT /api/superadmin/articles/{id}",
 		middleware.RequireRole("super_admin")(articleHandler.UpdateArticle))
-	mux.HandleFunc("DELETE /api/admin/articles/{id}",
+	mux.HandleFunc("DELETE /api/superadmin/articles/{id}",
 		middleware.RequireRole("super_admin")(articleHandler.DeleteArticle))
+
+	// Panel Admin Universitas: setiap operasi dibatasi pada university_id akun admin.
+	mux.HandleFunc("GET /api/admin/satgas",
+		middleware.RequireRole("admin")(adminHandler.GetUniversitySatgas))
+	mux.HandleFunc("POST /api/admin/satgas",
+		middleware.RequireRole("admin")(adminHandler.CreateUniversitySatgas))
+	mux.HandleFunc("PUT /api/admin/satgas/{id}",
+		middleware.RequireRole("admin")(adminHandler.UpdateUniversitySatgas))
+	mux.HandleFunc("POST /api/admin/satgas/{id}/toggle",
+		middleware.RequireRole("admin")(adminHandler.ToggleUniversitySatgas))
+	mux.HandleFunc("POST /api/admin/directory",
+		middleware.RequireRole("admin")(adminHandler.CreateUniversityDirectoryItem))
+	mux.HandleFunc("PUT /api/admin/directory/{id}",
+		middleware.RequireRole("admin")(adminHandler.UpdateUniversityDirectoryItem))
+	mux.HandleFunc("DELETE /api/admin/directory/{id}",
+		middleware.RequireRole("admin")(adminHandler.DeleteUniversityDirectoryItem))
 
 	// Fallback baca berkas upload jika disimpan di lokal
 	mux.Handle("/uploads/", http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads"))))

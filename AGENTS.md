@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Petunjuk proyek ini identik dengan [GEMINI.md](file:///e:/Sekul/Kuliah/RuangAman/GEMINI.md) dan [PROJECT_SPEC.md](file:///e:/Sekul/Kuliah/RuangAman/PROJECT_SPEC.md).
+Petunjuk proyek ini dirangkum dalam [GEMINI.md](GEMINI.md) dan [PROJECT_SPEC.md](PROJECT_SPEC.md).
 
 Semua AI Agent (Antigravity, Claude, Cursor, OpenAI Codex, Gemini, dll.) yang bekerja pada repositori **Ruang Aman** wajib mematuhi aturan berikut:
 1. **Ruang Lingkup Eksklusif Backend**: Repositori ini difokuskan hanya untuk **Backend REST API Server (Go)**. Komponen Frontend UI tidak dikerjakan di repositori ini.
@@ -9,7 +9,7 @@ Semua AI Agent (Antigravity, Claude, Cursor, OpenAI Codex, Gemini, dll.) yang be
 4. **Validasi & Integritas Kriptografis**: Kode Kasus + PIN (di-hash dengan Argon2id/bcrypt), berkas bukti dengan hash SHA-256 + ISO 8601 UTC timestamp, dan isolasi analitik chat.
 5. **Autentikasi Fleksibel (Zero Barrier)**: Register/login adalah opsional dan tidak boleh menghalangi proses lapor anonim. Pengguna yang login memiliki akses ke endpoint "Riwayat Laporan Saya" (`/api/reports/my-reports`).
 6. **Konsistensi Status Pengembangan**: Selalu periksa matriks status implementasi di [PROJECT_SPEC.md](file:///e:/Sekul/Kuliah/RuangAman/PROJECT_SPEC.md) dan [README.md](file:///e:/Sekul/Kuliah/RuangAman/README.md) sebelum mulai mengerjakan endpoint baru.
-7. **Afiliasi Universitas**: Setiap laporan terkait universitas; Satgas wajib terafiliasi ke satu universitas dan hanya boleh menangani laporan universitas tersebut. Pengajuan universitas publik mendaftarkan akun admin kampus nonaktif dan wajib mengunggah dokumen bertanda tangan; persetujuan Super Admin mengaktifkan akun sebagai Satgas dan mengirim email status.
+7. **Afiliasi Universitas dan RBAC**: Setiap laporan terkait universitas; Satgas wajib terafiliasi ke satu universitas dan hanya boleh menangani laporan universitas tersebut. Super Admin dapat melihat semua universitas dan menetapkan/mengganti satu admin aktif per universitas. Admin hanya mengelola Satgas dan direktori bantuan kampusnya. Direktori memiliki `university_id`, dan query publik wajib memilih universitas. Route Super Admin memakai `/api/superadmin/*`; admin universitas memakai `/api/admin/*`. Persetujuan pengajuan mengaktifkan pemohon sebagai admin universitas, bukan Satgas; universitas lama yang belum memiliki admin harus ditetapkan oleh Super Admin.
 
 Silakan baca dokumen lengkap:
 - Matriks Status & Spesifikasi Lengkap: [PROJECT_SPEC.md](file:///e:/Sekul/Kuliah/RuangAman/PROJECT_SPEC.md)

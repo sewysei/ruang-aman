@@ -42,7 +42,7 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 | Metode | Endpoint | Akses |
 |---|---|---|
 | GET | `/` | Publik, health check |
-| GET | `/api/directory?category=&city=` | Publik |
+| GET | `/api/directory?university_id=&category=&city=` | Publik; `university_id` wajib |
 | GET | `/api/provinces` | Publik; 38 provinsi |
 | GET | `/api/cities?province_id=` | Publik; 514 kabupaten/kota, filter provinsi opsional |
 | GET | `/api/universities` | Publik; universitas aktif |
@@ -66,24 +66,33 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 | GET | `/api/satgas/reports/{case_code}` | JWT `satgas` atau `super_admin` |
 | POST | `/api/satgas/reports/update-status` | JWT `satgas` atau `super_admin` |
 | POST | `/api/satgas/reports/notes` | JWT `satgas` atau `super_admin` |
-| GET | `/api/admin/users` | JWT `super_admin` |
-| POST | `/api/admin/users` | JWT `super_admin` |
-| POST | `/api/admin/users/toggle` | JWT `super_admin` |
-| GET | `/api/admin/stats` | JWT `super_admin` |
-| GET | `/api/admin/universities` | JWT `super_admin` |
-| POST | `/api/admin/universities` | JWT `super_admin` |
-| GET | `/api/admin/university-applications` | JWT `super_admin` |
-| POST | `/api/admin/university-applications/{id}/review` | JWT `super_admin` |
-| GET | `/api/admin/university-applications/{id}/document` | JWT `super_admin`; dokumen privat |
-| POST | `/api/admin/university-applications/{id}/notify` | JWT `super_admin`; kirim ulang email status |
-| PUT | `/api/admin/users/{id}/university` | JWT `super_admin`; khusus akun Satgas |
-| PUT | `/api/admin/reports/{case_code}/university` | JWT `super_admin`; hanya laporan lama tanpa universitas |
-| POST | `/api/admin/directory` | JWT `super_admin` |
-| PUT | `/api/admin/directory/{id}` | JWT `super_admin` |
-| DELETE | `/api/admin/directory/{id}` | JWT `super_admin` |
-| POST | `/api/admin/articles` | JWT `super_admin` |
-| PUT | `/api/admin/articles/{id}` | JWT `super_admin` |
-| DELETE | `/api/admin/articles/{id}` | JWT `super_admin` |
+| GET | `/api/superadmin/users` | JWT `super_admin` |
+| POST | `/api/superadmin/users` | JWT `super_admin` |
+| POST | `/api/superadmin/users/toggle` | JWT `super_admin` |
+| GET | `/api/superadmin/stats` | JWT `super_admin` |
+| GET | `/api/superadmin/universities` | JWT `super_admin` |
+| POST | `/api/superadmin/universities` | JWT `super_admin`; wajib `admin_user_id` |
+| PUT | `/api/superadmin/universities/{id}/admin` | JWT `super_admin`; menetapkan/mengganti admin |
+| GET | `/api/superadmin/university-applications` | JWT `super_admin` |
+| POST | `/api/superadmin/university-applications/{id}/review` | JWT `super_admin` |
+| GET | `/api/superadmin/university-applications/{id}/document` | JWT `super_admin`; dokumen privat |
+| POST | `/api/superadmin/university-applications/{id}/notify` | JWT `super_admin`; kirim ulang email status |
+| PUT | `/api/superadmin/users/{id}/university` | JWT `super_admin`; khusus akun Satgas |
+| PUT | `/api/superadmin/reports/{case_code}/university` | JWT `super_admin`; hanya laporan lama tanpa universitas |
+| GET | `/api/superadmin/directory?university_id=` | JWT `super_admin`; filter opsional |
+| POST | `/api/superadmin/directory` | JWT `super_admin` |
+| PUT | `/api/superadmin/directory/{id}` | JWT `super_admin` |
+| DELETE | `/api/superadmin/directory/{id}` | JWT `super_admin` |
+| POST | `/api/superadmin/articles` | JWT `super_admin` |
+| PUT | `/api/superadmin/articles/{id}` | JWT `super_admin` |
+| DELETE | `/api/superadmin/articles/{id}` | JWT `super_admin` |
+| GET | `/api/admin/satgas` | JWT `admin`; Satgas universitas sendiri |
+| POST | `/api/admin/satgas` | JWT `admin`; tambah Satgas di universitas sendiri |
+| PUT | `/api/admin/satgas/{id}` | JWT `admin`; ubah Satgas universitas sendiri |
+| POST | `/api/admin/satgas/{id}/toggle` | JWT `admin`; aktif/nonaktif Satgas |
+| POST | `/api/admin/directory` | JWT `admin`; tambah direktori universitas sendiri |
+| PUT | `/api/admin/directory/{id}` | JWT `admin`; ubah direktori universitas sendiri |
+| DELETE | `/api/admin/directory/{id}` | JWT `admin`; hapus direktori universitas sendiri |
 | GET | `/uploads/{file}` | Berkas penyimpanan lokal |
 
 ## Prinsip Implementasi
@@ -94,13 +103,19 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 - PIN tidak disimpan dalam bentuk plaintext; gunakan hash PIN yang aman.
 - Bukti digital dihitung dengan SHA-256 dan diberi timestamp UTC ISO 8601.
 - Chat dikaitkan dengan kasus dan dipisahkan dari analitik pihak ketiga.
-- Aksi Satgas/Super Admin dicatat melalui rantai hash audit.
+- Aksi Satgas, Admin Universitas, dan Super Admin dicatat melalui rantai hash audit.
 - Setiap laporan terhubung ke universitas. Satgas wajib berafiliasi dengan universitas dan hanya menangani laporan dari universitas tersebut.
 - Master wilayah berisi 38 provinsi dan 514 kabupaten/kota; universitas menyimpan `province_id` dan `city_id` yang saling sesuai.
 - Akun pelapor/saksi dapat memilih universitas. Pengajuan universitas publik sekaligus mendaftarkan akun admin kampus dan mengunggah dokumen bertanda tangan; akun tidak dapat digunakan sebelum disetujui Super Admin.
-- Persetujuan mengaktifkan akun pemohon sebagai Satgas universitas tersebut dan mengirim email status.
+- Persetujuan mengaktifkan pemohon sebagai admin universitas dan mengirim email status; akun tersebut dapat mengelola Satgas dan direktori di kampusnya.
+- Setiap entri direktori bantuan memiliki `university_id`; endpoint publik mewajibkan parameter `university_id` sehingga daftar antaruniversitas tidak tercampur.
+- Super Admin melihat semua universitas dan dapat menetapkan/mengganti satu admin aktif per universitas. Universitas lama yang belum memiliki admin harus ditetapkan melalui endpoint Super Admin.
 - Notifikasi email menggunakan SMTP; atur `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`, dan `SMTP_FROM_NAME` pada environment deployment.
 - Respons dan validasi memakai bahasa empatik, non-victim-blaming, dan tidak memaksa.
+
+## Namespace Endpoint Role
+
+Endpoint Super Admin menggunakan prefix `/api/superadmin/*`. Prefix `/api/admin/*` digunakan untuk admin universitas dan aksesnya dibatasi berdasarkan `university_id` pada akun admin.
 
 ## Keamanan dan RBAC
 
@@ -111,6 +126,9 @@ Authorization: Bearer <jwt>
 ```
 
 - `satgas` dan `super_admin`: dapat mengakses endpoint `/api/satgas/*`.
-- `super_admin`: dapat mengakses endpoint `/api/admin/*`.
+- `super_admin`: dapat mengakses endpoint `/api/superadmin/*`.
+- `admin` universitas: hanya dapat mengelola Satgas dan direktori bantuan universitas sendiri melalui `/api/admin/*`; tidak dapat mengakses `/api/superadmin/*`.
 - JWT dipublikasikan saat register/login dengan masa berlaku 48 jam.
 - CORS mengizinkan `GET, POST, PUT, DELETE, OPTIONS`.
+
+Endpoint admin kampus mengambil cakupan universitas dari JWT yang tervalidasi. Menonaktifkan Satgas mempertahankan akun dan riwayat penanganan untuk kebutuhan audit.

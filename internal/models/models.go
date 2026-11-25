@@ -5,6 +5,7 @@ const (
 	RolePelapor    = "pelapor"
 	RoleSaksi      = "saksi"
 	RoleSatgas     = "satgas"
+	RoleAdmin      = "admin"
 	RoleSuperAdmin = "super_admin"
 )
 
@@ -30,7 +31,7 @@ type User struct {
 	Email                 string `json:"email,omitempty"`
 	Phone                 string `json:"phone,omitempty"`
 	PasswordHash          string `json:"-"`
-	Role                  string `json:"role"` // pelapor, saksi, satgas, super_admin
+	Role                  string `json:"role"` // pelapor, saksi, satgas, admin, super_admin
 	Unit                  string `json:"unit,omitempty"`
 	UniversityID          string `json:"university_id,omitempty"`
 	IsActive              bool   `json:"is_active"`
@@ -190,15 +191,16 @@ type AuditLog struct {
 }
 
 type HelpDirectoryItem struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Category    string `json:"category"` // "Satgas PPKS", "Konselor & Psikolog", "Bantuan Hukum (LBH)", "Hotline Darurat"
-	CityOrUnit  string `json:"city_or_unit"`
-	Phone       string `json:"phone"`
-	Whatsapp    string `json:"whatsapp,omitempty"`
-	ServiceHour string `json:"service_hour"`
-	Description string `json:"description"`
-	IsEmergency bool   `json:"is_emergency"`
+	ID           string `json:"id"`
+	UniversityID string `json:"university_id"`
+	Name         string `json:"name"`
+	Category     string `json:"category"` // "Satgas PPKS", "Konselor & Psikolog", "Bantuan Hukum (LBH)", "Hotline Darurat"
+	CityOrUnit   string `json:"city_or_unit"`
+	Phone        string `json:"phone"`
+	Whatsapp     string `json:"whatsapp,omitempty"`
+	ServiceHour  string `json:"service_hour"`
+	Description  string `json:"description"`
+	IsEmergency  bool   `json:"is_emergency"`
 }
 
 type Article struct {

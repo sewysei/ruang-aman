@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -43,12 +44,14 @@ func isValidUserRole(role string) bool {
 	switch role {
 	case models.RolePelapor, models.RoleSaksi, models.RoleSatgas, models.RoleSuperAdmin:
 		return true
+	case models.RoleAdmin:
+		return true
 	default:
 		return false
 	}
 }
 
-// CreateUser menambahkan akun pengguna baru (Satgas, Super Admin, Pelapor, atau Saksi) oleh Super Admin.
+// CreateUser menambahkan akun pengguna baru oleh Super Admin.
 func (h *AdminHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Username     string `json:"username"`
@@ -75,7 +78,7 @@ func (h *AdminHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
 	req.UniversityID = strings.TrimSpace(req.UniversityID)
 
 	if !isValidUserRole(req.Role) {
-		writeAdminError(w, http.StatusBadRequest, "Peran pengguna tidak valid. Pilih pelapor, saksi, satgas, atau super_admin.")
+		writeAdminError(w, http.StatusBadRequest, "Peran pengguna belum sesuai. Silakan pilih pelapor, saksi, Satgas, admin, atau Super Admin.")
 		return
 	}
 	if len(req.Username) < 3 {
@@ -100,11 +103,6 @@ func (h *AdminHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if _, err := h.store.GetUserByUsername(req.Username); err == nil {
-		writeAdminError(w, http.StatusConflict, "Username sudah digunakan, silakan gunakan username lain.")
-		return
-	}
-
 	pwHash, err := security.HashPasswordBcrypt(req.Password)
 	if err != nil {
 		writeAdminError(w, http.StatusInternalServerError, "Gagal memproses keamanan kata sandi.")
@@ -121,10 +119,18 @@ func (h *AdminHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
 		Role:         req.Role,
 		Unit:         req.Unit,
 		UniversityID: req.UniversityID,
-		IsActive:     true,
+		IsActive:     req.Role != models.RoleAdmin || req.UniversityID != "",
 	}
 
 	if err := h.store.CreateUser(newUser); err != nil {
+		if errors.Is(err, database.ErrUniversityAdminAlreadyAssigned) {
+			writeAdminError(w, http.StatusConflict, "Universitas tersebut sudah memiliki admin aktif.")
+			return
+		}
+		if errors.Is(err, database.ErrUsernameAlreadyExists) {
+			writeAdminError(w, http.StatusConflict, "Username sudah digunakan, silakan gunakan username lain.")
+			return
+		}
 		writeAdminError(w, http.StatusInternalServerError, "Pengguna baru belum dapat disimpan. Silakan coba kembali.")
 		return
 	}
@@ -139,6 +145,40 @@ func (h *AdminHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
 		"success": true,
 		"message": "Pengguna baru berhasil ditambahkan.",
 		"data":    newUser,
+	})
+}
+
+func (h *AdminHandler) SetUniversityAdmin(w http.ResponseWriter, r *http.Request) {
+	universityID := strings.TrimSpace(r.PathValue("id"))
+	var req struct {
+		UserID string `json:"user_id"`
+	}
+	if universityID == "" || json.NewDecoder(r.Body).Decode(&req) != nil || strings.TrimSpace(req.UserID) == "" {
+		writeAdminError(w, http.StatusBadRequest, "Pilih akun admin untuk universitas ini.")
+		return
+	}
+	if err := h.store.AssignUniversityAdmin(strings.TrimSpace(req.UserID), universityID); err != nil {
+		switch {
+		case errors.Is(err, database.ErrUniversityNotFound):
+			writeAdminError(w, http.StatusNotFound, "Universitas belum tersedia.")
+		case errors.Is(err, database.ErrUserNotEligibleForUniversityAdmin):
+			writeAdminError(w, http.StatusBadRequest, "Akun yang dipilih belum dapat ditetapkan sebagai admin universitas.")
+		case errors.Is(err, database.ErrUniversityAdminAlreadyAssigned):
+			writeAdminError(w, http.StatusConflict, "Universitas tersebut sudah memiliki admin aktif.")
+		case errors.Is(err, database.ErrUsernameAlreadyExists):
+			writeAdminError(w, http.StatusConflict, "Akun tersebut tidak dapat ditetapkan sebagai admin.")
+		default:
+			writeAdminError(w, http.StatusInternalServerError, "Penetapan admin belum dapat diselesaikan. Silakan coba kembali.")
+		}
+		return
+	}
+	if claims := middleware.GetClaims(r); claims != nil {
+		h.store.AppendAuditLog(claims.UserID, claims.DisplayName, claims.Role, "SET_UNIVERSITY_ADMIN", "",
+			"Menetapkan admin untuk universitas "+universityID)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"success": true, "message": "Admin universitas berhasil ditetapkan.",
 	})
 }
 
@@ -189,13 +229,22 @@ func (h *AdminHandler) ToggleUser(w http.ResponseWriter, r *http.Request) {
 		UserID string `json:"user_id"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid data", http.StatusBadRequest)
+		writeAdminError(w, http.StatusBadRequest, "Permintaan perubahan akun belum dapat dibaca. Silakan periksa kembali.")
+		return
+	}
+	user, err := h.store.GetUserByID(strings.TrimSpace(req.UserID))
+	if err != nil {
+		writeAdminError(w, http.StatusNotFound, "Akun yang dipilih tidak ditemukan.")
+		return
+	}
+	if user.Role == models.RoleAdmin {
+		writeAdminError(w, http.StatusConflict, "Admin universitas hanya dapat dinonaktifkan saat penggantinya ditetapkan.")
 		return
 	}
 
 	isActive, err := h.store.ToggleUserActive(req.UserID)
 	if err != nil {
-		http.Error(w, "Gagal mengubah status", http.StatusInternalServerError)
+		writeAdminError(w, http.StatusInternalServerError, "Status akun belum dapat diperbarui. Silakan coba kembali.")
 		return
 	}
 
@@ -219,6 +268,205 @@ func (h *AdminHandler) GetStats(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": stats})
+}
+
+func (h *AdminHandler) requireUniversityAdmin(w http.ResponseWriter, r *http.Request) (*models.User, bool) {
+	claims := middleware.GetClaims(r)
+	if claims == nil {
+		writeAdminError(w, http.StatusUnauthorized, "Sesi tidak ditemukan. Silakan masuk kembali.")
+		return nil, false
+	}
+	user, err := h.store.GetUserByID(claims.UserID)
+	if err != nil || !user.IsActive || user.Role != models.RoleAdmin || user.UniversityID == "" {
+		writeAdminError(w, http.StatusForbidden, "Akun ini belum memiliki akses admin universitas yang aktif.")
+		return nil, false
+	}
+	if _, err := h.store.GetUniversityByID(user.UniversityID, true); err != nil {
+		writeAdminError(w, http.StatusForbidden, "Universitas akun ini belum aktif.")
+		return nil, false
+	}
+	return user, true
+}
+
+func (h *AdminHandler) GetUniversitySatgas(w http.ResponseWriter, r *http.Request) {
+	admin, ok := h.requireUniversityAdmin(w, r)
+	if !ok {
+		return
+	}
+	users, err := h.store.GetSatgasForUniversity(admin.UniversityID)
+	if err != nil {
+		writeAdminError(w, http.StatusInternalServerError, "Daftar Satgas belum dapat dimuat. Silakan coba kembali.")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": users})
+}
+
+func (h *AdminHandler) CreateUniversitySatgas(w http.ResponseWriter, r *http.Request) {
+	admin, ok := h.requireUniversityAdmin(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Username     string `json:"username"`
+		Password     string `json:"password"`
+		DisplayName  string `json:"display_name"`
+		Email        string `json:"email"`
+		Phone        string `json:"phone"`
+		Unit         string `json:"unit"`
+		UniversityID string `json:"university_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeAdminError(w, http.StatusBadRequest, "Data Satgas belum dapat dibaca. Silakan periksa kembali.")
+		return
+	}
+	req.Username = strings.ToLower(strings.TrimSpace(req.Username))
+	req.Password = strings.TrimSpace(req.Password)
+	req.DisplayName = strings.TrimSpace(req.DisplayName)
+	req.Email = strings.TrimSpace(req.Email)
+	req.Phone = strings.TrimSpace(req.Phone)
+	req.Unit = strings.TrimSpace(req.Unit)
+	if req.UniversityID != "" && req.UniversityID != admin.UniversityID {
+		writeAdminError(w, http.StatusForbidden, "Akun admin hanya dapat mengelola Satgas di universitasnya sendiri.")
+		return
+	}
+	if len(req.Username) < 3 || len(req.Password) < 6 {
+		writeAdminError(w, http.StatusBadRequest, "Username minimal 3 karakter dan kata sandi minimal 6 karakter.")
+		return
+	}
+	if req.DisplayName == "" {
+		req.DisplayName = req.Username
+	}
+	passwordHash, err := security.HashPasswordBcrypt(req.Password)
+	if err != nil {
+		writeAdminError(w, http.StatusInternalServerError, "Kata sandi belum dapat diamankan. Silakan coba kembali.")
+		return
+	}
+	user := &models.User{
+		ID: security.GenerateID("usr"), Username: req.Username, DisplayName: req.DisplayName,
+		Email: req.Email, Phone: req.Phone, PasswordHash: passwordHash, Role: models.RoleSatgas,
+		Unit: req.Unit, UniversityID: admin.UniversityID, IsActive: true,
+	}
+	if err := h.store.CreateUser(user); err != nil {
+		if errors.Is(err, database.ErrUsernameAlreadyExists) {
+			writeAdminError(w, http.StatusConflict, "Username sudah digunakan. Silakan pilih username lain.")
+			return
+		}
+		writeAdminError(w, http.StatusInternalServerError, "Akun Satgas belum dapat ditambahkan. Silakan coba kembali.")
+		return
+	}
+	claims := middleware.GetClaims(r)
+	h.store.AppendAuditLog(claims.UserID, claims.DisplayName, claims.Role, "CREATE_UNIVERSITY_SATGAS", "",
+		"Menambahkan akun Satgas untuk universitas "+admin.UniversityID)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"success": true, "message": "Akun Satgas berhasil ditambahkan.", "data": user,
+	})
+}
+
+func (h *AdminHandler) UpdateUniversitySatgas(w http.ResponseWriter, r *http.Request) {
+	admin, ok := h.requireUniversityAdmin(w, r)
+	if !ok {
+		return
+	}
+	userID := strings.TrimSpace(r.PathValue("id"))
+	existing, err := h.store.GetUserByID(userID)
+	if err != nil || existing.Role != models.RoleSatgas || existing.UniversityID != admin.UniversityID {
+		writeAdminError(w, http.StatusNotFound, "Akun Satgas di universitas ini tidak ditemukan.")
+		return
+	}
+	var req struct {
+		DisplayName  string `json:"display_name"`
+		Email        string `json:"email"`
+		Phone        string `json:"phone"`
+		Unit         string `json:"unit"`
+		UniversityID string `json:"university_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeAdminError(w, http.StatusBadRequest, "Perubahan data Satgas belum dapat dibaca. Silakan periksa kembali.")
+		return
+	}
+	if req.UniversityID != "" && strings.TrimSpace(req.UniversityID) != admin.UniversityID {
+		writeAdminError(w, http.StatusForbidden, "Afiliasi Satgas tidak dapat dipindahkan ke universitas lain.")
+		return
+	}
+	if value := strings.TrimSpace(req.DisplayName); value != "" {
+		existing.DisplayName = value
+	}
+	if value := strings.TrimSpace(req.Email); value != "" {
+		existing.Email = value
+	}
+	if value := strings.TrimSpace(req.Phone); value != "" {
+		existing.Phone = value
+	}
+	if value := strings.TrimSpace(req.Unit); value != "" {
+		existing.Unit = value
+	}
+	if err := h.store.UpdateSatgasForUniversity(existing, admin.UniversityID); err != nil {
+		writeAdminError(w, http.StatusNotFound, "Akun Satgas di universitas ini tidak ditemukan.")
+		return
+	}
+	claims := middleware.GetClaims(r)
+	h.store.AppendAuditLog(claims.UserID, claims.DisplayName, claims.Role, "UPDATE_UNIVERSITY_SATGAS", "",
+		"Memperbarui akun Satgas di universitas "+admin.UniversityID)
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"success": true, "message": "Data Satgas berhasil diperbarui.", "data": existing,
+	})
+}
+
+func (h *AdminHandler) ToggleUniversitySatgas(w http.ResponseWriter, r *http.Request) {
+	admin, ok := h.requireUniversityAdmin(w, r)
+	if !ok {
+		return
+	}
+	userID := strings.TrimSpace(r.PathValue("id"))
+	isActive, err := h.store.ToggleSatgasForUniversity(userID, admin.UniversityID)
+	if err != nil {
+		writeAdminError(w, http.StatusNotFound, "Akun Satgas di universitas ini tidak ditemukan.")
+		return
+	}
+	claims := middleware.GetClaims(r)
+	status := "dinonaktifkan"
+	if isActive {
+		status = "diaktifkan"
+	}
+	h.store.AppendAuditLog(claims.UserID, claims.DisplayName, claims.Role, "TOGGLE_UNIVERSITY_SATGAS", "",
+		"Akun Satgas "+status+" di universitas "+admin.UniversityID)
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "is_active": isActive})
+}
+
+func (h *AdminHandler) GetSuperAdminDirectory(w http.ResponseWriter, r *http.Request) {
+	universityID := strings.TrimSpace(r.URL.Query().Get("university_id"))
+	if universityID != "" {
+		if _, err := h.store.GetUniversityByID(universityID, false); err != nil {
+			writeDirectoryError(w, http.StatusNotFound, "Universitas yang dipilih tidak ditemukan.")
+			return
+		}
+	}
+	var (
+		items []models.HelpDirectoryItem
+		err   error
+	)
+	if universityID == "" {
+		items, err = h.store.GetHelpDirectoryFiltered(
+			strings.TrimSpace(r.URL.Query().Get("category")),
+			strings.TrimSpace(r.URL.Query().Get("city")),
+		)
+	} else {
+		items, err = h.store.GetHelpDirectoryForUniversity(universityID,
+			strings.TrimSpace(r.URL.Query().Get("category")),
+			strings.TrimSpace(r.URL.Query().Get("city")),
+		)
+	}
+	if err != nil {
+		writeDirectoryError(w, http.StatusInternalServerError, "Direktori bantuan belum dapat dimuat. Silakan coba kembali.")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": items})
 }
 
 func validateDirectoryItem(item *models.HelpDirectoryItem) string {
@@ -256,6 +504,15 @@ func (h *AdminHandler) CreateDirectoryItem(w http.ResponseWriter, r *http.Reques
 		writeDirectoryError(w, http.StatusBadRequest, "Data layanan belum dapat dibaca. Silakan periksa kembali.")
 		return
 	}
+	item.UniversityID = strings.TrimSpace(item.UniversityID)
+	if item.UniversityID == "" {
+		writeDirectoryError(w, http.StatusBadRequest, "Pilih universitas untuk direktori bantuan ini.")
+		return
+	}
+	if _, err := h.store.GetUniversityByID(item.UniversityID, true); err != nil {
+		writeDirectoryError(w, http.StatusBadRequest, "Universitas belum tersedia. Silakan pilih universitas aktif.")
+		return
+	}
 	if message := validateDirectoryItem(&item); message != "" {
 		writeDirectoryError(w, http.StatusBadRequest, message)
 		return
@@ -289,6 +546,28 @@ func (h *AdminHandler) UpdateDirectoryItem(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	item.ID = id
+	item.UniversityID = strings.TrimSpace(item.UniversityID)
+	if item.UniversityID == "" {
+		existingItems, err := h.store.GetHelpDirectory()
+		if err != nil {
+			writeDirectoryError(w, http.StatusInternalServerError, "Direktori bantuan belum dapat diperiksa. Silakan coba kembali.")
+			return
+		}
+		for _, existing := range existingItems {
+			if existing.ID == id {
+				item.UniversityID = existing.UniversityID
+				break
+			}
+		}
+	}
+	if item.UniversityID == "" {
+		writeDirectoryError(w, http.StatusBadRequest, "Pilih universitas untuk direktori bantuan ini.")
+		return
+	}
+	if _, err := h.store.GetUniversityByID(item.UniversityID, true); err != nil {
+		writeDirectoryError(w, http.StatusBadRequest, "Universitas belum tersedia. Silakan pilih universitas aktif.")
+		return
+	}
 	if err := h.store.UpdateHelpDirectoryItem(&item); err != nil {
 		writeDirectoryError(w, http.StatusNotFound, "Layanan bantuan yang akan diperbarui tidak ditemukan.")
 		return
@@ -311,7 +590,11 @@ func (h *AdminHandler) DeleteDirectoryItem(w http.ResponseWriter, r *http.Reques
 		writeDirectoryError(w, http.StatusBadRequest, "ID layanan masih diperlukan.")
 		return
 	}
-	items, _ := h.store.GetHelpDirectory()
+	items, err := h.store.GetHelpDirectory()
+	if err != nil {
+		writeDirectoryError(w, http.StatusInternalServerError, "Direktori bantuan belum dapat diperiksa. Silakan coba kembali.")
+		return
+	}
 	title := id
 	for _, item := range items {
 		if item.ID == id {
@@ -331,5 +614,105 @@ func (h *AdminHandler) DeleteDirectoryItem(w http.ResponseWriter, r *http.Reques
 	json.NewEncoder(w).Encode(map[string]interface{}{
 		"success": true,
 		"message": "Layanan bantuan berhasil dihapus.",
+	})
+}
+
+func (h *AdminHandler) CreateUniversityDirectoryItem(w http.ResponseWriter, r *http.Request) {
+	admin, ok := h.requireUniversityAdmin(w, r)
+	if !ok {
+		return
+	}
+	var item models.HelpDirectoryItem
+	if err := json.NewDecoder(r.Body).Decode(&item); err != nil {
+		writeDirectoryError(w, http.StatusBadRequest, "Data layanan belum dapat dibaca. Silakan periksa kembali.")
+		return
+	}
+	if item.UniversityID != "" && strings.TrimSpace(item.UniversityID) != admin.UniversityID {
+		writeDirectoryError(w, http.StatusForbidden, "Direktori hanya dapat ditambahkan untuk universitas akun admin.")
+		return
+	}
+	item.UniversityID = admin.UniversityID
+	if message := validateDirectoryItem(&item); message != "" {
+		writeDirectoryError(w, http.StatusBadRequest, message)
+		return
+	}
+	if err := h.store.CreateHelpDirectoryItem(&item); err != nil {
+		writeDirectoryError(w, http.StatusInternalServerError, "Layanan belum dapat ditambahkan. Silakan coba kembali.")
+		return
+	}
+	claims := middleware.GetClaims(r)
+	h.store.AppendAuditLog(claims.UserID, claims.DisplayName, claims.Role, "CREATE_DIRECTORY_ITEM", "",
+		"Menambahkan layanan bantuan di universitas "+admin.UniversityID)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"success": true, "message": "Layanan bantuan berhasil ditambahkan.", "data": item,
+	})
+}
+
+func (h *AdminHandler) UpdateUniversityDirectoryItem(w http.ResponseWriter, r *http.Request) {
+	admin, ok := h.requireUniversityAdmin(w, r)
+	if !ok {
+		return
+	}
+	var item models.HelpDirectoryItem
+	if err := json.NewDecoder(r.Body).Decode(&item); err != nil {
+		writeDirectoryError(w, http.StatusBadRequest, "Perubahan layanan belum dapat dibaca. Silakan periksa kembali.")
+		return
+	}
+	if item.UniversityID != "" && strings.TrimSpace(item.UniversityID) != admin.UniversityID {
+		writeDirectoryError(w, http.StatusForbidden, "Direktori tidak dapat dipindahkan ke universitas lain oleh admin kampus.")
+		return
+	}
+	item.ID = strings.TrimSpace(r.PathValue("id"))
+	if message := validateDirectoryItem(&item); message != "" {
+		writeDirectoryError(w, http.StatusBadRequest, message)
+		return
+	}
+	if err := h.store.UpdateHelpDirectoryItemForUniversity(&item, admin.UniversityID); err != nil {
+		writeDirectoryError(w, http.StatusNotFound, "Direktori bantuan di universitas ini tidak ditemukan.")
+		return
+	}
+	claims := middleware.GetClaims(r)
+	h.store.AppendAuditLog(claims.UserID, claims.DisplayName, claims.Role, "UPDATE_DIRECTORY_ITEM", "",
+		"Memperbarui layanan bantuan di universitas "+admin.UniversityID)
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"success": true, "message": "Layanan bantuan berhasil diperbarui.", "data": item,
+	})
+}
+
+func (h *AdminHandler) DeleteUniversityDirectoryItem(w http.ResponseWriter, r *http.Request) {
+	admin, ok := h.requireUniversityAdmin(w, r)
+	if !ok {
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		writeDirectoryError(w, http.StatusBadRequest, "ID layanan masih diperlukan.")
+		return
+	}
+	items, err := h.store.GetHelpDirectoryForUniversity(admin.UniversityID, "", "")
+	if err != nil {
+		writeDirectoryError(w, http.StatusInternalServerError, "Direktori bantuan belum dapat diperiksa. Silakan coba kembali.")
+		return
+	}
+	title := id
+	for _, item := range items {
+		if item.ID == id {
+			title = item.Name
+			break
+		}
+	}
+	if err := h.store.DeleteHelpDirectoryItemForUniversity(id, admin.UniversityID); err != nil {
+		writeDirectoryError(w, http.StatusNotFound, "Direktori bantuan di universitas ini tidak ditemukan.")
+		return
+	}
+	claims := middleware.GetClaims(r)
+	h.store.AppendAuditLog(claims.UserID, claims.DisplayName, claims.Role, "DELETE_DIRECTORY_ITEM", "",
+		"Menghapus layanan "+title+" dari universitas "+admin.UniversityID)
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"success": true, "message": "Layanan bantuan berhasil dihapus.",
 	})
 }

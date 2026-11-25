@@ -28,7 +28,7 @@ Content-Type: application/json
 | Metode | Endpoint | Akses |
 |---|---|---|
 | GET | `/` | Publik |
-| GET | `/api/directory?category=&city=` | Publik |
+| GET | `/api/directory?university_id=&category=&city=` | Publik; `university_id` wajib |
 | GET | `/api/provinces` | Publik; semua provinsi |
 | GET | `/api/cities?province_id=` | Publik; kabupaten/kota, dapat difilter berdasarkan provinsi |
 | GET | `/api/universities` | Publik; daftar universitas aktif |
@@ -52,25 +52,41 @@ Content-Type: application/json
 | GET | `/api/satgas/reports/{case_code}` | JWT `satgas` atau `super_admin` |
 | POST | `/api/satgas/reports/update-status` | JWT `satgas` atau `super_admin` |
 | POST | `/api/satgas/reports/notes` | JWT `satgas` atau `super_admin` |
-| GET | `/api/admin/users` | JWT `super_admin` |
-| POST | `/api/admin/users` | JWT `super_admin` |
-| POST | `/api/admin/users/toggle` | JWT `super_admin` |
-| GET | `/api/admin/stats` | JWT `super_admin` |
-| GET | `/api/admin/universities` | JWT `super_admin` |
-| POST | `/api/admin/universities` | JWT `super_admin` |
-| GET | `/api/admin/university-applications` | JWT `super_admin` |
-| POST | `/api/admin/university-applications/{id}/review` | JWT `super_admin` |
-| GET | `/api/admin/university-applications/{id}/document` | JWT `super_admin`; dokumen privat |
-| POST | `/api/admin/university-applications/{id}/notify` | JWT `super_admin`; kirim ulang email status |
-| PUT | `/api/admin/users/{id}/university` | JWT `super_admin`; khusus akun Satgas |
-| PUT | `/api/admin/reports/{case_code}/university` | JWT `super_admin`; hanya laporan lama tanpa universitas |
-| POST | `/api/admin/directory` | JWT `super_admin` |
-| PUT | `/api/admin/directory/{id}` | JWT `super_admin` |
-| DELETE | `/api/admin/directory/{id}` | JWT `super_admin` |
-| POST | `/api/admin/articles` | JWT `super_admin` |
-| PUT | `/api/admin/articles/{id}` | JWT `super_admin` |
-| DELETE | `/api/admin/articles/{id}` | JWT `super_admin` |
+| GET | `/api/superadmin/users` | JWT `super_admin` |
+| POST | `/api/superadmin/users` | JWT `super_admin` |
+| POST | `/api/superadmin/users/toggle` | JWT `super_admin` |
+| GET | `/api/superadmin/stats` | JWT `super_admin` |
+| GET | `/api/superadmin/universities` | JWT `super_admin` |
+| POST | `/api/superadmin/universities` | JWT `super_admin`; `admin_user_id` wajib |
+| PUT | `/api/superadmin/universities/{id}/admin` | JWT `super_admin`; menetapkan/mengganti admin |
+| GET | `/api/superadmin/university-applications` | JWT `super_admin` |
+| POST | `/api/superadmin/university-applications/{id}/review` | JWT `super_admin` |
+| GET | `/api/superadmin/university-applications/{id}/document` | JWT `super_admin`; dokumen privat |
+| POST | `/api/superadmin/university-applications/{id}/notify` | JWT `super_admin`; kirim ulang email status |
+| PUT | `/api/superadmin/users/{id}/university` | JWT `super_admin`; khusus akun Satgas |
+| PUT | `/api/superadmin/reports/{case_code}/university` | JWT `super_admin`; hanya laporan lama tanpa universitas |
+| GET | `/api/superadmin/directory?university_id=` | JWT `super_admin`; filter opsional |
+| POST | `/api/superadmin/directory` | JWT `super_admin` |
+| PUT | `/api/superadmin/directory/{id}` | JWT `super_admin` |
+| DELETE | `/api/superadmin/directory/{id}` | JWT `super_admin` |
+| POST | `/api/superadmin/articles` | JWT `super_admin` |
+| PUT | `/api/superadmin/articles/{id}` | JWT `super_admin` |
+| DELETE | `/api/superadmin/articles/{id}` | JWT `super_admin` |
+| GET | `/api/admin/satgas` | JWT `admin`; Satgas universitas sendiri |
+| POST | `/api/admin/satgas` | JWT `admin`; tambah Satgas universitas sendiri |
+| PUT | `/api/admin/satgas/{id}` | JWT `admin`; ubah Satgas universitas sendiri |
+| POST | `/api/admin/satgas/{id}/toggle` | JWT `admin`; aktif/nonaktif Satgas universitas sendiri |
+| POST | `/api/admin/directory` | JWT `admin`; tambah direktori universitas sendiri |
+| PUT | `/api/admin/directory/{id}` | JWT `admin`; ubah direktori universitas sendiri |
+| DELETE | `/api/admin/directory/{id}` | JWT `admin`; hapus direktori universitas sendiri |
 | GET | `/uploads/{file}` | Publik untuk fallback lokal |
+
+## Role dan Afiliasi Universitas
+
+- `super_admin` mengelola semua universitas melalui `/api/superadmin/*` dan dapat menetapkan atau mengganti admin aktif.
+- `admin` terikat pada satu `university_id` dan hanya dapat mengelola Satgas serta direktori bantuan di universitas tersebut melalui `/api/admin/*`. Cakupan diambil dari akun yang tervalidasi; ID universitas lain ditolak.
+- Setiap universitas baru dibuat bersama akun admin aktif. Persetujuan pengajuan universitas mengaktifkan pemohon sebagai admin. Universitas lama yang belum mempunyai admin perlu ditetapkan oleh Super Admin.
+- Admin kampus dapat menonaktifkan Satgas untuk mengurangi akses tanpa menghapus akun atau riwayat penanganan. Role `admin` tidak memberikan akses penanganan laporan seperti role `satgas`.
 
 ## Format Status dan Error
 
@@ -113,11 +129,10 @@ Sebagian endpoint lama menggunakan `text/plain` melalui `http.Error`. Frontend s
 
 ### `GET /api/directory`
 
-Query opsional:
+`university_id` wajib; `category` dan `city` opsional:
 
 ```text
-category=<kategori>
-city=<kota atau unit>
+GET /api/directory?university_id=uni_123&category=&city=
 ```
 
 Response:
@@ -128,6 +143,7 @@ Response:
   "data": [
     {
       "id": "dir_123",
+      "university_id": "uni_123",
       "name": "Satgas PPKS",
       "category": "Satgas PPKS",
       "city_or_unit": "Kampus Utama",
@@ -140,6 +156,12 @@ Response:
   ]
 }
 ```
+
+Response hanya berisi layanan dari universitas aktif yang dipilih. Entri direktori lama tanpa `university_id` tidak tampil pada endpoint publik; Super Admin dapat menetapkan kampusnya dengan memperbarui entri.
+
+Admin universitas mengelola direktori sendiri melalui `POST /api/admin/directory`, `PUT /api/admin/directory/{id}`, dan `DELETE /api/admin/directory/{id}`. Backend mengambil `university_id` dari akun admin dan menolak perubahan lintas universitas.
+
+Super Admin dapat melihat direktori lintas kampus melalui `GET /api/superadmin/directory` (filter `university_id` opsional) dan mengelola entri melalui `POST/PUT/DELETE /api/superadmin/directory`. Pembuatan atau perubahan entri oleh Super Admin harus menyertakan `university_id`.
 
 ## Wilayah Administratif Indonesia
 
@@ -242,16 +264,17 @@ Jika lokasi disertakan, kirim `province_id` dan `city_id` bersama-sama. Keduanya
 
 ### Endpoint Super Admin Universitas
 
-- `GET /api/admin/universities`: daftar universitas.
-- `POST /api/admin/universities`: menambah universitas langsung, dengan body `{"name":"Universitas Contoh","province_id":"32","city_id":"3273"}`. Kedua ID lokasi boleh dilewati bersama-sama.
-- `GET /api/admin/university-applications`: daftar permohonan.
-- `POST /api/admin/university-applications/{id}/review`: body `{"decision":"approve"}` atau `{"decision":"reject","review_note":"..."}`.
-- `GET /api/admin/university-applications/{id}/document`: mengunduh dokumen bertanda tangan; hanya Super Admin.
-- `POST /api/admin/university-applications/{id}/notify`: mengirim ulang email keputusan jika notifikasi otomatis sebelumnya gagal.
-- `PUT /api/admin/users/{id}/university`: menetapkan universitas aktif bagi akun Satgas lama, dengan body `{"university_id":"uni_123"}`.
-- `PUT /api/admin/reports/{case_code}/university`: menautkan laporan lama yang belum memiliki universitas, dengan body `{"university_id":"uni_123"}`. Endpoint ini menolak laporan yang sudah tertaut agar tidak memindahkan penanganan kasus.
+- `GET /api/superadmin/universities`: daftar universitas, termasuk yang belum aktif.
+- `POST /api/superadmin/universities`: menambah universitas langsung, dengan body `{"name":"Universitas Contoh","province_id":"32","city_id":"3273","admin_user_id":"usr_123"}`. `admin_user_id` wajib; ID lokasi dapat dilewati bersama-sama.
+- `PUT /api/superadmin/universities/{id}/admin`: menetapkan/mengganti admin, dengan body `{"user_id":"usr_123"}`. Akun harus memiliki role `admin`; admin lama dinonaktifkan saat penggantian.
+- `GET /api/superadmin/university-applications`: daftar permohonan.
+- `POST /api/superadmin/university-applications/{id}/review`: body `{"decision":"approve"}` atau `{"decision":"reject","review_note":"..."}`.
+- `GET /api/superadmin/university-applications/{id}/document`: mengunduh dokumen bertanda tangan; hanya Super Admin.
+- `POST /api/superadmin/university-applications/{id}/notify`: mengirim ulang email keputusan jika notifikasi otomatis sebelumnya gagal.
+- `PUT /api/superadmin/users/{id}/university`: menetapkan universitas aktif bagi akun Satgas lama, dengan body `{"university_id":"uni_123"}`.
+- `PUT /api/superadmin/reports/{case_code}/university`: menautkan laporan lama yang belum memiliki universitas, dengan body `{"university_id":"uni_123"}`. Endpoint ini menolak laporan yang sudah tertaut agar tidak memindahkan penanganan kasus.
 
-Permohonan tidak langsung menambah opsi universitas atau mengaktifkan akun admin. Super Admin meninjau permohonan dan dokumen. Jika disetujui, universitas dibuat dan akun admin kampus diaktifkan sebagai `satgas` yang terafiliasi ke universitas tersebut. Email keputusan dikirim ke `admin_email`; penolakan juga dikirimkan dan akun tetap nonaktif.
+Permohonan tidak langsung menambah opsi universitas atau mengaktifkan akun admin. Super Admin meninjau permohonan dan dokumen. Jika disetujui, universitas dibuat dan akun admin kampus diaktifkan dengan role `admin` serta afiliasi universitas tersebut. Email keputusan dikirim ke `admin_email`; penolakan juga dikirimkan dan akun tetap nonaktif.
 
 Konfigurasi SMTP server:
 
@@ -261,7 +284,7 @@ SMTP_HOST, SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD, SMTP_FROM_EMAIL, SMTP_FROM_N
 
 Semua variabel harus diatur agar notifikasi dapat dikirim. Jika pengiriman gagal setelah keputusan tersimpan, response akan menyatakan status email gagal dan Super Admin dapat mencoba kembali melalui endpoint `notify`.
 
-Pengguna dengan role `satgas` wajib memiliki afiliasi universitas. Saat membuat akun Satgas melalui `POST /api/admin/users`, sertakan `university_id`.
+Pengguna dengan role `satgas` wajib memiliki afiliasi universitas. Saat Super Admin membuat akun Satgas melalui `POST /api/superadmin/users`, sertakan `university_id`.
 
 ## Autentikasi
 
@@ -326,7 +349,7 @@ Response `200`:
 }
 ```
 
-Role yang tersedia: `pelapor`, `saksi`, `satgas`, `super_admin`.
+Role yang tersedia saat ini: `pelapor`, `saksi`, `satgas`, `super_admin`. Role `admin` universitas adalah rancangan dan belum didukung backend.
 
 ## Pelaporan
 
@@ -522,7 +545,7 @@ Mengembalikan satu artikel.
 
 Mengembalikan daftar artikel edukasi. Mendukung filter `?category=...`.
 
-### `POST /api/admin/articles`
+### `POST /api/superadmin/articles`
 
 ```json
 {
@@ -536,11 +559,11 @@ Mengembalikan daftar artikel edukasi. Mendukung filter `?category=...`.
 
 Semua field di atas wajib dan `read_time_minutes` minimal 1.
 
-### `PUT /api/admin/articles/{id}`
+### `PUT /api/superadmin/articles/{id}`
 
 Format body sama dengan create. Status berhasil `200`.
 
-### `DELETE /api/admin/articles/{id}`
+### `DELETE /api/superadmin/articles/{id}`
 
 Menghapus artikel publik. Mengembalikan `success: true`.
 
@@ -622,30 +645,29 @@ Mengembalikan laporan, bukti, riwayat status, dan catatan internal kasus.
 
 Semua endpoint berikut memerlukan JWT role `super_admin`.
 
-### `GET /api/admin/users`
+### `GET /api/superadmin/users`
 
 Mengembalikan daftar user tanpa `password_hash`.
 
 Field penting: `id`, `username`, `display_name`, `email`, `phone`, `role`, `unit`, `is_active`, `disguised_notification`, `history_lock_pin_set`, `created_at`.
 
-### `POST /api/admin/users`
+### `POST /api/superadmin/users`
 
-Menambahkan pengguna baru (`satgas`, `super_admin`, `pelapor`, atau `saksi`).
+Menambahkan pengguna baru (`satgas`, `admin`, `super_admin`, `pelapor`, atau `saksi`). Akun `admin` tanpa `university_id` disimpan nonaktif sampai ditetapkan ke universitas.
 
 ```json
 {
-  "role": "satgas",
-  "username": "satgas_siti",
+  "role": "admin",
+  "username": "admin_kampus",
   "password": "minimal_6_karakter",
-  "display_name": "Siti Fatimah, M.Psi",
+  "display_name": "Admin Kampus",
   "email": "siti@kampus.ac.id",
   "phone": "081234567890",
-  "unit": "Satgas PPKS",
-  "university_id": "uni_123"
+  "unit": "Administrasi Kampus"
 }
 ```
 
-`university_id` wajib jika role yang dibuat adalah `satgas`.
+`university_id` wajib jika role yang dibuat adalah `satgas`. Super Admin dapat membuat admin tanpa afiliasi lalu menetapkannya melalui endpoint penetapan admin di bawah.
 
 Response `201 Created`:
 
@@ -655,15 +677,16 @@ Response `201 Created`:
   "message": "Pengguna baru berhasil ditambahkan.",
   "data": {
     "id": "usr_123",
-    "username": "satgas_siti",
-    "display_name": "Siti Fatimah, M.Psi",
-    "role": "satgas",
-    "is_active": true
+    "username": "admin_kampus",
+    "display_name": "Admin Kampus",
+    "role": "admin",
+    "university_id": "",
+    "is_active": false
   }
 }
 ```
 
-### `POST /api/admin/users/toggle`
+### `POST /api/superadmin/users/toggle`
 
 ```json
 {
@@ -680,7 +703,7 @@ Response:
 }
 ```
 
-### `GET /api/admin/stats`
+### `GET /api/superadmin/stats`
 
 ```json
 {
@@ -702,13 +725,38 @@ Response:
 }
 ```
 
-### Direktori
+## Endpoint Admin Universitas
+
+Semua endpoint berikut memerlukan JWT role `admin`. Universitas ditentukan dari akun admin yang aktif.
+
+### Pengelolaan Satgas
+
+- `GET /api/admin/satgas`: daftar Satgas di universitas admin.
+- `POST /api/admin/satgas`: membuat Satgas. Username minimal 3 karakter dan kata sandi minimal 6 karakter. `university_id` tidak diperlukan; jika dikirim, nilainya harus sama dengan universitas admin.
+
+```json
+{
+  "username": "satgas_kampus",
+  "password": "minimal_6_karakter",
+  "display_name": "Petugas Satgas",
+  "email": "satgas@kampus.ac.id",
+  "phone": "081234567890",
+  "unit": "Satgas PPKS"
+}
+```
+
+- `PUT /api/admin/satgas/{id}`: memperbarui `display_name`, `email`, `phone`, atau `unit` milik Satgas kampus. `university_id` tidak dapat dipindahkan.
+- `POST /api/admin/satgas/{id}/toggle`: mengaktifkan atau menonaktifkan Satgas tanpa menghapus akun dan riwayatnya.
+
+### Direktori Admin Universitas
 
 ```http
 POST   /api/admin/directory
 PUT    /api/admin/directory/{id}
 DELETE /api/admin/directory/{id}
 ```
+
+Admin universitas hanya dapat mengelola entri yang terikat pada universitas akunnya. Untuk membuat entri, `university_id` tidak perlu dikirim karena ditentukan dari akun admin.
 
 Body create/update:
 
@@ -724,6 +772,12 @@ Body create/update:
   "is_emergency": false
 }
 ```
+
+Admin dapat melihat daftar publik melalui `GET /api/directory?university_id=<university_id>`; hasilnya hanya memuat direktori kampusnya. Untuk perubahan, backend mengikat `university_id` ke akun admin.
+
+## Direktori Super Admin
+
+`GET /api/superadmin/directory` mendukung filter `university_id` opsional. Tanpa filter, Super Admin melihat seluruh entri. `POST`, `PUT`, dan `DELETE` menggunakan `/api/superadmin/directory` dan `/api/superadmin/directory/{id}`; buat atau ubah entri dengan menyertakan `university_id` aktif pada body.
 
 ## Bentuk Data Bersama
 

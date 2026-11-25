@@ -36,6 +36,11 @@ var (
 	ErrUniversityApplicationPending          = errors.New("pemohon masih memiliki pengajuan yang sedang ditinjau")
 	ErrUniversityApplicationDuplicate        = errors.New("universitas sudah memiliki pengajuan yang sedang ditinjau")
 	ErrUsernameAlreadyExists                 = errors.New("username sudah digunakan")
+	ErrUniversityNotFound                    = errors.New("universitas tidak ditemukan")
+	ErrUniversityAdminAlreadyAssigned        = errors.New("universitas sudah memiliki admin aktif")
+	ErrUniversityAdminNotFound               = errors.New("admin universitas tidak ditemukan")
+	ErrUniversityAdminReplacementRequired    = errors.New("admin aktif harus diganti sebelum dinonaktifkan")
+	ErrUserNotEligibleForUniversityAdmin     = errors.New("akun tidak dapat ditetapkan sebagai admin universitas")
 	ErrReportNotFound                        = errors.New("laporan tidak ditemukan")
 	ErrReportUniversityAlreadySet            = errors.New("universitas laporan sudah ditetapkan")
 )
@@ -140,6 +145,9 @@ func (s *Store) migrate() error {
 			created_at_iso VARCHAR(50) NOT NULL
 		);`,
 		`ALTER TABLE users ADD COLUMN IF NOT EXISTS university_id VARCHAR(50);`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_one_active_university_admin
+			ON users (university_id)
+			WHERE role = 'admin' AND is_active = TRUE AND university_id IS NOT NULL AND university_id <> '';`,
 		`CREATE TABLE IF NOT EXISTS provinces (
 			id VARCHAR(2) PRIMARY KEY,
 			name VARCHAR(100) NOT NULL UNIQUE
@@ -315,6 +323,7 @@ func (s *Store) migrate() error {
 		);`,
 		`CREATE TABLE IF NOT EXISTS help_directory (
 			id VARCHAR(50) PRIMARY KEY,
+			university_id VARCHAR(50) REFERENCES universities(id) ON DELETE CASCADE,
 			name VARCHAR(100) NOT NULL,
 			category VARCHAR(50),
 			city_or_unit VARCHAR(100),
@@ -324,6 +333,14 @@ func (s *Store) migrate() error {
 			description TEXT,
 			is_emergency BOOLEAN DEFAULT FALSE
 		);`,
+		`ALTER TABLE help_directory ADD COLUMN IF NOT EXISTS university_id VARCHAR(50);`,
+		`DO $$ BEGIN
+			IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'help_directory_university_id_fkey') THEN
+				ALTER TABLE help_directory ADD CONSTRAINT help_directory_university_id_fkey
+					FOREIGN KEY (university_id) REFERENCES universities(id) ON DELETE CASCADE;
+			END IF;
+		END $$;`,
+		`CREATE INDEX IF NOT EXISTS idx_help_directory_university_id ON help_directory (university_id);`,
 		`CREATE TABLE IF NOT EXISTS internal_notes (
 			id VARCHAR(50) PRIMARY KEY,
 			case_code VARCHAR(20) REFERENCES reports(case_code) ON DELETE CASCADE,
@@ -346,6 +363,12 @@ func (s *Store) migrate() error {
 
 	for _, q := range queries {
 		if _, err := s.db.Exec(q); err != nil {
+			if isUniqueConstraintError(err, "users_username_key") {
+				return ErrUsernameAlreadyExists
+			}
+			if isUniqueConstraintError(err, "idx_users_one_active_university_admin") {
+				return ErrUniversityAdminAlreadyAssigned
+			}
 			return err
 		}
 	}
@@ -368,10 +391,10 @@ func (s *Store) seedDatabase() {
 		_, _ = s.db.Exec(`INSERT INTO users (id, username, display_name, role, password_hash, created_at_iso)
 			VALUES ($1, $2, $3, $4, $5, $6)`, security.GenerateID("usr"), "superadmin", "Rektorat / Super Admin", models.RoleSuperAdmin, hash2, now)
 
-		_, _ = s.db.Exec(`INSERT INTO help_directory (id, name, category, phone, is_emergency)
-			VALUES ($1, $2, $3, $4, $5)`, security.GenerateID("dir"), "SAPA 129 (Sahabat Perempuan dan Anak)", "Hotline Darurat", "129", true)
-		_, _ = s.db.Exec(`INSERT INTO help_directory (id, name, category, phone, whatsapp, description, is_emergency)
-			VALUES ($1, $2, $3, $4, $5, $6, $7)`, security.GenerateID("dir"), "Konseling Satgas PPKS Kampus", "Satgas PPKS", "021-123456", "081234567890", "Layanan pendampingan psikologis gratis", false)
+		_, _ = s.db.Exec(`INSERT INTO help_directory (id, university_id, name, category, phone, is_emergency)
+			VALUES ($1, $2, $3, $4, $5, $6)`, security.GenerateID("dir"), universityID, "SAPA 129 (Sahabat Perempuan dan Anak)", "Hotline Darurat", "129", true)
+		_, _ = s.db.Exec(`INSERT INTO help_directory (id, university_id, name, category, phone, whatsapp, description, is_emergency)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, security.GenerateID("dir"), universityID, "Konseling Satgas PPKS Kampus", "Satgas PPKS", "021-123456", "081234567890", "Layanan pendampingan psikologis gratis", false)
 	}
 }
 
@@ -408,11 +431,12 @@ func (s *Store) seedInMemory() error {
 		CreatedAt:    now,
 	}
 	s.memory.Directory = append(s.memory.Directory, models.HelpDirectoryItem{
-		ID:          security.GenerateID("dir"),
-		Name:        "SAPA 129",
-		Category:    "Hotline Darurat",
-		Phone:       "129",
-		IsEmergency: true,
+		ID:           security.GenerateID("dir"),
+		UniversityID: universityID,
+		Name:         "SAPA 129",
+		Category:     "Hotline Darurat",
+		Phone:        "129",
+		IsEmergency:  true,
 	})
 	s.seedArticles()
 	return nil
@@ -767,6 +791,186 @@ func (s *Store) CreateUniversity(university *models.University) error {
 	return err
 }
 
+func (s *Store) CreateUniversityWithAdmin(university *models.University, adminUserID string) error {
+	if strings.TrimSpace(adminUserID) == "" {
+		return ErrUserNotEligibleForUniversityAdmin
+	}
+	if university.ID == "" {
+		university.ID = security.GenerateID("uni")
+	}
+	university.CreatedAt = time.Now().UTC().Format(time.RFC3339)
+	university.IsActive = true
+	if (university.CityID == "") != (university.ProvinceID == "") {
+		return fmt.Errorf("city_id and province_id must be provided together")
+	}
+	if university.CityID != "" {
+		city, err := s.GetCityByID(university.CityID)
+		if err != nil || city.ProvinceID != university.ProvinceID {
+			return ErrRegionNotFound
+		}
+		province, err := s.GetProvinceByID(university.ProvinceID)
+		if err != nil {
+			return ErrRegionNotFound
+		}
+		university.City = city.Name
+		university.Province = province.Name
+	}
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for _, existing := range s.memory.Universities {
+			if strings.EqualFold(strings.TrimSpace(existing.Name), strings.TrimSpace(university.Name)) {
+				return ErrUniversityAlreadyExists
+			}
+		}
+		var adminUsername string
+		var admin models.User
+		for username, user := range s.memory.Users {
+			if user.ID == adminUserID {
+				adminUsername, admin = username, user
+				break
+			}
+		}
+		if adminUsername == "" || admin.Role != models.RoleAdmin ||
+			(admin.UniversityID != "" && admin.UniversityID != university.ID) {
+			return ErrUserNotEligibleForUniversityAdmin
+		}
+		s.memory.Universities[university.ID] = *university
+		admin.UniversityID = university.ID
+		admin.IsActive = true
+		s.memory.Users[adminUsername] = admin
+		return nil
+	}
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	var adminRole string
+	var currentUniversityID sql.NullString
+	err = tx.QueryRow(`SELECT role, university_id FROM users WHERE id = $1 FOR UPDATE`, adminUserID).
+		Scan(&adminRole, &currentUniversityID)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && (adminRole != models.RoleAdmin ||
+		(currentUniversityID.Valid && currentUniversityID.String != "" && currentUniversityID.String != university.ID))) {
+		return ErrUserNotEligibleForUniversityAdmin
+	}
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(`INSERT INTO universities (id, name, city_id, province_id, is_active, created_at_iso)
+		VALUES ($1,$2,$3,$4,$5,$6)`,
+		university.ID, university.Name, nullableString(university.CityID), nullableString(university.ProvinceID),
+		university.IsActive, university.CreatedAt)
+	if isUniqueConstraintError(err, "idx_universities_name_lower") {
+		return ErrUniversityAlreadyExists
+	}
+	if err != nil {
+		return err
+	}
+	result, err := tx.Exec(`UPDATE users SET university_id = $1, is_active = TRUE
+		WHERE id = $2 AND role = $3 AND (university_id IS NULL OR university_id = '')`,
+		university.ID, adminUserID, models.RoleAdmin)
+	if err != nil {
+		if isUniqueConstraintError(err, "idx_users_one_active_university_admin") {
+			return ErrUniversityAdminAlreadyAssigned
+		}
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return ErrUserNotEligibleForUniversityAdmin
+	}
+	return tx.Commit()
+}
+
+func (s *Store) AssignUniversityAdmin(userID, universityID string) error {
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		university, exists := s.memory.Universities[universityID]
+		if !exists || !university.IsActive {
+			return ErrUniversityNotFound
+		}
+		adminUsername := ""
+		var admin models.User
+		for username, user := range s.memory.Users {
+			if user.ID == userID {
+				adminUsername, admin = username, user
+				break
+			}
+		}
+		if adminUsername == "" || admin.Role != models.RoleAdmin ||
+			(admin.UniversityID != "" && admin.UniversityID != universityID) {
+			return ErrUserNotEligibleForUniversityAdmin
+		}
+		for username, user := range s.memory.Users {
+			if user.Role == models.RoleAdmin && user.UniversityID == universityID && user.IsActive && user.ID != userID {
+				user.IsActive = false
+				s.memory.Users[username] = user
+			}
+		}
+		admin.UniversityID = universityID
+		admin.IsActive = true
+		s.memory.Users[adminUsername] = admin
+		return nil
+	}
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	var active bool
+	if err := tx.QueryRow(`SELECT is_active FROM universities WHERE id = $1 FOR UPDATE`, universityID).Scan(&active); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrUniversityNotFound
+		}
+		return err
+	}
+	if !active {
+		return ErrUniversityNotFound
+	}
+	var role string
+	var currentUniversityID sql.NullString
+	err = tx.QueryRow(`SELECT role, university_id FROM users WHERE id = $1 FOR UPDATE`, userID).
+		Scan(&role, &currentUniversityID)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && (role != models.RoleAdmin ||
+		(currentUniversityID.Valid && currentUniversityID.String != "" && currentUniversityID.String != universityID))) {
+		return ErrUserNotEligibleForUniversityAdmin
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE users SET is_active = FALSE
+		WHERE role = $1 AND university_id = $2 AND is_active = TRUE AND id <> $3`,
+		models.RoleAdmin, universityID, userID); err != nil {
+		return err
+	}
+	result, err := tx.Exec(`UPDATE users SET university_id = $1, is_active = TRUE
+		WHERE id = $2 AND role = $3`,
+		universityID, userID, models.RoleAdmin)
+	if err != nil {
+		if isUniqueConstraintError(err, "idx_users_one_active_university_admin") {
+			return ErrUniversityAdminAlreadyAssigned
+		}
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return ErrUserNotEligibleForUniversityAdmin
+	}
+	return tx.Commit()
+}
+
 func (s *Store) SetUserUniversity(userID, universityID string) error {
 	if s.db == nil {
 		s.mu.Lock()
@@ -840,7 +1044,7 @@ func (s *Store) CreateUniversityApplication(application *models.UniversityApplic
 	if applicant.ID == "" {
 		applicant.ID = security.GenerateID("usr")
 	}
-	applicant.Role = models.RoleSatgas
+	applicant.Role = models.RoleAdmin
 	applicant.IsActive = false
 	if s.db == nil {
 		s.mu.Lock()
@@ -1100,7 +1304,7 @@ func (s *Store) ReviewUniversityApplication(id, decision, reviewNote string) (*m
 			foundApplicant := false
 			for username, user := range s.memory.Users {
 				if user.ID == application.ApplicantUserID {
-					eligiblePendingAdmin := !user.IsActive && user.Role == models.RoleSatgas
+					eligiblePendingAdmin := !user.IsActive && (user.Role == models.RoleAdmin || user.Role == models.RoleSatgas)
 					eligibleLegacyApplicant := user.IsActive && (user.Role == models.RolePelapor || user.Role == models.RoleSaksi)
 					if !eligiblePendingAdmin && !eligibleLegacyApplicant {
 						return nil, ErrUniversityApplicantIneligible
@@ -1121,7 +1325,7 @@ func (s *Store) ReviewUniversityApplication(id, decision, reviewNote string) (*m
 				IsActive: true, CreatedAt: now,
 			}
 			s.memory.Universities[university.ID] = university
-			applicant.Role = models.RoleSatgas
+			applicant.Role = models.RoleAdmin
 			applicant.UniversityID = university.ID
 			applicant.IsActive = true
 			s.memory.Users[applicantName] = applicant
@@ -1181,8 +1385,8 @@ func (s *Store) ReviewUniversityApplication(id, decision, reviewNote string) (*m
 			return nil, err
 		}
 		result, updateErr := tx.Exec(`UPDATE users SET role = $1, university_id = $2, is_active = TRUE
-			WHERE id = $3 AND ((is_active = FALSE AND role = 'satgas') OR (is_active = TRUE AND role IN ('pelapor', 'saksi')))`,
-			models.RoleSatgas, newUniversity.ID, application.ApplicantUserID)
+			WHERE id = $3 AND ((is_active = FALSE AND role IN ('admin', 'satgas')) OR (is_active = TRUE AND role IN ('pelapor', 'saksi')))`,
+			models.RoleAdmin, newUniversity.ID, application.ApplicantUserID)
 		if updateErr != nil {
 			return nil, updateErr
 		}
@@ -1231,13 +1435,22 @@ func (s *Store) CreateUser(u *models.User) error {
 	if u.Role == "" {
 		u.Role = models.RolePelapor
 	}
-	u.IsActive = true
+	if u.Role != models.RoleAdmin {
+		u.IsActive = true
+	}
 
 	if s.db == nil {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if _, exists := s.memory.Users[u.Username]; exists {
-			return errors.New("username sudah digunakan")
+			return ErrUsernameAlreadyExists
+		}
+		if u.Role == models.RoleAdmin && u.IsActive && u.UniversityID != "" {
+			for _, existing := range s.memory.Users {
+				if existing.Role == models.RoleAdmin && existing.IsActive && existing.UniversityID == u.UniversityID {
+					return ErrUniversityAdminAlreadyAssigned
+				}
+			}
 		}
 		s.memory.Users[u.Username] = *u
 		return nil
@@ -1247,7 +1460,12 @@ func (s *Store) CreateUser(u *models.User) error {
 		id, username, display_name, email, phone, password_hash, role, unit, university_id, is_active, disguised_notification, history_lock_pin_set, created_at_iso
 	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
 		u.ID, u.Username, u.DisplayName, u.Email, u.Phone, u.PasswordHash, u.Role, u.Unit, u.UniversityID, u.IsActive, u.DisguisedNotification, u.HistoryLockPINSet, u.CreatedAt)
-
+	if isUniqueConstraintError(err, "users_username_key") {
+		return ErrUsernameAlreadyExists
+	}
+	if isUniqueConstraintError(err, "idx_users_one_active_university_admin") {
+		return ErrUniversityAdminAlreadyAssigned
+	}
 	return err
 }
 
@@ -1541,15 +1759,26 @@ func (s *Store) AppendAuditLog(actorID, actorName, actorRole, action, targetCase
 }
 
 func (s *Store) GetHelpDirectory() ([]models.HelpDirectoryItem, error) {
-	return s.GetHelpDirectoryFiltered("", "")
+	return s.getHelpDirectory("", "", "")
 }
 
 func (s *Store) GetHelpDirectoryFiltered(category, city string) ([]models.HelpDirectoryItem, error) {
+	return s.getHelpDirectory("", category, city)
+}
+
+func (s *Store) GetHelpDirectoryForUniversity(universityID, category, city string) ([]models.HelpDirectoryItem, error) {
+	return s.getHelpDirectory(universityID, category, city)
+}
+
+func (s *Store) getHelpDirectory(universityID, category, city string) ([]models.HelpDirectoryItem, error) {
 	if s.db == nil {
 		s.mu.RLock()
 		defer s.mu.RUnlock()
 		var res []models.HelpDirectoryItem
 		for _, d := range s.memory.Directory {
+			if universityID != "" && d.UniversityID != universityID {
+				continue
+			}
 			if category != "" && !strings.EqualFold(d.Category, category) {
 				continue
 			}
@@ -1561,10 +1790,15 @@ func (s *Store) GetHelpDirectoryFiltered(category, city string) ([]models.HelpDi
 		return res, nil
 	}
 
-	query := `SELECT id, name, category, city_or_unit, phone, whatsapp, service_hour, description, is_emergency FROM help_directory WHERE 1=1`
+	query := `SELECT id, university_id, name, category, city_or_unit, phone, whatsapp, service_hour, description, is_emergency FROM help_directory WHERE 1=1`
 	var args []interface{}
 	idx := 1
 
+	if universityID != "" {
+		query += fmt.Sprintf(" AND university_id = $%d", idx)
+		args = append(args, universityID)
+		idx++
+	}
 	if category != "" {
 		query += fmt.Sprintf(" AND LOWER(category) = LOWER($%d)", idx)
 		args = append(args, category)
@@ -1587,19 +1821,27 @@ func (s *Store) GetHelpDirectoryFiltered(category, city string) ([]models.HelpDi
 	var res []models.HelpDirectoryItem
 	for rows.Next() {
 		var h models.HelpDirectoryItem
-		var cityUnit, wa, sh, desc sql.NullString
-		if err := rows.Scan(&h.ID, &h.Name, &h.Category, &cityUnit, &h.Phone, &wa, &sh, &desc, &h.IsEmergency); err == nil {
-			h.CityOrUnit = cityUnit.String
-			h.Whatsapp = wa.String
-			h.ServiceHour = sh.String
-			h.Description = desc.String
-			res = append(res, h)
+		var universityID, cityUnit, wa, sh, desc sql.NullString
+		if err := rows.Scan(&h.ID, &universityID, &h.Name, &h.Category, &cityUnit, &h.Phone, &wa, &sh, &desc, &h.IsEmergency); err != nil {
+			return nil, err
 		}
+		h.UniversityID = universityID.String
+		h.CityOrUnit = cityUnit.String
+		h.Whatsapp = wa.String
+		h.ServiceHour = sh.String
+		h.Description = desc.String
+		res = append(res, h)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return res, nil
 }
 
 func (s *Store) CreateHelpDirectoryItem(item *models.HelpDirectoryItem) error {
+	if item.UniversityID == "" {
+		return ErrUniversityNotFound
+	}
 	if item.ID == "" {
 		item.ID = security.GenerateID("dir")
 	}
@@ -1610,9 +1852,9 @@ func (s *Store) CreateHelpDirectoryItem(item *models.HelpDirectoryItem) error {
 		return nil
 	}
 	_, err := s.db.Exec(`INSERT INTO help_directory
-		(id, name, category, city_or_unit, phone, whatsapp, service_hour, description, is_emergency)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-		item.ID, item.Name, item.Category, item.CityOrUnit, item.Phone,
+		(id, university_id, name, category, city_or_unit, phone, whatsapp, service_hour, description, is_emergency)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+		item.ID, item.UniversityID, item.Name, item.Category, item.CityOrUnit, item.Phone,
 		item.Whatsapp, item.ServiceHour, item.Description, item.IsEmergency)
 	return err
 }
@@ -1630,9 +1872,9 @@ func (s *Store) UpdateHelpDirectoryItem(item *models.HelpDirectoryItem) error {
 		return sql.ErrNoRows
 	}
 	result, err := s.db.Exec(`UPDATE help_directory SET
-		name=$1, category=$2, city_or_unit=$3, phone=$4, whatsapp=$5,
-		service_hour=$6, description=$7, is_emergency=$8 WHERE id=$9`,
-		item.Name, item.Category, item.CityOrUnit, item.Phone, item.Whatsapp,
+		university_id=$1, name=$2, category=$3, city_or_unit=$4, phone=$5, whatsapp=$6,
+		service_hour=$7, description=$8, is_emergency=$9 WHERE id=$10`,
+		item.UniversityID, item.Name, item.Category, item.CityOrUnit, item.Phone, item.Whatsapp,
 		item.ServiceHour, item.Description, item.IsEmergency, item.ID)
 	if err != nil {
 		return err
@@ -1644,6 +1886,39 @@ func (s *Store) UpdateHelpDirectoryItem(item *models.HelpDirectoryItem) error {
 	if affected == 0 {
 		return sql.ErrNoRows
 	}
+	return nil
+}
+
+func (s *Store) UpdateHelpDirectoryItemForUniversity(item *models.HelpDirectoryItem, universityID string) error {
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for i := range s.memory.Directory {
+			if s.memory.Directory[i].ID == item.ID && s.memory.Directory[i].UniversityID == universityID {
+				item.UniversityID = universityID
+				s.memory.Directory[i] = *item
+				return nil
+			}
+		}
+		return sql.ErrNoRows
+	}
+	result, err := s.db.Exec(`UPDATE help_directory SET
+		name=$1, category=$2, city_or_unit=$3, phone=$4, whatsapp=$5,
+		service_hour=$6, description=$7, is_emergency=$8
+		WHERE id=$9 AND university_id=$10`,
+		item.Name, item.Category, item.CityOrUnit, item.Phone, item.Whatsapp,
+		item.ServiceHour, item.Description, item.IsEmergency, item.ID, universityID)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+	item.UniversityID = universityID
 	return nil
 }
 
@@ -1660,6 +1935,32 @@ func (s *Store) DeleteHelpDirectoryItem(id string) error {
 		return sql.ErrNoRows
 	}
 	result, err := s.db.Exec(`DELETE FROM help_directory WHERE id=$1`, id)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
+func (s *Store) DeleteHelpDirectoryItemForUniversity(id, universityID string) error {
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for i := range s.memory.Directory {
+			if s.memory.Directory[i].ID == id && s.memory.Directory[i].UniversityID == universityID {
+				s.memory.Directory = append(s.memory.Directory[:i], s.memory.Directory[i+1:]...)
+				return nil
+			}
+		}
+		return sql.ErrNoRows
+	}
+	result, err := s.db.Exec(`DELETE FROM help_directory WHERE id=$1 AND university_id=$2`, id, universityID)
 	if err != nil {
 		return err
 	}
@@ -1936,6 +2237,100 @@ func (s *Store) GetAllUsers() ([]models.User, error) {
 	return res, nil
 }
 
+func (s *Store) GetSatgasForUniversity(universityID string) ([]models.User, error) {
+	if s.db == nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		var result []models.User
+		for _, user := range s.memory.Users {
+			if user.Role != models.RoleSatgas || user.UniversityID != universityID {
+				continue
+			}
+			user.PasswordHash = ""
+			result = append(result, user)
+		}
+		return result, nil
+	}
+
+	rows, err := s.db.Query(`SELECT id, username, display_name, email, phone, role, unit, university_id, is_active, created_at_iso
+		FROM users WHERE role = $1 AND university_id = $2 ORDER BY created_at_iso DESC`,
+		models.RoleSatgas, universityID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []models.User
+	for rows.Next() {
+		var user models.User
+		var email, phone, unit, dbUniversityID sql.NullString
+		if err := rows.Scan(&user.ID, &user.Username, &user.DisplayName, &email, &phone, &user.Role,
+			&unit, &dbUniversityID, &user.IsActive, &user.CreatedAt); err != nil {
+			return nil, err
+		}
+		user.Email = email.String
+		user.Phone = phone.String
+		user.Unit = unit.String
+		user.UniversityID = dbUniversityID.String
+		result = append(result, user)
+	}
+	return result, rows.Err()
+}
+
+func (s *Store) UpdateSatgasForUniversity(user *models.User, universityID string) error {
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for username, existing := range s.memory.Users {
+			if existing.ID == user.ID && existing.Role == models.RoleSatgas && existing.UniversityID == universityID {
+				existing.DisplayName = user.DisplayName
+				existing.Email = user.Email
+				existing.Phone = user.Phone
+				existing.Unit = user.Unit
+				s.memory.Users[username] = existing
+				return nil
+			}
+		}
+		return sql.ErrNoRows
+	}
+	result, err := s.db.Exec(`UPDATE users SET display_name=$1, email=$2, phone=$3, unit=$4
+		WHERE id=$5 AND role=$6 AND university_id=$7`,
+		user.DisplayName, nullableString(user.Email), nullableString(user.Phone), nullableString(user.Unit),
+		user.ID, models.RoleSatgas, universityID)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+	user.UniversityID = universityID
+	user.Role = models.RoleSatgas
+	return nil
+}
+
+func (s *Store) ToggleSatgasForUniversity(userID, universityID string) (bool, error) {
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for username, user := range s.memory.Users {
+			if user.ID == userID && user.Role == models.RoleSatgas && user.UniversityID == universityID {
+				user.IsActive = !user.IsActive
+				s.memory.Users[username] = user
+				return user.IsActive, nil
+			}
+		}
+		return false, sql.ErrNoRows
+	}
+	var isActive bool
+	err := s.db.QueryRow(`UPDATE users SET is_active = NOT is_active
+		WHERE id=$1 AND role=$2 AND university_id=$3 RETURNING is_active`,
+		userID, models.RoleSatgas, universityID).Scan(&isActive)
+	return isActive, err
+}
+
 // ToggleUserActive mengubah status aktif anggota Satgas
 func (s *Store) ToggleUserActive(userID string) (bool, error) {
 	if s.db == nil {
@@ -1943,6 +2338,9 @@ func (s *Store) ToggleUserActive(userID string) (bool, error) {
 		defer s.mu.Unlock()
 		for uname, u := range s.memory.Users {
 			if u.ID == userID {
+				if u.Role == models.RoleAdmin {
+					return false, ErrUniversityAdminReplacementRequired
+				}
 				u.IsActive = !u.IsActive
 				s.memory.Users[uname] = u
 				return u.IsActive, nil
@@ -1952,7 +2350,18 @@ func (s *Store) ToggleUserActive(userID string) (bool, error) {
 	}
 
 	var newStatus bool
-	err := s.db.QueryRow(`UPDATE users SET is_active = NOT is_active WHERE id = $1 RETURNING is_active`, userID).Scan(&newStatus)
+	err := s.db.QueryRow(`UPDATE users SET is_active = NOT is_active
+		WHERE id = $1 AND role <> $2 RETURNING is_active`,
+		userID, models.RoleAdmin).Scan(&newStatus)
+	if errors.Is(err, sql.ErrNoRows) {
+		var role string
+		if lookupErr := s.db.QueryRow(`SELECT role FROM users WHERE id=$1`, userID).Scan(&role); lookupErr != nil {
+			return false, lookupErr
+		}
+		if role == models.RoleAdmin {
+			return false, ErrUniversityAdminReplacementRequired
+		}
+	}
 	return newStatus, err
 }
 
