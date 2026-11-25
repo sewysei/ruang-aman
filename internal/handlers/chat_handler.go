@@ -12,30 +12,49 @@ import (
 )
 
 type ChatHandler struct {
-	store   *database.Store
-	limiter *security.CasePINRateLimiter
+	store           *database.Store
+	accountHashSalt string
+	limiter         *security.CasePINRateLimiter
 }
 
-func NewChatHandler(store *database.Store) *ChatHandler {
+func NewChatHandler(store *database.Store, accountHashSalt string) *ChatHandler {
 	return &ChatHandler{
-		store:   store,
-		limiter: security.NewCasePINRateLimiter(),
+		store:           store,
+		accountHashSalt: accountHashSalt,
+		limiter:         security.NewCasePINRateLimiter(),
 	}
 }
 
-// ChatAuth menangani otorisasi untuk rute chat (JWT untuk Satgas vs PIN untuk Pelapor Anonim)
+// ChatAuth menangani otorisasi chat melalui JWT pemilik laporan, JWT Satgas, atau PIN kasus.
 func (h *ChatHandler) verifyChatAuth(r *http.Request, caseCode, pin string) (bool, string, string) {
+	caseCode = strings.ToUpper(strings.TrimSpace(caseCode))
+	pin = strings.TrimSpace(pin)
+	if caseCode == "" {
+		return false, "", ""
+	}
+
 	claims := middleware.GetClaims(r)
 	if claims != nil && (claims.Role == models.RoleSatgas || claims.Role == models.RoleSuperAdmin) {
 		return true, "satgas", claims.DisplayName
 	}
 
-	if caseCode != "" && pin != "" {
+	report, err := h.store.GetReportByCaseCode(caseCode)
+	if err != nil {
+		return false, "", ""
+	}
+
+	if claims != nil && (claims.Role == models.RolePelapor || claims.Role == models.RoleSaksi) {
+		accountHash := security.HashAccountForProtectedReport(claims.UserID, h.accountHashSalt)
+		if report.ReporterAccountHash != "" && report.ReporterAccountHash == accountHash {
+			return true, "pelapor", claims.DisplayName
+		}
+	}
+
+	if pin != "" {
 		if !h.limiter.Allow(caseCode) {
 			return false, "", ""
 		}
-		report, err := h.store.GetReportByCaseCode(caseCode)
-		if err == nil && security.VerifyPIN(pin, report.PINHash) {
+		if security.VerifyPIN(pin, report.PINHash) {
 			h.limiter.Reset(caseCode)
 			return true, "pelapor", "Pelapor"
 		}
@@ -44,7 +63,7 @@ func (h *ChatHandler) verifyChatAuth(r *http.Request, caseCode, pin string) (boo
 }
 
 func (h *ChatHandler) GetMessages(w http.ResponseWriter, r *http.Request) {
-	caseCode := strings.TrimSpace(r.URL.Query().Get("case_code"))
+	caseCode := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("case_code")))
 	pin := strings.TrimSpace(r.URL.Query().Get("pin"))
 
 	authorized, _, _ := h.verifyChatAuth(r, caseCode, pin)
@@ -73,6 +92,8 @@ func (h *ChatHandler) SendMessage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid data", http.StatusBadRequest)
 		return
 	}
+	req.CaseCode = strings.ToUpper(strings.TrimSpace(req.CaseCode))
+	req.PIN = strings.TrimSpace(req.PIN)
 
 	authorized, role, alias := h.verifyChatAuth(r, req.CaseCode, req.PIN)
 	if !authorized {

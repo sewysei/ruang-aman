@@ -66,8 +66,8 @@ Seluruh endpoint berikut telah terdaftar pada router `internal/app/app.go`:
 | GET | `/api/reports/my-reports` | JWT pengguna |
 | DELETE | `/api/reports/delete` | Kode kasus + PIN |
 | POST | `/api/vault/upload` | Publik |
-| GET | `/api/chat/messages` | Kode kasus + PIN atau JWT Satgas |
-| POST | `/api/chat/send` | Kode kasus + PIN atau JWT |
+| GET | `/api/chat/messages` | JWT pemilik laporan atau kode kasus + PIN; JWT Satgas |
+| POST | `/api/chat/send` | JWT pemilik laporan atau kode kasus + PIN; JWT Satgas |
 | GET | `/api/articles` | Publik |
 | GET | `/api/articles/{id}` | Publik |
 | GET | `/api/public/education` | Publik |

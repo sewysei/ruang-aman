@@ -50,8 +50,8 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 | GET | `/api/reports/my-reports` | JWT pelapor |
 | DELETE | `/api/reports/delete` | Kode kasus + PIN |
 | POST | `/api/vault/upload` | Publik |
-| GET | `/api/chat/messages?case_code=&pin=` | Pelapor via kode/PIN atau JWT Satgas |
-| POST | `/api/chat/send` | Pelapor via kode/PIN atau JWT |
+| GET | `/api/chat/messages?case_code=&pin=` | JWT pemilik laporan atau kode kasus+PIN; JWT Satgas |
+| POST | `/api/chat/send` | JWT pemilik laporan atau kode kasus+PIN; JWT Satgas |
 | GET | `/api/articles?category=` | Publik |
 | GET | `/api/articles/{id}` | Publik |
 | GET | `/api/public/education?category=` | Publik |

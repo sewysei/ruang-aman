@@ -38,7 +38,7 @@ func New() (*App, error) {
 	reportHandler := handlers.NewReportHandler(store, cfg, cldService)
 	publicHandler := handlers.NewPublicHandler(store)
 	vaultHandler := handlers.NewVaultHandler(store, cldService)
-	chatHandler := handlers.NewChatHandler(store)
+	chatHandler := handlers.NewChatHandler(store, cfg.AccountHashSalt)
 	satgasHandler := handlers.NewSatgasHandler(store)
 	adminHandler := handlers.NewAdminHandler(store)
 	articleHandler := handlers.NewArticleHandler(store)

@@ -36,8 +36,8 @@ Content-Type: application/json
 | GET | `/api/reports/my-reports` | JWT |
 | DELETE | `/api/reports/delete` | Kode kasus + PIN |
 | POST | `/api/vault/upload` | Publik |
-| GET | `/api/chat/messages?case_code=&pin=` | Pelapor atau JWT Satgas |
-| POST | `/api/chat/send` | Pelapor atau JWT |
+| GET | `/api/chat/messages?case_code=` | JWT pemilik laporan atau kode kasus+PIN; JWT Satgas |
+| POST | `/api/chat/send` | JWT pemilik laporan atau kode kasus+PIN; JWT Satgas |
 | GET | `/api/articles?category=` | Publik |
 | GET | `/api/articles/{id}` | Publik |
 | GET | `/api/public/education?category=` | Publik |
@@ -314,13 +314,19 @@ Gunakan `vault_key` pada `POST /api/reports/create` agar bukti dikaitkan ke lapo
 
 ### `GET /api/chat/messages`
 
-Pelapor:
+Pelapor yang membuat laporan saat login dapat menggunakan JWT miliknya. `case_code` tetap wajib; PIN tidak diperlukan untuk laporan yang terhubung ke akunnya.
+
+```http
+Authorization: Bearer <jwt>
+```
+
+Pelapor anonim:
 
 ```text
 ?case_code=RA-AB12-CD34&pin=123456
 ```
 
-Satgas/Super Admin menggunakan header JWT.
+Satgas/Super Admin menggunakan header JWT dan menyertakan `case_code`.
 
 Response:
 
@@ -343,7 +349,9 @@ Response:
 
 ### `POST /api/chat/send`
 
-Pelapor:
+Pelapor yang membuat laporan saat login dapat mengirim menggunakan JWT miliknya. `case_code` tetap wajib; PIN tidak diperlukan untuk laporan yang terhubung ke akunnya.
+
+Pelapor anonim:
 
 ```json
 {
@@ -353,7 +361,7 @@ Pelapor:
 }
 ```
 
-Satgas/Super Admin dapat mengirim dengan JWT; field `pin` dapat dikosongkan.
+Satgas/Super Admin dapat mengirim dengan JWT; field `pin` dapat dikosongkan. JWT pelapor hanya memberi akses ke kasus yang terhubung dengan akun tersebut.
 
 ## Edukasi dan Artikel
 

@@ -26,8 +26,8 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 | Riwayat Saya | `GET /api/reports/my-reports` | Selesai | JWT; daftar berdasarkan pengenal akun HMAC. |
 | Hapus Laporan | `DELETE /api/reports/delete` | Selesai | Membutuhkan kode kasus dan PIN; menghapus laporan serta relasinya. |
 | Brankas Bukti | `POST /api/vault/upload` | Selesai | Unggah bukti pra-lapor dan menghasilkan vault token. |
-| Chat - Baca | `GET /api/chat/messages` | Selesai | Kode kasus+PIN untuk pelapor atau JWT untuk Satgas. |
-| Chat - Kirim | `POST /api/chat/send` | Selesai | Pelapor via kode/PIN atau pengguna terautentikasi. |
+| Chat - Baca | `GET /api/chat/messages` | Selesai | JWT pemilik laporan atau kode kasus+PIN untuk pelapor; JWT Satgas untuk petugas. |
+| Chat - Kirim | `POST /api/chat/send` | Selesai | JWT pemilik laporan atau kode kasus+PIN untuk pelapor; JWT Satgas untuk petugas. |
 | Artikel Publik | `GET /api/articles?category=` | Selesai | Daftar artikel, filter kategori opsional. |
 | Detail Artikel | `GET /api/articles/{id}` | Selesai | Detail artikel publik. |
 | Edukasi Publik | `GET /api/public/education?category=` | Selesai | Mengembalikan daftar artikel edukasi. |
