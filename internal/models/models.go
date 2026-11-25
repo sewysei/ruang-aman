@@ -50,20 +50,25 @@ type University struct {
 }
 
 type UniversityApplication struct {
-	ID              string `json:"id"`
-	ApplicantUserID string `json:"applicant_user_id"`
-	UniversityName  string `json:"university_name"`
-	City            string `json:"city,omitempty"`
-	Province        string `json:"province,omitempty"`
-	ContactName     string `json:"contact_name"`
-	ContactEmail    string `json:"contact_email,omitempty"`
-	ContactPhone    string `json:"contact_phone,omitempty"`
-	Reason          string `json:"reason"`
-	Status          string `json:"status"`
-	ReviewNote      string `json:"review_note,omitempty"`
-	UniversityID    string `json:"university_id,omitempty"`
-	CreatedAt       string `json:"created_at"`
-	ReviewedAt      string `json:"reviewed_at,omitempty"`
+	ID                    string `json:"id"`
+	ApplicantUserID       string `json:"applicant_user_id"`
+	UniversityName        string `json:"university_name"`
+	City                  string `json:"city,omitempty"`
+	Province              string `json:"province,omitempty"`
+	ContactName           string `json:"contact_name"`
+	ContactEmail          string `json:"contact_email,omitempty"`
+	ContactPhone          string `json:"contact_phone,omitempty"`
+	Reason                string `json:"reason"`
+	Status                string `json:"status"`
+	ReviewNote            string `json:"review_note,omitempty"`
+	UniversityID          string `json:"university_id,omitempty"`
+	DocumentFileName      string `json:"document_file_name,omitempty"`
+	DocumentMimeType      string `json:"document_mime_type,omitempty"`
+	DocumentSHA256        string `json:"document_sha256,omitempty"`
+	NotificationStatus    string `json:"notification_status"`
+	CreatedAt             string `json:"created_at"`
+	ReviewedAt            string `json:"reviewed_at,omitempty"`
+	AuthorizationDocument []byte `json:"-"`
 }
 
 type EvidenceFile struct {

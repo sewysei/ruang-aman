@@ -27,13 +27,16 @@ type Store struct {
 }
 
 var (
-	ErrUniversityAlreadyExists       = errors.New("universitas sudah terdaftar")
-	ErrUniversityApplicationNotFound = errors.New("pengajuan universitas tidak ditemukan")
-	ErrUniversityApplicationReviewed = errors.New("pengajuan universitas sudah ditinjau")
-	ErrUniversityApplicantIneligible = errors.New("pemohon tidak lagi memenuhi syarat")
-	ErrUniversityApplicationPending  = errors.New("pemohon masih memiliki pengajuan yang sedang ditinjau")
-	ErrReportNotFound                = errors.New("laporan tidak ditemukan")
-	ErrReportUniversityAlreadySet    = errors.New("universitas laporan sudah ditetapkan")
+	ErrUniversityAlreadyExists               = errors.New("universitas sudah terdaftar")
+	ErrUniversityApplicationNotFound         = errors.New("pengajuan universitas tidak ditemukan")
+	ErrUniversityApplicationReviewed         = errors.New("pengajuan universitas sudah ditinjau")
+	ErrUniversityApplicationDocumentNotFound = errors.New("dokumen pengajuan universitas tidak ditemukan")
+	ErrUniversityApplicantIneligible         = errors.New("pemohon tidak lagi memenuhi syarat")
+	ErrUniversityApplicationPending          = errors.New("pemohon masih memiliki pengajuan yang sedang ditinjau")
+	ErrUniversityApplicationDuplicate        = errors.New("universitas sudah memiliki pengajuan yang sedang ditinjau")
+	ErrUsernameAlreadyExists                 = errors.New("username sudah digunakan")
+	ErrReportNotFound                        = errors.New("laporan tidak ditemukan")
+	ErrReportUniversityAlreadySet            = errors.New("universitas laporan sudah ditetapkan")
 )
 
 func isUniqueConstraintError(err error, constraint string) bool {
@@ -147,9 +150,19 @@ func (s *Store) migrate() error {
 			status VARCHAR(20) NOT NULL,
 			review_note TEXT,
 			university_id VARCHAR(50),
+			document_file_name VARCHAR(255),
+			document_mime_type VARCHAR(100),
+			document_sha256 VARCHAR(64),
+			authorization_document BYTEA,
+			notification_status VARCHAR(20) NOT NULL DEFAULT 'not_sent',
 			created_at_iso VARCHAR(50) NOT NULL,
 			reviewed_at_iso VARCHAR(50)
 		);`,
+		`ALTER TABLE university_applications ADD COLUMN IF NOT EXISTS document_file_name VARCHAR(255);`,
+		`ALTER TABLE university_applications ADD COLUMN IF NOT EXISTS document_mime_type VARCHAR(100);`,
+		`ALTER TABLE university_applications ADD COLUMN IF NOT EXISTS document_sha256 VARCHAR(64);`,
+		`ALTER TABLE university_applications ADD COLUMN IF NOT EXISTS authorization_document BYTEA;`,
+		`ALTER TABLE university_applications ADD COLUMN IF NOT EXISTS notification_status VARCHAR(20) NOT NULL DEFAULT 'not_sent';`,
 		`CREATE UNIQUE INDEX IF NOT EXISTS idx_university_applications_pending_user ON university_applications (applicant_user_id) WHERE status = 'pending';`,
 		`CREATE TABLE IF NOT EXISTS reports (
 			id VARCHAR(50) PRIMARY KEY,
@@ -722,31 +735,98 @@ func (s *Store) SetReportUniversityIfUnset(caseCode, universityID string) error 
 	return ErrReportUniversityAlreadySet
 }
 
-func (s *Store) CreateUniversityApplication(application *models.UniversityApplication) error {
+func (s *Store) CreateUniversityApplication(application *models.UniversityApplication, applicant *models.User) error {
 	application.Status = "pending"
 	application.CreatedAt = time.Now().UTC().Format(time.RFC3339)
+	application.NotificationStatus = "not_sent"
+	application.ApplicantUserID = applicant.ID
+	applicant.CreatedAt = application.CreatedAt
+	if applicant.ID == "" {
+		applicant.ID = security.GenerateID("usr")
+	}
+	applicant.Role = models.RoleSatgas
+	applicant.IsActive = false
 	if s.db == nil {
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		if _, exists := s.memory.Users[applicant.Username]; exists {
+			return ErrUsernameAlreadyExists
+		}
+		for _, existing := range s.memory.Universities {
+			if strings.EqualFold(strings.TrimSpace(existing.Name), strings.TrimSpace(application.UniversityName)) {
+				return ErrUniversityAlreadyExists
+			}
+		}
+		for _, existing := range s.memory.Applications {
+			if existing.Status == "pending" && strings.EqualFold(strings.TrimSpace(existing.UniversityName), strings.TrimSpace(application.UniversityName)) {
+				return ErrUniversityApplicationDuplicate
+			}
+		}
 		for _, existing := range s.memory.Applications {
 			if existing.ApplicantUserID == application.ApplicantUserID && existing.Status == "pending" {
 				return ErrUniversityApplicationPending
 			}
 		}
+		s.memory.Users[applicant.Username] = *applicant
 		s.memory.Applications[application.ID] = *application
 		return nil
 	}
-	_, err := s.db.Exec(`INSERT INTO university_applications (
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	var advisoryLock interface{}
+	if err := tx.QueryRow(`SELECT pg_advisory_xact_lock(hashtext(LOWER($1))::bigint)`,
+		strings.TrimSpace(application.UniversityName)).Scan(&advisoryLock); err != nil {
+		return err
+	}
+	var exists bool
+	if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM universities WHERE LOWER(name) = LOWER($1))`, application.UniversityName).Scan(&exists); err != nil {
+		return err
+	}
+	if exists {
+		return ErrUniversityAlreadyExists
+	}
+	if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM university_applications
+		WHERE status = 'pending' AND LOWER(university_name) = LOWER($1))`, application.UniversityName).Scan(&exists); err != nil {
+		return err
+	}
+	if exists {
+		return ErrUniversityApplicationDuplicate
+	}
+
+	_, err = tx.Exec(`INSERT INTO users (
+		id, username, display_name, email, phone, password_hash, role, unit, university_id, is_active, disguised_notification, history_lock_pin_set, created_at_iso
+	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+		applicant.ID, applicant.Username, applicant.DisplayName, applicant.Email, applicant.Phone, applicant.PasswordHash,
+		applicant.Role, applicant.Unit, applicant.UniversityID, applicant.IsActive, applicant.DisguisedNotification,
+		applicant.HistoryLockPINSet, applicant.CreatedAt)
+	if isUniqueConstraintError(err, "users_username_key") {
+		return ErrUsernameAlreadyExists
+	}
+	if err != nil {
+		return err
+	}
+
+	_, err = tx.Exec(`INSERT INTO university_applications (
 		id, applicant_user_id, university_name, city, province, contact_name, contact_email, contact_phone,
-		reason, status, review_note, university_id, created_at_iso, reviewed_at_iso
-	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+		reason, status, review_note, university_id, document_file_name, document_mime_type, document_sha256,
+		authorization_document, notification_status, created_at_iso, reviewed_at_iso
+	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
 		application.ID, application.ApplicantUserID, application.UniversityName, application.City, application.Province,
 		application.ContactName, application.ContactEmail, application.ContactPhone, application.Reason, application.Status,
-		application.ReviewNote, application.UniversityID, application.CreatedAt, application.ReviewedAt)
+		application.ReviewNote, application.UniversityID, application.DocumentFileName, application.DocumentMimeType,
+		application.DocumentSHA256, application.AuthorizationDocument, application.NotificationStatus, application.CreatedAt, application.ReviewedAt)
 	if isUniqueConstraintError(err, "idx_university_applications_pending_user") {
 		return ErrUniversityApplicationPending
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) GetUniversityApplications() ([]models.UniversityApplication, error) {
@@ -761,7 +841,8 @@ func (s *Store) GetUniversityApplications() ([]models.UniversityApplication, err
 		return result, nil
 	}
 	rows, err := s.db.Query(`SELECT id, applicant_user_id, university_name, city, province, contact_name, contact_email, contact_phone,
-		reason, status, review_note, university_id, created_at_iso, reviewed_at_iso
+		reason, status, review_note, university_id, document_file_name, document_mime_type, document_sha256,
+		notification_status, created_at_iso, reviewed_at_iso
 		FROM university_applications ORDER BY created_at_iso DESC`)
 	if err != nil {
 		return nil, err
@@ -770,10 +851,10 @@ func (s *Store) GetUniversityApplications() ([]models.UniversityApplication, err
 	var result []models.UniversityApplication
 	for rows.Next() {
 		var application models.UniversityApplication
-		var city, province, email, phone, note, universityID, reviewedAt sql.NullString
+		var city, province, email, phone, note, universityID, fileName, mimeType, documentHash, reviewedAt sql.NullString
 		if err := rows.Scan(&application.ID, &application.ApplicantUserID, &application.UniversityName, &city, &province,
 			&application.ContactName, &email, &phone, &application.Reason, &application.Status, &note, &universityID,
-			&application.CreatedAt, &reviewedAt); err != nil {
+			&fileName, &mimeType, &documentHash, &application.NotificationStatus, &application.CreatedAt, &reviewedAt); err != nil {
 			return nil, err
 		}
 		application.City = city.String
@@ -782,10 +863,113 @@ func (s *Store) GetUniversityApplications() ([]models.UniversityApplication, err
 		application.ContactPhone = phone.String
 		application.ReviewNote = note.String
 		application.UniversityID = universityID.String
+		application.DocumentFileName = fileName.String
+		application.DocumentMimeType = mimeType.String
+		application.DocumentSHA256 = documentHash.String
 		application.ReviewedAt = reviewedAt.String
 		result = append(result, application)
 	}
 	return result, rows.Err()
+}
+
+func (s *Store) GetUniversityApplication(id string) (*models.UniversityApplication, error) {
+	if s.db == nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		application, ok := s.memory.Applications[id]
+		if !ok {
+			return nil, ErrUniversityApplicationNotFound
+		}
+		return &application, nil
+	}
+
+	application := &models.UniversityApplication{}
+	var city, province, email, phone, note, universityID, fileName, mimeType, documentHash, reviewedAt sql.NullString
+	err := s.db.QueryRow(`SELECT id, applicant_user_id, university_name, city, province, contact_name, contact_email, contact_phone,
+		reason, status, review_note, university_id, document_file_name, document_mime_type, document_sha256,
+		notification_status, created_at_iso, reviewed_at_iso
+		FROM university_applications WHERE id = $1`, id).Scan(
+		&application.ID, &application.ApplicantUserID, &application.UniversityName, &city, &province,
+		&application.ContactName, &email, &phone, &application.Reason, &application.Status, &note, &universityID,
+		&fileName, &mimeType, &documentHash, &application.NotificationStatus, &application.CreatedAt, &reviewedAt,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrUniversityApplicationNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	application.City = city.String
+	application.Province = province.String
+	application.ContactEmail = email.String
+	application.ContactPhone = phone.String
+	application.ReviewNote = note.String
+	application.UniversityID = universityID.String
+	application.DocumentFileName = fileName.String
+	application.DocumentMimeType = mimeType.String
+	application.DocumentSHA256 = documentHash.String
+	application.ReviewedAt = reviewedAt.String
+	return application, nil
+}
+
+func (s *Store) GetUniversityApplicationDocument(id string) (string, string, []byte, error) {
+	if s.db == nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		application, ok := s.memory.Applications[id]
+		if !ok {
+			return "", "", nil, ErrUniversityApplicationNotFound
+		}
+		if len(application.AuthorizationDocument) == 0 {
+			return "", "", nil, ErrUniversityApplicationDocumentNotFound
+		}
+		return application.DocumentFileName, application.DocumentMimeType, append([]byte(nil), application.AuthorizationDocument...), nil
+	}
+
+	var fileName, mimeType sql.NullString
+	var document []byte
+	err := s.db.QueryRow(`SELECT document_file_name, document_mime_type, authorization_document
+		FROM university_applications WHERE id = $1`, id).Scan(&fileName, &mimeType, &document)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", nil, ErrUniversityApplicationNotFound
+	}
+	if err != nil {
+		return "", "", nil, err
+	}
+	if len(document) == 0 {
+		return "", "", nil, ErrUniversityApplicationDocumentNotFound
+	}
+	return fileName.String, mimeType.String, document, nil
+}
+
+func (s *Store) SetUniversityApplicationNotificationStatus(id, status string) error {
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		application, ok := s.memory.Applications[id]
+		if !ok {
+			return ErrUniversityApplicationNotFound
+		}
+		if application.Status == "pending" {
+			return ErrUniversityApplicationReviewed
+		}
+		application.NotificationStatus = status
+		s.memory.Applications[id] = application
+		return nil
+	}
+	result, err := s.db.Exec(`UPDATE university_applications SET notification_status = $1
+		WHERE id = $2 AND status IN ('approved', 'rejected')`, status, id)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return ErrUniversityApplicationNotFound
+	}
+	return nil
 }
 
 func (s *Store) ReviewUniversityApplication(id, decision, reviewNote string) (*models.UniversityApplication, error) {
@@ -811,7 +995,9 @@ func (s *Store) ReviewUniversityApplication(id, decision, reviewNote string) (*m
 			foundApplicant := false
 			for username, user := range s.memory.Users {
 				if user.ID == application.ApplicantUserID {
-					if !user.IsActive || (user.Role != models.RolePelapor && user.Role != models.RoleSaksi) {
+					eligiblePendingAdmin := !user.IsActive && user.Role == models.RoleSatgas
+					eligibleLegacyApplicant := user.IsActive && (user.Role == models.RolePelapor || user.Role == models.RoleSaksi)
+					if !eligiblePendingAdmin && !eligibleLegacyApplicant {
 						return nil, ErrUniversityApplicantIneligible
 					}
 					applicantName = username
@@ -830,6 +1016,7 @@ func (s *Store) ReviewUniversityApplication(id, decision, reviewNote string) (*m
 			s.memory.Universities[university.ID] = university
 			applicant.Role = models.RoleSatgas
 			applicant.UniversityID = university.ID
+			applicant.IsActive = true
 			s.memory.Users[applicantName] = applicant
 			application.UniversityID = university.ID
 			application.Status = "approved"
@@ -838,6 +1025,7 @@ func (s *Store) ReviewUniversityApplication(id, decision, reviewNote string) (*m
 		}
 		application.ReviewNote = reviewNote
 		application.ReviewedAt = now
+		application.NotificationStatus = "pending"
 		s.memory.Applications[id] = application
 		return &application, nil
 	}
@@ -849,13 +1037,14 @@ func (s *Store) ReviewUniversityApplication(id, decision, reviewNote string) (*m
 	defer tx.Rollback()
 
 	application := &models.UniversityApplication{}
-	var city, province, email, phone, note, universityID, reviewedAt sql.NullString
+	var city, province, email, phone, note, universityID, fileName, mimeType, documentHash, reviewedAt sql.NullString
 	err = tx.QueryRow(`SELECT id, applicant_user_id, university_name, city, province, contact_name, contact_email, contact_phone,
-		reason, status, review_note, university_id, created_at_iso, reviewed_at_iso FROM university_applications
+		reason, status, review_note, university_id, document_file_name, document_mime_type, document_sha256,
+		notification_status, created_at_iso, reviewed_at_iso FROM university_applications
 		WHERE id = $1 FOR UPDATE`, id).
 		Scan(&application.ID, &application.ApplicantUserID, &application.UniversityName, &city, &province,
 			&application.ContactName, &email, &phone, &application.Reason, &application.Status, &note, &universityID,
-			&application.CreatedAt, &reviewedAt)
+			&fileName, &mimeType, &documentHash, &application.NotificationStatus, &application.CreatedAt, &reviewedAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrUniversityApplicationNotFound
@@ -878,7 +1067,8 @@ func (s *Store) ReviewUniversityApplication(id, decision, reviewNote string) (*m
 			}
 			return nil, err
 		}
-		result, updateErr := tx.Exec(`UPDATE users SET role = $1, university_id = $2 WHERE id = $3 AND is_active = TRUE AND role IN ('pelapor', 'saksi')`,
+		result, updateErr := tx.Exec(`UPDATE users SET role = $1, university_id = $2, is_active = TRUE
+			WHERE id = $3 AND ((is_active = FALSE AND role = 'satgas') OR (is_active = TRUE AND role IN ('pelapor', 'saksi')))`,
 			models.RoleSatgas, newUniversity.ID, application.ApplicantUserID)
 		if updateErr != nil {
 			return nil, updateErr
@@ -899,10 +1089,15 @@ func (s *Store) ReviewUniversityApplication(id, decision, reviewNote string) (*m
 	application.Province = province.String
 	application.ContactEmail = email.String
 	application.ContactPhone = phone.String
+	application.DocumentFileName = fileName.String
+	application.DocumentMimeType = mimeType.String
+	application.DocumentSHA256 = documentHash.String
 	application.ReviewNote = reviewNote
 	application.ReviewedAt = now
-	_, err = tx.Exec(`UPDATE university_applications SET status = $1, review_note = $2, university_id = $3, reviewed_at_iso = $4 WHERE id = $5`,
-		application.Status, reviewNote, application.UniversityID, now, id)
+	application.NotificationStatus = "pending"
+	_, err = tx.Exec(`UPDATE university_applications SET status = $1, review_note = $2, university_id = $3,
+		notification_status = $4, reviewed_at_iso = $5 WHERE id = $6`,
+		application.Status, reviewNote, application.UniversityID, application.NotificationStatus, now, id)
 	if err != nil {
 		return nil, err
 	}
@@ -1117,11 +1312,15 @@ func (s *Store) GetReportsByAccountHash(accountHash string) ([]models.Report, er
 	var res []models.Report
 	for rows.Next() {
 		var r models.Report
-		if err := rows.Scan(&r.ID, &r.CaseCode, &r.UniversityID, &r.IncidentCategory, &r.CampusArea, &r.Status, &r.CreatedAtISO); err == nil {
-			res = append(res, r)
+		var universityID, campusArea sql.NullString
+		if err := rows.Scan(&r.ID, &r.CaseCode, &universityID, &r.IncidentCategory, &campusArea, &r.Status, &r.CreatedAtISO); err != nil {
+			return nil, err
 		}
+		r.UniversityID = universityID.String
+		r.CampusArea = campusArea.String
+		res = append(res, r)
 	}
-	return res, nil
+	return res, rows.Err()
 }
 
 func (s *Store) SaveChatMessage(c *models.ChatMessage) error {

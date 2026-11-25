@@ -1241,6 +1241,27 @@
 			"name": "9. Universitas & Afiliasi Satgas (Baru / Diperbarui)",
 			"item": [
 				{
+					"name": "Unduh Template Pengajuan Universitas (DOCX)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/universities/applications/template",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"universities",
+								"applications",
+								"template"
+							]
+						},
+						"description": "Publik. Unduh template DOCX, isi dan tandatangani pihak berwenang, lalu scan menjadi PDF/JPEG/PNG untuk diunggah bersama pengajuan."
+					},
+					"response": []
+				},
+				{
 					"name": "Daftar Universitas Aktif",
 					"request": {
 						"method": "GET",
@@ -1306,31 +1327,66 @@
 				{
 					"name": "Ajukan Universitas Kampus",
 					"request": {
-						"auth": {
-							"type": "bearer",
-							"bearer": [
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "formdata",
+							"formdata": [
 								{
-									"key": "token",
-									"value": "{{token}}",
-									"type": "string"
+									"key": "university_name",
+									"value": "Universitas Contoh",
+									"type": "text"
+								},
+								{
+									"key": "city",
+									"value": "Bandung",
+									"type": "text"
+								},
+								{
+									"key": "province",
+									"value": "Jawa Barat",
+									"type": "text"
+								},
+								{
+									"key": "admin_username",
+									"value": "admin_universitas_contoh",
+									"type": "text",
+									"description": "Minimal 3 karakter; akun belum aktif sebelum persetujuan."
+								},
+								{
+									"key": "admin_password",
+									"value": "ubah_password_ini",
+									"type": "text",
+									"description": "Minimal 6 karakter."
+								},
+								{
+									"key": "admin_name",
+									"value": "Nama Admin Kampus",
+									"type": "text"
+								},
+								{
+									"key": "admin_email",
+									"value": "admin@kampus.ac.id",
+									"type": "text",
+									"description": "Alamat login dan penerima email status."
+								},
+								{
+									"key": "admin_phone",
+									"value": "081234567890",
+									"type": "text"
+								},
+								{
+									"key": "reason",
+									"value": "Permohonan penambahan universitas dan layanan Satgas.",
+									"type": "text"
+								},
+								{
+									"key": "authorization_document",
+									"type": "file",
+									"src": [],
+									"description": "Wajib. Dokumen bertanda tangan hasil scan PDF, JPEG, atau PNG, maksimal 10 MB."
 								}
 							]
-						},
-						"method": "POST",
-						"header": [
-							{
-								"key": "Content-Type",
-								"value": "application/json"
-							}
-						],
-						"body": {
-							"mode": "raw",
-							"raw": "{\n  \"name\": \"Universitas Contoh\",\n  \"city\": \"Bandung\",\n  \"province\": \"Jawa Barat\",\n  \"contact_name\": \"Nama pemohon\",\n  \"contact_email\": \"kontak@kampus.ac.id\",\n  \"contact_phone\": \"081234567890\",\n  \"reason\": \"Permohonan pengaktifan layanan kampus\"\n}",
-							"options": {
-								"raw": {
-									"language": "json"
-								}
-							}
 						},
 						"url": {
 							"raw": "{{baseUrl}}/api/universities/applications",
@@ -1343,7 +1399,7 @@
 								"applications"
 							]
 						},
-						"description": "JWT pelapor/saksi. Pengajuan ditinjau Super Admin; persetujuan menjadikan pemohon Satgas. ID pengajuan otomatis disimpan."
+						"description": "Publik; tidak perlu login. Sekaligus mengirim data universitas, membuat akun admin kampus nonaktif, dan mengunggah dokumen bertanda tangan. ID pengajuan otomatis disimpan."
 					},
 					"response": [],
 					"event": [
@@ -1521,7 +1577,7 @@
 								"review"
 							]
 						},
-						"description": "JWT super_admin. Membuat universitas dan mengubah akun pemohon menjadi Satgas; pemohon perlu login kembali. ID universitas otomatis disimpan."
+						"description": "JWT super_admin. Menyetujui pengajuan membuat universitas dan mengaktifkan akun admin kampus sebagai Satgas; sistem mengirim email status. Jika email gagal, gunakan request kirim ulang."
 					},
 					"response": [],
 					"event": [
@@ -1581,7 +1637,7 @@
 								"review"
 							]
 						},
-						"description": "JWT super_admin. Alternatif dari Setujui Pengajuan; pengajuan yang ditolak tidak mengubah role pemohon."
+						"description": "JWT super_admin. Menolak pengajuan, akun admin kampus tetap nonaktif, dan email status dikirim ke alamat pendaftar."
 					},
 					"response": []
 				},
@@ -1732,6 +1788,70 @@
 							]
 						},
 						"description": "JWT super_admin. Hanya untuk laporan lama yang belum memiliki university_id; laporan yang sudah tertaut tidak dapat dipindah."
+					},
+					"response": []
+				},
+				{
+					"name": "Unduh Dokumen Pengajuan (Super Admin)",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/admin/university-applications/{{universityApplicationId}}/document",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"admin",
+								"university-applications",
+								"{{universityApplicationId}}",
+								"document"
+							]
+						},
+						"description": "JWT super_admin. Mengunduh dokumen bertanda tangan secara privat untuk proses peninjauan."
+					},
+					"response": []
+				},
+				{
+					"name": "Kirim Ulang Email Status (Super Admin)",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "POST",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/admin/university-applications/{{universityApplicationId}}/notify",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"admin",
+								"university-applications",
+								"{{universityApplicationId}}",
+								"notify"
+							]
+						},
+						"description": "JWT super_admin. Mengirim ulang notifikasi keputusan jika notification_status sebelumnya gagal atau masih pending."
 					},
 					"response": []
 				}

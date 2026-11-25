@@ -60,7 +60,8 @@ Seluruh endpoint berikut telah terdaftar pada router `internal/app/app.go`:
 | GET | `/` | Publik |
 | GET | `/api/directory` | Publik |
 | GET | `/api/universities` | Publik; universitas aktif |
-| POST | `/api/universities/applications` | JWT pelapor/saksi |
+| GET | `/api/universities/applications/template` | Publik; template DOCX |
+| POST | `/api/universities/applications` | Publik; data kampus, akun admin, dokumen bertanda tangan |
 | POST | `/api/auth/register` | Publik |
 | POST | `/api/auth/login` | Publik |
 | PUT | `/api/auth/university` | JWT pelapor/saksi |
@@ -87,6 +88,8 @@ Seluruh endpoint berikut telah terdaftar pada router `internal/app/app.go`:
 | POST | `/api/admin/universities` | JWT `super_admin` |
 | GET | `/api/admin/university-applications` | JWT `super_admin` |
 | POST | `/api/admin/university-applications/{id}/review` | JWT `super_admin` |
+| GET | `/api/admin/university-applications/{id}/document` | JWT `super_admin`; dokumen privat |
+| POST | `/api/admin/university-applications/{id}/notify` | JWT `super_admin`; kirim ulang email status |
 | PUT | `/api/admin/users/{id}/university` | JWT `super_admin`; khusus akun Satgas |
 | PUT | `/api/admin/reports/{case_code}/university` | JWT `super_admin`; hanya laporan lama tanpa universitas |
 | POST | `/api/admin/directory` | JWT `super_admin` |
@@ -116,7 +119,8 @@ Fitur-fitur baru atau perubahan route harus diperbarui pada `PROJECT_SPEC.md`, `
 - Lindungi seluruh `/api/admin/*` dengan role `super_admin`.
 - Satgas harus memiliki afiliasi `university_id` dan hanya boleh mengakses laporan universitas tersebut; Super Admin dapat mengakses lintas universitas.
 - Tamu harus menentukan universitas saat membuat laporan. Akun pelapor/saksi dapat memilih universitas; afiliasi akun otomatis dipakai untuk laporan.
-- Permohonan penambahan universitas diajukan akun pelapor/saksi yang login. Persetujuan Super Admin membuat universitas dan menjadikan pemohon Satgas universitas tersebut.
+- Pengajuan universitas publik sekaligus mendaftarkan akun admin kampus dan dokumen bertanda tangan; akun tetap nonaktif sampai disetujui Super Admin.
+- Persetujuan mengaktifkan akun pemohon sebagai Satgas universitas tersebut dan mengirim email status SMTP; penolakan juga mengirim email dan akun tetap nonaktif. Email gagal dapat dikirim ulang oleh Super Admin.
 - Jangan hanya mengandalkan route publik untuk otorisasi detail kasus.
 - Validasi kredensial kode kasus/PIN untuk akses pelapor pada track, hapus, dan chat.
 

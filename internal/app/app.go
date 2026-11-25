@@ -42,7 +42,7 @@ func New() (*App, error) {
 	satgasHandler := handlers.NewSatgasHandler(store)
 	adminHandler := handlers.NewAdminHandler(store)
 	articleHandler := handlers.NewArticleHandler(store)
-	universityHandler := handlers.NewUniversityHandler(store)
+	universityHandler := handlers.NewUniversityHandler(store, cfg)
 
 	mux := http.NewServeMux()
 
@@ -52,8 +52,8 @@ func New() (*App, error) {
 	// 2. API Endpoints
 	mux.HandleFunc("/api/directory", publicHandler.GetDirectory) // GET: Direktori Kontak Bantuan
 	mux.HandleFunc("GET /api/universities", universityHandler.GetUniversities)
-	mux.HandleFunc("POST /api/universities/applications",
-		middleware.RequireRole("pelapor", "saksi")(universityHandler.CreateApplication))
+	mux.HandleFunc("GET /api/universities/applications/template", universityHandler.GetApplicationTemplate)
+	mux.HandleFunc("POST /api/universities/applications", universityHandler.CreateApplication)
 	mux.HandleFunc("/api/reports/create", reportHandler.CreateReport)     // POST: Buat Laporan Baru (Tamu/Login)
 	mux.HandleFunc("/api/reports/track", reportHandler.TrackStatus)       // POST: Cek Status Laporan via Kode Kasus + PIN
 	mux.HandleFunc("/api/reports/my-reports", reportHandler.GetMyReports) // GET: Riwayat Seluruh Laporan Milik Akun Login
@@ -97,6 +97,10 @@ func New() (*App, error) {
 		middleware.RequireRole("super_admin")(universityHandler.GetApplications))
 	mux.HandleFunc("POST /api/admin/university-applications/{id}/review",
 		middleware.RequireRole("super_admin")(universityHandler.ReviewApplication))
+	mux.HandleFunc("GET /api/admin/university-applications/{id}/document",
+		middleware.RequireRole("super_admin")(universityHandler.GetApplicationDocument))
+	mux.HandleFunc("POST /api/admin/university-applications/{id}/notify",
+		middleware.RequireRole("super_admin")(universityHandler.NotifyApplication))
 	mux.HandleFunc("PUT /api/admin/reports/{case_code}/university",
 		middleware.RequireRole("super_admin")(universityHandler.AssignLegacyReport))
 	mux.HandleFunc("PUT /api/admin/users/{id}/university",

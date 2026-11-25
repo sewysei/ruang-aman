@@ -20,7 +20,8 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 | Health Check | `GET /` | Selesai | Status server dan versi. |
 | Direktori Bantuan | `GET /api/directory?category=&city=` | Selesai | Filter kategori/kota opsional. |
 | Universitas | `GET /api/universities` | Selesai | Publik; hanya universitas aktif yang telah disetujui. |
-| Pengajuan Universitas | `POST /api/universities/applications` | Selesai | JWT pelapor/saksi; pengajuan oleh akun kampus yang sudah login. |
+| Template Pengajuan Universitas | `GET /api/universities/applications/template` | Selesai | Publik; mengunduh formulir DOCX untuk diisi dan ditandatangani. |
+| Pengajuan Universitas | `POST /api/universities/applications` | Diperbarui | Publik; mengirim data universitas, registrasi akun admin kampus, dan dokumen bertanda tangan. Akun nonaktif sampai disetujui. |
 | Registrasi | `POST /api/auth/register` | Selesai | Opsional; menghasilkan JWT. |
 | Login | `POST /api/auth/login` | Selesai | Mendukung role pelapor, saksi, satgas, super_admin. |
 | Pilih Universitas Akun | `PUT /api/auth/university` | Selesai | JWT pelapor/saksi; mengatur universitas untuk laporan berikutnya. |
@@ -44,7 +45,9 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 | Admin - Toggle Pengguna | `POST /api/admin/users/toggle` | Selesai | Aktif/nonaktif akun; JWT `super_admin`. |
 | Admin - Statistik | `GET /api/admin/stats` | Selesai | Statistik agregat tanpa data pribadi. |
 | Admin - Universitas | `GET /api/admin/universities`, `POST /api/admin/universities` | Selesai | Daftar dan tambah universitas; JWT `super_admin`. |
-| Admin - Pengajuan Universitas | `GET /api/admin/university-applications`, `POST /api/admin/university-applications/{id}/review` | Selesai | Tinjau pengajuan; persetujuan membuat universitas dan mengafiliasikan pemohon sebagai Satgas. |
+| Admin - Pengajuan Universitas | `GET /api/admin/university-applications`, `POST /api/admin/university-applications/{id}/review` | Diperbarui | Tinjau pengajuan dan dokumen; persetujuan mengaktifkan admin kampus sebagai Satgas dan mengirim email status. |
+| Admin - Dokumen Pengajuan | `GET /api/admin/university-applications/{id}/document` | Baru | Unduh dokumen bertanda tangan; JWT `super_admin`. |
+| Admin - Kirim Ulang Email Status | `POST /api/admin/university-applications/{id}/notify` | Baru | Kirim ulang notifikasi jika pengiriman otomatis gagal; JWT `super_admin`. |
 | Admin - Afiliasi Satgas | `PUT /api/admin/users/{id}/university` | Selesai | Menetapkan universitas aktif bagi akun Satgas lama; JWT `super_admin`. |
 | Admin - Migrasi Laporan Lama | `PUT /api/admin/reports/{case_code}/university` | Selesai | Menautkan laporan lama yang belum beruniversitas; laporan yang sudah tertaut tidak dapat dipindah lewat endpoint ini. |
 | Admin - Buat Direktori | `POST /api/admin/directory` | Selesai | JWT `super_admin`. |
@@ -73,7 +76,9 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 - `satgas`: wajib memiliki `university_id`; hanya dapat melihat dan menangani laporan dari universitas afiliasinya.
 - `super_admin`: akses `/api/satgas/*` dan seluruh `/api/admin/*`.
 - Tamu memilih universitas pada saat membuat laporan. Akun pelapor/saksi dapat memilih universitas; bila telah terafiliasi, laporan otomatis menggunakan universitas akun.
-- Pengajuan universitas hanya dapat dikirim oleh akun pelapor/saksi yang login. Persetujuan Super Admin membuat universitas dan menaikkan akun pemohon menjadi Satgas universitas tersebut; penolakan tidak mengubah role pemohon.
+- Pengajuan universitas bersifat publik dan sekaligus mendaftarkan akun admin kampus serta mengunggah dokumen persetujuan bertanda tangan. Akun disimpan nonaktif dan tidak dapat login sampai persetujuan Super Admin.
+- Persetujuan membuat universitas, mengaktifkan akun pemohon sebagai Satgas terafiliasi, dan mengirim email status melalui SMTP. Penolakan juga mengirim email status; akun tetap nonaktif. Jika email gagal dikirim, Super Admin dapat mengirim ulang.
+- Dokumen pengajuan dibatasi ke PDF/JPEG/PNG dan disimpan privat, tidak melalui URL berkas publik.
 
 Token menggunakan header `Authorization: Bearer <jwt>`, masa berlaku 48 jam.
 

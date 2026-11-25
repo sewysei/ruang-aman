@@ -44,7 +44,8 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 | GET | `/` | Publik, health check |
 | GET | `/api/directory?category=&city=` | Publik |
 | GET | `/api/universities` | Publik; universitas aktif |
-| POST | `/api/universities/applications` | JWT pelapor/saksi |
+| GET | `/api/universities/applications/template` | Publik; unduh template DOCX |
+| POST | `/api/universities/applications` | Publik; data kampus + akun admin + dokumen bertanda tangan |
 | POST | `/api/auth/register` | Publik |
 | POST | `/api/auth/login` | Publik |
 | PUT | `/api/auth/university` | JWT pelapor/saksi |
@@ -71,6 +72,8 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 | POST | `/api/admin/universities` | JWT `super_admin` |
 | GET | `/api/admin/university-applications` | JWT `super_admin` |
 | POST | `/api/admin/university-applications/{id}/review` | JWT `super_admin` |
+| GET | `/api/admin/university-applications/{id}/document` | JWT `super_admin`; dokumen privat |
+| POST | `/api/admin/university-applications/{id}/notify` | JWT `super_admin`; kirim ulang email status |
 | PUT | `/api/admin/users/{id}/university` | JWT `super_admin`; khusus akun Satgas |
 | PUT | `/api/admin/reports/{case_code}/university` | JWT `super_admin`; hanya laporan lama tanpa universitas |
 | POST | `/api/admin/directory` | JWT `super_admin` |
@@ -84,13 +87,16 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 ## Prinsip Implementasi
 
 - Pelaporan anonim tidak memerlukan akun atau login.
+- Agar laporan muncul di `/api/reports/my-reports`, laporan harus dibuat saat login dengan JWT yang valid dari akun yang sama. Laporan yang dibuat sebagai tamu tidak terhubung otomatis ke akun; simpan Kode Kasus dan PIN untuk mengaksesnya.
 - Jangan menyimpan atau mencatat IP, User-Agent, email, atau identitas pelacak pada mode anonim.
 - PIN tidak disimpan dalam bentuk plaintext; gunakan hash PIN yang aman.
 - Bukti digital dihitung dengan SHA-256 dan diberi timestamp UTC ISO 8601.
 - Chat dikaitkan dengan kasus dan dipisahkan dari analitik pihak ketiga.
 - Aksi Satgas/Super Admin dicatat melalui rantai hash audit.
 - Setiap laporan terhubung ke universitas. Satgas wajib berafiliasi dengan universitas dan hanya menangani laporan dari universitas tersebut.
-- Akun pelapor/saksi dapat memilih universitas. Pengajuan penambahan universitas dilakukan setelah login dan memerlukan persetujuan Super Admin; pemohon yang disetujui menjadi Satgas universitas itu.
+- Akun pelapor/saksi dapat memilih universitas. Pengajuan universitas publik sekaligus mendaftarkan akun admin kampus dan mengunggah dokumen bertanda tangan; akun tidak dapat digunakan sebelum disetujui Super Admin.
+- Persetujuan mengaktifkan akun pemohon sebagai Satgas universitas tersebut dan mengirim email status.
+- Notifikasi email menggunakan SMTP; atur `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`, dan `SMTP_FROM_NAME` pada environment deployment.
 - Respons dan validasi memakai bahasa empatik, non-victim-blaming, dan tidak memaksa.
 
 ## Keamanan dan RBAC

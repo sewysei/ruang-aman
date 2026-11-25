@@ -16,7 +16,7 @@ Authorization: Bearer <jwt>
 Content-Type: application/json
 ```
 
-- `Authorization` opsional untuk laporan publik dan hanya diperlukan pada endpoint terlindungi.
+- `Authorization` opsional untuk laporan publik. Jika dikirim, JWT harus valid; token invalid/expired akan ditolak agar laporan tidak tersimpan sebagai anonim tanpa disadari.
 - JWT berlaku 48 jam.
 - Untuk `multipart/form-data`, browser harus membentuk header dan boundary secara otomatis.
 - CORS mengizinkan `GET, POST, PUT, DELETE, OPTIONS`.
@@ -30,7 +30,8 @@ Content-Type: application/json
 | GET | `/` | Publik |
 | GET | `/api/directory?category=&city=` | Publik |
 | GET | `/api/universities` | Publik; daftar universitas aktif |
-| POST | `/api/universities/applications` | JWT pelapor/saksi |
+| GET | `/api/universities/applications/template` | Publik; template DOCX |
+| POST | `/api/universities/applications` | Publik; data kampus + akun admin + dokumen bertanda tangan |
 | POST | `/api/auth/register` | Publik |
 | POST | `/api/auth/login` | Publik |
 | PUT | `/api/auth/university` | JWT pelapor/saksi |
@@ -57,6 +58,8 @@ Content-Type: application/json
 | POST | `/api/admin/universities` | JWT `super_admin` |
 | GET | `/api/admin/university-applications` | JWT `super_admin` |
 | POST | `/api/admin/university-applications/{id}/review` | JWT `super_admin` |
+| GET | `/api/admin/university-applications/{id}/document` | JWT `super_admin`; dokumen privat |
+| POST | `/api/admin/university-applications/{id}/notify` | JWT `super_admin`; kirim ulang email status |
 | PUT | `/api/admin/users/{id}/university` | JWT `super_admin`; khusus akun Satgas |
 | PUT | `/api/admin/reports/{case_code}/university` | JWT `super_admin`; hanya laporan lama tanpa universitas |
 | POST | `/api/admin/directory` | JWT `super_admin` |
@@ -166,23 +169,28 @@ Mengembalikan hanya universitas aktif yang telah disetujui.
 
 Pilihan ini tersedia untuk akun `pelapor` dan `saksi`. Pilihan universitas tidak memberikan akses Satgas.
 
+### `GET /api/universities/applications/template`
+
+Publik. Mengunduh berkas DOCX `template-pengajuan-universitas-ruang-aman.docx` yang memuat bagian identitas universitas, nama/jabatan pihak berwenang, pernyataan persetujuan, tanggal, tanda tangan, dan stempel.
+
 ### `POST /api/universities/applications`
 
-Hanya akun `pelapor` atau `saksi` yang login. Body:
+Endpoint publik. Unduh template DOCX, isi informasi institusi, minta tanda tangan pihak berwenang, lalu scan/foto sebagai PDF, JPEG, atau PNG. Kirim `multipart/form-data`:
 
-```json
-{
-  "name": "Universitas Contoh",
-  "city": "Bandung",
-  "province": "Jawa Barat",
-  "contact_name": "Nama pemohon",
-  "contact_email": "kontak@kampus.ac.id",
-  "contact_phone": "081234567890",
-  "reason": "Permohonan pengaktifan layanan kampus"
-}
-```
+| Field | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `university_name` | text | Ya | Nama universitas |
+| `city` | text | Tidak | Kota |
+| `province` | text | Tidak | Provinsi |
+| `admin_username` | text | Ya | Username akun admin kampus, minimal 3 karakter |
+| `admin_password` | text | Ya | Kata sandi, minimal 6 karakter; disimpan dalam hash bcrypt |
+| `admin_name` | text | Ya | Nama pemegang akun |
+| `admin_email` | text | Ya | Email akun dan tujuan notifikasi status |
+| `admin_phone` | text | Tidak | Nomor kontak |
+| `reason` | text | Ya | Alasan pengajuan |
+| `authorization_document` | file | Ya | Dokumen bertanda tangan; PDF/JPEG/PNG, maksimal 10 MB |
 
-Permohonan tidak langsung menambah opsi universitas atau memberikan akses petugas. Super Admin meninjau permohonan melalui endpoint admin. Jika disetujui, universitas dibuat dan akun pemohon diubah menjadi `satgas` yang terafiliasi ke universitas tersebut; pemohon perlu login kembali agar token memuat role terbaru. Jika ditolak, role akun tidak berubah.
+`201 Created` mengembalikan pengajuan berstatus `pending`; akun dibuat nonaktif sehingga belum dapat login. Universitas belum muncul pada `GET /api/universities` sebelum persetujuan.
 
 ### Endpoint Super Admin Universitas
 
@@ -190,8 +198,20 @@ Permohonan tidak langsung menambah opsi universitas atau memberikan akses petuga
 - `POST /api/admin/universities`: menambah universitas langsung, dengan body `{"name":"Universitas Contoh","city":"Bandung","province":"Jawa Barat"}`.
 - `GET /api/admin/university-applications`: daftar permohonan.
 - `POST /api/admin/university-applications/{id}/review`: body `{"decision":"approve"}` atau `{"decision":"reject","review_note":"..."}`.
+- `GET /api/admin/university-applications/{id}/document`: mengunduh dokumen bertanda tangan; hanya Super Admin.
+- `POST /api/admin/university-applications/{id}/notify`: mengirim ulang email keputusan jika notifikasi otomatis sebelumnya gagal.
 - `PUT /api/admin/users/{id}/university`: menetapkan universitas aktif bagi akun Satgas lama, dengan body `{"university_id":"uni_123"}`.
 - `PUT /api/admin/reports/{case_code}/university`: menautkan laporan lama yang belum memiliki universitas, dengan body `{"university_id":"uni_123"}`. Endpoint ini menolak laporan yang sudah tertaut agar tidak memindahkan penanganan kasus.
+
+Permohonan tidak langsung menambah opsi universitas atau mengaktifkan akun admin. Super Admin meninjau permohonan dan dokumen. Jika disetujui, universitas dibuat dan akun admin kampus diaktifkan sebagai `satgas` yang terafiliasi ke universitas tersebut. Email keputusan dikirim ke `admin_email`; penolakan juga dikirimkan dan akun tetap nonaktif.
+
+Konfigurasi SMTP server:
+
+```text
+SMTP_HOST, SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD, SMTP_FROM_EMAIL, SMTP_FROM_NAME
+```
+
+Semua variabel harus diatur agar notifikasi dapat dikirim. Jika pengiriman gagal setelah keputusan tersimpan, response akan menyatakan status email gagal dan Super Admin dapat mencoba kembali melalui endpoint `notify`.
 
 Pengguna dengan role `satgas` wajib memiliki afiliasi universitas. Saat membuat akun Satgas melalui `POST /api/admin/users`, sertakan `university_id`.
 
@@ -326,6 +346,7 @@ Kode salah memberi `401`, kasus tidak ditemukan memberi `404`, percobaan berlebi
 ### `GET /api/reports/my-reports`
 
 Wajib JWT.
+Endpoint ini hanya menampilkan laporan yang dibuat dengan JWT dari akun yang sama. Laporan tamu tidak menyimpan pengenal akun dan tidak dapat ditambahkan ke riwayat hanya dengan login setelah laporan dibuat.
 
 ```json
 {

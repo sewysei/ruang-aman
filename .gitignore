@@ -54,7 +54,6 @@ pnpm-debug.log*
 # ==========================================
 # Editor & IDE
 # ==========================================
-new_api.md
 .idea/
 .vscode/*
 !.vscode/settings.json

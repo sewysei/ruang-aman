@@ -37,6 +37,16 @@ func (h *ReportHandler) CreateReport(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	claims := middleware.GetClaims(r)
+	if strings.TrimSpace(r.Header.Get("Authorization")) != "" && claims == nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
+			"success": false,
+			"message": "Sesi login belum dapat diverifikasi. Silakan login kembali; laporan tidak akan dikirim sebagai laporan anonim.",
+		})
+		return
+	}
 
 	// 1. Parsing Form Data
 	if err := r.ParseMultipartForm(10 << 20); err != nil { // Max 10MB
@@ -45,7 +55,6 @@ func (h *ReportHandler) CreateReport(w http.ResponseWriter, r *http.Request) {
 	}
 
 	universityID := strings.TrimSpace(r.FormValue("university_id"))
-	claims := middleware.GetClaims(r)
 	if claims != nil {
 		user, err := h.store.GetUserByID(claims.UserID)
 		if err != nil {

@@ -18,6 +18,12 @@ type Config struct {
 	CloudinaryFolder    string
 	JWTSecret           string
 	AccountHashSalt     string
+	SMTPHost            string
+	SMTPPort            string
+	SMTPUsername        string
+	SMTPPassword        string
+	SMTPFromEmail       string
+	SMTPFromName        string
 }
 
 func Load() *Config {
@@ -66,6 +72,11 @@ func Load() *Config {
 		salt = "ruang-aman-protected-anon-salt-2026"
 	}
 
+	smtpPort := strings.TrimSpace(os.Getenv("SMTP_PORT"))
+	if smtpPort == "" {
+		smtpPort = "587"
+	}
+
 	return &Config{
 		Port:                port,
 		DatabaseURL:         dbURL,
@@ -76,6 +87,12 @@ func Load() *Config {
 		CloudinaryFolder:    folder,
 		JWTSecret:           jwtSecret,
 		AccountHashSalt:     salt,
+		SMTPHost:            strings.TrimSpace(os.Getenv("SMTP_HOST")),
+		SMTPPort:            smtpPort,
+		SMTPUsername:        strings.TrimSpace(os.Getenv("SMTP_USERNAME")),
+		SMTPPassword:        os.Getenv("SMTP_PASSWORD"),
+		SMTPFromEmail:       strings.TrimSpace(os.Getenv("SMTP_FROM_EMAIL")),
+		SMTPFromName:        strings.TrimSpace(os.Getenv("SMTP_FROM_NAME")),
 	}
 }
 
