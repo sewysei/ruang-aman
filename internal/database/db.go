@@ -166,9 +166,21 @@ func (s *Store) migrate() error {
 			sender_role VARCHAR(20) NOT NULL,
 			sender_alias VARCHAR(50),
 			message TEXT NOT NULL,
+			attachment_url TEXT DEFAULT '',
+			attachment_name VARCHAR(255) DEFAULT '',
+			attachment_mime_type VARCHAR(100) DEFAULT '',
+			attachment_size BIGINT DEFAULT 0,
+			attachment_sha256 VARCHAR(128) DEFAULT '',
+			storage_provider VARCHAR(50) DEFAULT '',
 			disguised_title VARCHAR(100),
 			created_at_iso VARCHAR(50) NOT NULL
 		);`,
+		`ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS attachment_url TEXT DEFAULT '';`,
+		`ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS attachment_name VARCHAR(255) DEFAULT '';`,
+		`ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS attachment_mime_type VARCHAR(100) DEFAULT '';`,
+		`ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS attachment_size BIGINT DEFAULT 0;`,
+		`ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS attachment_sha256 VARCHAR(128) DEFAULT '';`,
+		`ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS storage_provider VARCHAR(50) DEFAULT '';`,
 		`CREATE TABLE IF NOT EXISTS audit_logs (
 			id VARCHAR(50) PRIMARY KEY,
 			actor_id VARCHAR(50),
@@ -693,8 +705,14 @@ func (s *Store) SaveChatMessage(c *models.ChatMessage) error {
 		s.memory.ChatMessages[c.CaseCode] = append(s.memory.ChatMessages[c.CaseCode], *c)
 		return nil
 	}
-	_, err := s.db.Exec(`INSERT INTO chat_messages (id, case_code, sender_role, sender_alias, message, disguised_title, created_at_iso) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-		c.ID, c.CaseCode, c.SenderRole, c.SenderAlias, c.Message, c.DisguisedTitle, c.CreatedAtISO)
+	_, err := s.db.Exec(`INSERT INTO chat_messages (
+		id, case_code, sender_role, sender_alias, message,
+		attachment_url, attachment_name, attachment_mime_type, attachment_size, attachment_sha256, storage_provider,
+		disguised_title, created_at_iso
+	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+		c.ID, c.CaseCode, c.SenderRole, c.SenderAlias, c.Message,
+		c.AttachmentURL, c.AttachmentName, c.AttachmentMimeType, c.AttachmentSize, c.AttachmentSHA256, c.StorageProvider,
+		c.DisguisedTitle, c.CreatedAtISO)
 	return err
 }
 
@@ -708,19 +726,58 @@ func (s *Store) GetChatMessages(caseCode string) ([]models.ChatMessage, error) {
 		}
 		return msgs, nil
 	}
-	rows, err := s.db.Query(`SELECT id, case_code, sender_role, sender_alias, message, disguised_title, created_at_iso FROM chat_messages WHERE case_code = $1 ORDER BY created_at_iso ASC`, caseCode)
+	rows, err := s.db.Query(`SELECT id, case_code, sender_role, sender_alias, message,
+		COALESCE(attachment_url, ''), COALESCE(attachment_name, ''), COALESCE(attachment_mime_type, ''),
+		COALESCE(attachment_size, 0), COALESCE(attachment_sha256, ''), COALESCE(storage_provider, ''),
+		COALESCE(disguised_title, ''), created_at_iso
+		FROM chat_messages WHERE case_code = $1 ORDER BY created_at_iso ASC`, caseCode)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var res []models.ChatMessage
+	res := []models.ChatMessage{}
 	for rows.Next() {
 		var c models.ChatMessage
-		if err := rows.Scan(&c.ID, &c.CaseCode, &c.SenderRole, &c.SenderAlias, &c.Message, &c.DisguisedTitle, &c.CreatedAtISO); err == nil {
+		if err := rows.Scan(
+			&c.ID, &c.CaseCode, &c.SenderRole, &c.SenderAlias, &c.Message,
+			&c.AttachmentURL, &c.AttachmentName, &c.AttachmentMimeType, &c.AttachmentSize, &c.AttachmentSHA256, &c.StorageProvider,
+			&c.DisguisedTitle, &c.CreatedAtISO,
+		); err == nil {
 			res = append(res, c)
 		}
 	}
 	return res, nil
+}
+
+// GetEvidenceByVaultKey mengambil metadata bukti berdasarkan vault_key (pra-lapor atau brankas).
+func (s *Store) GetEvidenceByVaultKey(vaultKey string) (*models.EvidenceFile, error) {
+	vaultKey = strings.TrimSpace(vaultKey)
+	if vaultKey == "" {
+		return nil, errors.New("vault_key kosong")
+	}
+	if s.db == nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		for _, files := range s.memory.EvidenceFiles {
+			for _, ef := range files {
+				if ef.VaultOwnerKey == vaultKey {
+					copyEf := ef
+					return &copyEf, nil
+				}
+			}
+		}
+		return nil, errors.New("bukti brankas tidak ditemukan")
+	}
+	var ef models.EvidenceFile
+	err := s.db.QueryRow(`SELECT id, COALESCE(case_code, ''), file_name, file_url, COALESCE(cloudinary_public_id, ''),
+		COALESCE(mime_type, ''), COALESCE(file_size, 0), sha256_hash, uploaded_at_iso, COALESCE(storage_provider, '')
+		FROM evidence_files WHERE vault_owner_key = $1 ORDER BY uploaded_at_iso DESC LIMIT 1`, vaultKey).
+		Scan(&ef.ID, &ef.CaseCode, &ef.FileName, &ef.FileURL, &ef.CloudinaryPublicID,
+			&ef.MimeType, &ef.FileSize, &ef.SHA256Hash, &ef.UploadedAtISO, &ef.StorageProvider)
+	if err != nil {
+		return nil, err
+	}
+	return &ef, nil
 }
 
 func (s *Store) AppendAuditLog(actorID, actorName, actorRole, action, targetCase, details string) {

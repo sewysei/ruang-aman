@@ -8,6 +8,7 @@ import (
 	"ruangaman/internal/database"
 	"ruangaman/internal/middleware"
 	"ruangaman/internal/models"
+	"ruangaman/internal/security"
 )
 
 type AdminHandler struct {
@@ -27,6 +28,105 @@ func (h *AdminHandler) GetUsers(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": users})
+}
+
+func writeAdminError(w http.ResponseWriter, status int, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"success": false,
+		"message": message,
+	})
+}
+
+func isValidUserRole(role string) bool {
+	switch role {
+	case models.RolePelapor, models.RoleSaksi, models.RoleSatgas, models.RoleSuperAdmin:
+		return true
+	default:
+		return false
+	}
+}
+
+// CreateUser menambahkan akun pengguna baru (Satgas, Super Admin, Pelapor, atau Saksi) oleh Super Admin.
+func (h *AdminHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Username    string `json:"username"`
+		Password    string `json:"password"`
+		DisplayName string `json:"display_name"`
+		Role        string `json:"role"`
+		Email       string `json:"email"`
+		Phone       string `json:"phone"`
+		Unit        string `json:"unit"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeAdminError(w, http.StatusBadRequest, "Data pengguna belum dapat dibaca. Silakan periksa kembali.")
+		return
+	}
+
+	req.Username = strings.ToLower(strings.TrimSpace(req.Username))
+	req.Password = strings.TrimSpace(req.Password)
+	req.DisplayName = strings.TrimSpace(req.DisplayName)
+	req.Role = strings.ToLower(strings.TrimSpace(req.Role))
+	req.Email = strings.TrimSpace(req.Email)
+	req.Phone = strings.TrimSpace(req.Phone)
+	req.Unit = strings.TrimSpace(req.Unit)
+
+	if !isValidUserRole(req.Role) {
+		writeAdminError(w, http.StatusBadRequest, "Peran pengguna tidak valid. Pilih pelapor, saksi, satgas, atau super_admin.")
+		return
+	}
+	if len(req.Username) < 3 {
+		writeAdminError(w, http.StatusBadRequest, "Username minimal 3 karakter.")
+		return
+	}
+	if len(req.Password) < 6 {
+		writeAdminError(w, http.StatusBadRequest, "Kata sandi awal minimal 6 karakter.")
+		return
+	}
+	if req.DisplayName == "" {
+		req.DisplayName = req.Username
+	}
+
+	if _, err := h.store.GetUserByUsername(req.Username); err == nil {
+		writeAdminError(w, http.StatusConflict, "Username sudah digunakan, silakan gunakan username lain.")
+		return
+	}
+
+	pwHash, err := security.HashPasswordBcrypt(req.Password)
+	if err != nil {
+		writeAdminError(w, http.StatusInternalServerError, "Gagal memproses keamanan kata sandi.")
+		return
+	}
+
+	newUser := &models.User{
+		ID:           security.GenerateID("usr"),
+		Username:     req.Username,
+		DisplayName:  req.DisplayName,
+		Email:        req.Email,
+		Phone:        req.Phone,
+		PasswordHash: pwHash,
+		Role:         req.Role,
+		Unit:         req.Unit,
+		IsActive:     true,
+	}
+
+	if err := h.store.CreateUser(newUser); err != nil {
+		writeAdminError(w, http.StatusInternalServerError, "Pengguna baru belum dapat disimpan. Silakan coba kembali.")
+		return
+	}
+
+	if claims := middleware.GetClaims(r); claims != nil {
+		h.store.AppendAuditLog(claims.UserID, claims.DisplayName, claims.Role, "CREATE_USER", "", "Menambahkan akun "+newUser.Username+" ("+newUser.Role+")")
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"success": true,
+		"message": "Pengguna baru berhasil ditambahkan.",
+		"data":    newUser,
+	})
 }
 
 // ToggleUser mengaktifkan / menonaktifkan akun satgas

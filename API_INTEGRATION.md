@@ -47,6 +47,7 @@ Content-Type: application/json
 | POST | `/api/satgas/reports/update-status` | JWT `satgas` atau `super_admin` |
 | POST | `/api/satgas/reports/notes` | JWT `satgas` atau `super_admin` |
 | GET | `/api/admin/users` | JWT `super_admin` |
+| POST | `/api/admin/users` | JWT `super_admin` |
 | POST | `/api/admin/users/toggle` | JWT `super_admin` |
 | GET | `/api/admin/stats` | JWT `super_admin` |
 | POST | `/api/admin/directory` | JWT `super_admin` |
@@ -349,19 +350,25 @@ Response:
 
 ### `POST /api/chat/send`
 
-Pelapor yang membuat laporan saat login dapat mengirim menggunakan JWT miliknya. `case_code` tetap wajib; PIN tidak diperlukan untuk laporan yang terhubung ke akunnya.
+Pelapor yang membuat laporan saat login dapat mengirim menggunakan JWT miliknya. `case_code` tetap wajib; PIN tidak diperlukan untuk laporan yang terhubung ke akunnya. Satgas/Super Admin juga dapat mengirim dengan JWT.
 
-Pelapor anonim:
+Mendukung **JSON** maupun **`multipart/form-data`** (maksimal 10 MB) untuk mengirim lampiran yang langsung diunggah ke Cloudinary (atau fallback lokal `/uploads/...`) dan mengembalikan `attachment_url` agar dapat di-preview di UI:
+
+1. **JSON (`application/json`)** — pesan teks biasa atau menyertakan `vault_key` / `attachment_url`:
 
 ```json
 {
   "case_code": "RA-AB12-CD34",
   "pin": "123456",
-  "message": "Mohon informasi perkembangan."
+  "message": "Mohon informasi perkembangan.",
+  "vault_key": "vk_opsional"
 }
 ```
 
-Satgas/Super Admin dapat mengirim dengan JWT; field `pin` dapat dikosongkan. JWT pelapor hanya memberi akses ke kasus yang terhubung dengan akun tersebut.
+2. **Multipart (`multipart/form-data`)** — kirim `case_code`, `pin` (jika anonim), `message` (opsional jika ada file), dan berkas pada field `attachment` (atau `file` / `evidence_file`).
+
+Response `200 OK` dan item pada `GET /api/chat/messages` menyertakan field opsional berikut jika ada lampiran:
+`attachment_url`, `attachment_name`, `attachment_mime_type`, `attachment_size`, `attachment_sha256`, `storage_provider`.
 
 ## Edukasi dan Artikel
 
@@ -482,6 +489,38 @@ Semua endpoint berikut memerlukan JWT role `super_admin`.
 Mengembalikan daftar user tanpa `password_hash`.
 
 Field penting: `id`, `username`, `display_name`, `email`, `phone`, `role`, `unit`, `is_active`, `disguised_notification`, `history_lock_pin_set`, `created_at`.
+
+### `POST /api/admin/users`
+
+Menambahkan pengguna baru (`satgas`, `super_admin`, `pelapor`, atau `saksi`).
+
+```json
+{
+  "role": "satgas",
+  "username": "satgas_siti",
+  "password": "minimal_6_karakter",
+  "display_name": "Siti Fatimah, M.Psi",
+  "email": "siti@kampus.ac.id",
+  "phone": "081234567890",
+  "unit": "Satgas PPKS"
+}
+```
+
+Response `201 Created`:
+
+```json
+{
+  "success": true,
+  "message": "Pengguna baru berhasil ditambahkan.",
+  "data": {
+    "id": "usr_123",
+    "username": "satgas_siti",
+    "display_name": "Siti Fatimah, M.Psi",
+    "role": "satgas",
+    "is_active": true
+  }
+}
+```
 
 ### `POST /api/admin/users/toggle`
 

@@ -38,7 +38,7 @@ func New() (*App, error) {
 	reportHandler := handlers.NewReportHandler(store, cfg, cldService)
 	publicHandler := handlers.NewPublicHandler(store)
 	vaultHandler := handlers.NewVaultHandler(store, cldService)
-	chatHandler := handlers.NewChatHandler(store, cfg.AccountHashSalt)
+	chatHandler := handlers.NewChatHandler(store, cfg.AccountHashSalt, cldService)
 	satgasHandler := handlers.NewSatgasHandler(store)
 	adminHandler := handlers.NewAdminHandler(store)
 	articleHandler := handlers.NewArticleHandler(store)
@@ -77,6 +77,8 @@ func New() (*App, error) {
 	// Panel Super Admin: hanya dapat diakses oleh Super Admin.
 	mux.HandleFunc("GET /api/admin/users",
 		middleware.RequireRole("super_admin")(adminHandler.GetUsers))
+	mux.HandleFunc("POST /api/admin/users",
+		middleware.RequireRole("super_admin")(adminHandler.CreateUser))
 	mux.HandleFunc("POST /api/admin/users/toggle",
 		middleware.RequireRole("super_admin")(adminHandler.ToggleUser))
 	mux.HandleFunc("GET /api/admin/stats",

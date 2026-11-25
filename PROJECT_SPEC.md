@@ -27,7 +27,7 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 | Hapus Laporan | `DELETE /api/reports/delete` | Selesai | Membutuhkan kode kasus dan PIN; menghapus laporan serta relasinya. |
 | Brankas Bukti | `POST /api/vault/upload` | Selesai | Unggah bukti pra-lapor dan menghasilkan vault token. |
 | Chat - Baca | `GET /api/chat/messages` | Selesai | JWT pemilik laporan atau kode kasus+PIN untuk pelapor; JWT Satgas untuk petugas. |
-| Chat - Kirim | `POST /api/chat/send` | Selesai | JWT pemilik laporan atau kode kasus+PIN untuk pelapor; JWT Satgas untuk petugas. |
+| Chat - Kirim | `POST /api/chat/send` | Selesai | JWT pemilik laporan atau kode kasus+PIN untuk pelapor; JWT Satgas untuk petugas. Mendukung teks JSON, `vault_key`, dan lampiran `multipart/form-data` ke Cloudinary. |
 | Artikel Publik | `GET /api/articles?category=` | Selesai | Daftar artikel, filter kategori opsional. |
 | Detail Artikel | `GET /api/articles/{id}` | Selesai | Detail artikel publik. |
 | Edukasi Publik | `GET /api/public/education?category=` | Selesai | Mengembalikan daftar artikel edukasi. |
@@ -37,6 +37,7 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 | Satgas - Status | `POST /api/satgas/reports/update-status` | Selesai | Perbarui status dan catatan publik. |
 | Satgas - Catatan | `POST /api/satgas/reports/notes` | Selesai | Catatan internal rahasia. |
 | Admin - Pengguna | `GET /api/admin/users` | Selesai | Daftar akun; JWT `super_admin`. |
+| Admin - Buat Pengguna | `POST /api/admin/users` | Selesai | Tambah akun Satgas/Super Admin/Pelapor/Saksi; JWT `super_admin`. |
 | Admin - Toggle Pengguna | `POST /api/admin/users/toggle` | Selesai | Aktif/nonaktif akun; JWT `super_admin`. |
 | Admin - Statistik | `GET /api/admin/stats` | Selesai | Statistik agregat tanpa data pribadi. |
 | Admin - Buat Direktori | `POST /api/admin/directory` | Selesai | JWT `super_admin`. |

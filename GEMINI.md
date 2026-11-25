@@ -77,6 +77,7 @@ Seluruh endpoint berikut telah terdaftar pada router `internal/app/app.go`:
 | POST | `/api/satgas/reports/update-status` | JWT `satgas` atau `super_admin` |
 | POST | `/api/satgas/reports/notes` | JWT `satgas` atau `super_admin` |
 | GET | `/api/admin/users` | JWT `super_admin` |
+| POST | `/api/admin/users` | JWT `super_admin` |
 | POST | `/api/admin/users/toggle` | JWT `super_admin` |
 | GET | `/api/admin/stats` | JWT `super_admin` |
 | POST | `/api/admin/directory` | JWT `super_admin` |

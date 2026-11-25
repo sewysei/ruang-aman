@@ -75,13 +75,19 @@ type InternalNote struct {
 }
 
 type ChatMessage struct {
-	ID             string `json:"id"`
-	CaseCode       string `json:"case_code"`
-	SenderRole     string `json:"sender_role"` // "pelapor" atau "satgas"
-	SenderAlias    string `json:"sender_alias"`
-	Message        string `json:"message"`
-	DisguisedTitle string `json:"disguised_title"` // Notifikasi netral tersamar
-	CreatedAtISO   string `json:"created_at_iso"`
+	ID                 string `json:"id"`
+	CaseCode           string `json:"case_code"`
+	SenderRole         string `json:"sender_role"` // "pelapor" atau "satgas"
+	SenderAlias        string `json:"sender_alias"`
+	Message            string `json:"message"`
+	AttachmentURL      string `json:"attachment_url,omitempty"`
+	AttachmentName     string `json:"attachment_name,omitempty"`
+	AttachmentMimeType string `json:"attachment_mime_type,omitempty"`
+	AttachmentSize     int64  `json:"attachment_size,omitempty"`
+	AttachmentSHA256   string `json:"attachment_sha256,omitempty"`
+	StorageProvider    string `json:"storage_provider,omitempty"`
+	DisguisedTitle     string `json:"disguised_title"` // Notifikasi netral tersamar
+	CreatedAtISO       string `json:"created_at_iso"`
 }
 
 type Report struct {
