@@ -38,6 +38,35 @@ func writeUniversityResponse(w http.ResponseWriter, status int, payload map[stri
 	_ = json.NewEncoder(w).Encode(payload)
 }
 
+func (h *UniversityHandler) resolveLocation(provinceID, cityID string) (string, string, int, string) {
+	provinceID = strings.TrimSpace(provinceID)
+	cityID = strings.TrimSpace(cityID)
+	if provinceID == "" && cityID == "" {
+		return "", "", http.StatusOK, ""
+	}
+	if provinceID == "" || cityID == "" {
+		return "", "", http.StatusBadRequest, "Pilih provinsi dan kabupaten/kota bersama-sama, atau lewati keduanya."
+	}
+	province, err := h.store.GetProvinceByID(provinceID)
+	if err != nil {
+		if errors.Is(err, database.ErrRegionNotFound) || errors.Is(err, sql.ErrNoRows) {
+			return "", "", http.StatusBadRequest, "Provinsi belum tersedia. Silakan pilih dari daftar wilayah."
+		}
+		return "", "", http.StatusInternalServerError, "Data wilayah belum dapat diperiksa. Silakan coba kembali."
+	}
+	city, err := h.store.GetCityByID(cityID)
+	if err != nil {
+		if errors.Is(err, database.ErrRegionNotFound) || errors.Is(err, sql.ErrNoRows) {
+			return "", "", http.StatusBadRequest, "Kabupaten/kota belum tersedia. Silakan pilih dari daftar wilayah."
+		}
+		return "", "", http.StatusInternalServerError, "Data wilayah belum dapat diperiksa. Silakan coba kembali."
+	}
+	if city.ProvinceID != province.ID {
+		return "", "", http.StatusBadRequest, "Kabupaten/kota tersebut bukan bagian dari provinsi yang dipilih. Silakan pilih kembali."
+	}
+	return city.Name, province.Name, http.StatusOK, ""
+}
+
 func (h *UniversityHandler) GetUniversities(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeUniversityResponse(w, http.StatusMethodNotAllowed, map[string]interface{}{
@@ -71,8 +100,20 @@ func (h *UniversityHandler) CreateApplication(w http.ResponseWriter, r *http.Req
 	}
 	defer r.MultipartForm.RemoveAll()
 	universityName := strings.TrimSpace(r.FormValue("university_name"))
-	city := strings.TrimSpace(r.FormValue("city"))
-	province := strings.TrimSpace(r.FormValue("province"))
+	cityID := strings.TrimSpace(r.FormValue("city_id"))
+	provinceID := strings.TrimSpace(r.FormValue("province_id"))
+	if cityID == "" && provinceID == "" &&
+		(strings.TrimSpace(r.FormValue("city")) != "" || strings.TrimSpace(r.FormValue("province")) != "") {
+		writeUniversityResponse(w, http.StatusBadRequest, map[string]interface{}{
+			"success": false, "message": "Pilih provinsi dan kabupaten/kota dari daftar wilayah, atau lewati keduanya.",
+		})
+		return
+	}
+	city, province, locationStatus, locationMessage := h.resolveLocation(provinceID, cityID)
+	if locationStatus != http.StatusOK {
+		writeUniversityResponse(w, locationStatus, map[string]interface{}{"success": false, "message": locationMessage})
+		return
+	}
 	username := strings.ToLower(strings.TrimSpace(r.FormValue("admin_username")))
 	password := r.FormValue("admin_password")
 	adminName := strings.TrimSpace(r.FormValue("admin_name"))
@@ -191,7 +232,8 @@ func (h *UniversityHandler) CreateApplication(w http.ResponseWriter, r *http.Req
 	documentHash := sha256.Sum256(document)
 	application := &models.UniversityApplication{
 		ID: security.GenerateID("una"), ApplicantUserID: applicant.ID, UniversityName: universityName,
-		City: city, Province: province, ContactName: adminName, ContactEmail: adminEmail,
+		CityID: cityID, ProvinceID: provinceID, City: city, Province: province,
+		ContactName: adminName, ContactEmail: adminEmail,
 		ContactPhone: adminPhone, Reason: reason, DocumentFileName: filename,
 		DocumentMimeType: contentType, AuthorizationDocument: document,
 		DocumentSHA256: hex.EncodeToString(documentHash[:]),
@@ -260,16 +302,37 @@ func (h *UniversityHandler) GetAdminUniversities(w http.ResponseWriter, r *http.
 }
 
 func (h *UniversityHandler) CreateUniversity(w http.ResponseWriter, r *http.Request) {
-	var university models.University
-	if err := json.NewDecoder(r.Body).Decode(&university); err != nil {
+	var req struct {
+		Name       string `json:"name"`
+		CityID     string `json:"city_id"`
+		ProvinceID string `json:"province_id"`
+		City       string `json:"city"`
+		Province   string `json:"province"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeUniversityResponse(w, http.StatusBadRequest, map[string]interface{}{
 			"success": false, "message": "Data universitas belum dapat dibaca. Silakan periksa kembali.",
 		})
 		return
 	}
-	university.Name = strings.TrimSpace(university.Name)
-	university.City = strings.TrimSpace(university.City)
-	university.Province = strings.TrimSpace(university.Province)
+	university := models.University{
+		Name: strings.TrimSpace(req.Name), CityID: strings.TrimSpace(req.CityID),
+		ProvinceID: strings.TrimSpace(req.ProvinceID),
+	}
+	if university.CityID == "" && university.ProvinceID == "" &&
+		(strings.TrimSpace(req.City) != "" || strings.TrimSpace(req.Province) != "") {
+		writeUniversityResponse(w, http.StatusBadRequest, map[string]interface{}{
+			"success": false, "message": "Pilih provinsi dan kabupaten/kota dari daftar wilayah, atau lewati keduanya.",
+		})
+		return
+	}
+	city, province, locationStatus, locationMessage := h.resolveLocation(university.ProvinceID, university.CityID)
+	if locationStatus != http.StatusOK {
+		writeUniversityResponse(w, locationStatus, map[string]interface{}{"success": false, "message": locationMessage})
+		return
+	}
+	university.City = city
+	university.Province = province
 	if university.Name == "" {
 		writeUniversityResponse(w, http.StatusBadRequest, map[string]interface{}{
 			"success": false, "message": "Nama universitas masih perlu dilengkapi.",

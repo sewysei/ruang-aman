@@ -39,20 +39,36 @@ type User struct {
 	CreatedAt             string `json:"created_at"`
 }
 
+type Province struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type AdministrativeCity struct {
+	ID         string `json:"id"`
+	ProvinceID string `json:"province_id"`
+	Name       string `json:"name"`
+	Type       string `json:"type"`
+}
+
 // EvidenceFile menyimpan URL foto/berkas yang diunggah ke Cloudinary beserta bukti integritas SHA-256
 type University struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	City      string `json:"city,omitempty"`
-	Province  string `json:"province,omitempty"`
-	IsActive  bool   `json:"is_active"`
-	CreatedAt string `json:"created_at"`
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	CityID     string `json:"city_id,omitempty"`
+	ProvinceID string `json:"province_id,omitempty"`
+	City       string `json:"city,omitempty"`
+	Province   string `json:"province,omitempty"`
+	IsActive   bool   `json:"is_active"`
+	CreatedAt  string `json:"created_at"`
 }
 
 type UniversityApplication struct {
 	ID                    string `json:"id"`
 	ApplicantUserID       string `json:"applicant_user_id"`
 	UniversityName        string `json:"university_name"`
+	CityID                string `json:"city_id,omitempty"`
+	ProvinceID            string `json:"province_id,omitempty"`
 	City                  string `json:"city,omitempty"`
 	Province              string `json:"province,omitempty"`
 	ContactName           string `json:"contact_name"`

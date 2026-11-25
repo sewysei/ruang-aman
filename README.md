@@ -43,6 +43,8 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 |---|---|---|
 | GET | `/` | Publik, health check |
 | GET | `/api/directory?category=&city=` | Publik |
+| GET | `/api/provinces` | Publik; 38 provinsi |
+| GET | `/api/cities?province_id=` | Publik; 514 kabupaten/kota, filter provinsi opsional |
 | GET | `/api/universities` | Publik; universitas aktif |
 | GET | `/api/universities/applications/template` | Publik; unduh template DOCX |
 | POST | `/api/universities/applications` | Publik; data kampus + akun admin + dokumen bertanda tangan |
@@ -94,6 +96,7 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 - Chat dikaitkan dengan kasus dan dipisahkan dari analitik pihak ketiga.
 - Aksi Satgas/Super Admin dicatat melalui rantai hash audit.
 - Setiap laporan terhubung ke universitas. Satgas wajib berafiliasi dengan universitas dan hanya menangani laporan dari universitas tersebut.
+- Master wilayah berisi 38 provinsi dan 514 kabupaten/kota; universitas menyimpan `province_id` dan `city_id` yang saling sesuai.
 - Akun pelapor/saksi dapat memilih universitas. Pengajuan universitas publik sekaligus mendaftarkan akun admin kampus dan mengunggah dokumen bertanda tangan; akun tidak dapat digunakan sebelum disetujui Super Admin.
 - Persetujuan mengaktifkan akun pemohon sebagai Satgas universitas tersebut dan mengirim email status.
 - Notifikasi email menggunakan SMTP; atur `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`, dan `SMTP_FROM_NAME` pada environment deployment.

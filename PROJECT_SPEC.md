@@ -19,6 +19,8 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 |---|---|---|---|
 | Health Check | `GET /` | Selesai | Status server dan versi. |
 | Direktori Bantuan | `GET /api/directory?category=&city=` | Selesai | Filter kategori/kota opsional. |
+| Master Provinsi | `GET /api/provinces` | Baru | Publik; 38 provinsi dengan kode wilayah sebagai ID. |
+| Master Kabupaten/Kota | `GET /api/cities?province_id=` | Baru | Publik; 514 kabupaten/kota; filter provinsi opsional. |
 | Universitas | `GET /api/universities` | Selesai | Publik; hanya universitas aktif yang telah disetujui. |
 | Template Pengajuan Universitas | `GET /api/universities/applications/template` | Selesai | Publik; mengunduh formulir DOCX untuk diisi dan ditandatangani. |
 | Pengajuan Universitas | `POST /api/universities/applications` | Diperbarui | Publik; mengirim data universitas, registrasi akun admin kampus, dan dokumen bertanda tangan. Akun nonaktif sampai disetujui. |
@@ -76,6 +78,7 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 - `satgas`: wajib memiliki `university_id`; hanya dapat melihat dan menangani laporan dari universitas afiliasinya.
 - `super_admin`: akses `/api/satgas/*` dan seluruh `/api/admin/*`.
 - Tamu memilih universitas pada saat membuat laporan. Akun pelapor/saksi dapat memilih universitas; bila telah terafiliasi, laporan otomatis menggunakan universitas akun.
+- Master wilayah menyimpan relasi kabupaten/kota ke provinsi. Universitas menggunakan `city_id` dan `province_id` tervalidasi; jika lokasi disertakan, kedua ID harus cocok.
 - Pengajuan universitas bersifat publik dan sekaligus mendaftarkan akun admin kampus serta mengunggah dokumen persetujuan bertanda tangan. Akun disimpan nonaktif dan tidak dapat login sampai persetujuan Super Admin.
 - Persetujuan membuat universitas, mengaktifkan akun pemohon sebagai Satgas terafiliasi, dan mengirim email status melalui SMTP. Penolakan juga mengirim email status; akun tetap nonaktif. Jika email gagal dikirim, Super Admin dapat mengirim ulang.
 - Dokumen pengajuan dibatasi ke PDF/JPEG/PNG dan disimpan privat, tidak melalui URL berkas publik.

@@ -29,6 +29,8 @@ Content-Type: application/json
 |---|---|---|
 | GET | `/` | Publik |
 | GET | `/api/directory?category=&city=` | Publik |
+| GET | `/api/provinces` | Publik; semua provinsi |
+| GET | `/api/cities?province_id=` | Publik; kabupaten/kota, dapat difilter berdasarkan provinsi |
 | GET | `/api/universities` | Publik; daftar universitas aktif |
 | GET | `/api/universities/applications/template` | Publik; template DOCX |
 | POST | `/api/universities/applications` | Publik; data kampus + akun admin + dokumen bertanda tangan |
@@ -139,11 +141,54 @@ Response:
 }
 ```
 
+## Wilayah Administratif Indonesia
+
+Database menyediakan 38 provinsi dan 514 wilayah tingkat kabupaten/kota (416 kabupaten dan 98 kota). ID adalah kode wilayah administratif berbentuk string; gunakan sebagai nilai relasi, bukan nama wilayah.
+
+### `GET /api/provinces`
+
+Mengembalikan daftar provinsi:
+
+```json
+{
+  "success": true,
+  "data": [
+    { "id": "32", "name": "Jawa Barat" }
+  ]
+}
+```
+
+### `GET /api/cities`
+
+Mengembalikan semua kabupaten/kota. Gunakan `province_id` untuk mengisi daftar wilayah setelah provinsi dipilih:
+
+```text
+GET /api/cities?province_id=32
+```
+
+Query `province_id` opsional; tanpa filter endpoint mengembalikan semua 514 wilayah. Setiap item memuat kode dan provinsinya:
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "3273",
+      "province_id": "32",
+      "name": "Kota Bandung",
+      "type": "kota"
+    }
+  ]
+}
+```
+
+`type` bernilai `kabupaten` atau `kota`. ID provinsi tidak dikenal menghasilkan `404`.
+
 ## Universitas dan Pengajuan Kampus
 
 ### `GET /api/universities`
 
-Mengembalikan hanya universitas aktif yang telah disetujui.
+Mengembalikan hanya universitas aktif yang telah disetujui. Jika lokasi diatur, `city_id` dan `province_id` berisi kode wilayah dan `city`/`province` berisi nama untuk ditampilkan.
 
 ```json
 {
@@ -152,7 +197,9 @@ Mengembalikan hanya universitas aktif yang telah disetujui.
     {
       "id": "uni_123",
       "name": "Universitas Contoh",
-      "city": "Bandung",
+      "city_id": "3273",
+      "province_id": "32",
+      "city": "Kota Bandung",
       "province": "Jawa Barat"
     }
   ]
@@ -171,7 +218,7 @@ Pilihan ini tersedia untuk akun `pelapor` dan `saksi`. Pilihan universitas tidak
 
 ### `GET /api/universities/applications/template`
 
-Publik. Mengunduh berkas DOCX `template-pengajuan-universitas-ruang-aman.docx` yang memuat bagian identitas universitas, nama/jabatan pihak berwenang, pernyataan persetujuan, tanggal, tanda tangan, dan stempel.
+Publik. Mengunduh berkas DOCX `template-pengajuan-universitas.docx` yang memuat bagian identitas universitas, nama/jabatan pihak berwenang, pernyataan persetujuan, tanggal, tanda tangan, dan stempel.
 
 ### `POST /api/universities/applications`
 
@@ -180,8 +227,8 @@ Endpoint publik. Unduh template DOCX, isi informasi institusi, minta tanda tanga
 | Field | Tipe | Wajib | Keterangan |
 |---|---|---|---|
 | `university_name` | text | Ya | Nama universitas |
-| `city` | text | Tidak | Kota |
-| `province` | text | Tidak | Provinsi |
+| `province_id` | text | Tidak | ID dari `GET /api/provinces` |
+| `city_id` | text | Tidak | ID dari `GET /api/cities?province_id=...`; harus berada dalam provinsi yang dipilih |
 | `admin_username` | text | Ya | Username akun admin kampus, minimal 3 karakter |
 | `admin_password` | text | Ya | Kata sandi, minimal 6 karakter; disimpan dalam hash bcrypt |
 | `admin_name` | text | Ya | Nama pemegang akun |
@@ -191,11 +238,12 @@ Endpoint publik. Unduh template DOCX, isi informasi institusi, minta tanda tanga
 | `authorization_document` | file | Ya | Dokumen bertanda tangan; PDF/JPEG/PNG, maksimal 10 MB |
 
 `201 Created` mengembalikan pengajuan berstatus `pending`; akun dibuat nonaktif sehingga belum dapat login. Universitas belum muncul pada `GET /api/universities` sebelum persetujuan.
+Jika lokasi disertakan, kirim `province_id` dan `city_id` bersama-sama. Keduanya boleh dilewati; nama wilayah tidak diterima sebagai pengganti ID.
 
 ### Endpoint Super Admin Universitas
 
 - `GET /api/admin/universities`: daftar universitas.
-- `POST /api/admin/universities`: menambah universitas langsung, dengan body `{"name":"Universitas Contoh","city":"Bandung","province":"Jawa Barat"}`.
+- `POST /api/admin/universities`: menambah universitas langsung, dengan body `{"name":"Universitas Contoh","province_id":"32","city_id":"3273"}`. Kedua ID lokasi boleh dilewati bersama-sama.
 - `GET /api/admin/university-applications`: daftar permohonan.
 - `POST /api/admin/university-applications/{id}/review`: body `{"decision":"approve"}` atau `{"decision":"reject","review_note":"..."}`.
 - `GET /api/admin/university-applications/{id}/document`: mengunduh dokumen bertanda tangan; hanya Super Admin.

@@ -1,59 +1,316 @@
-# API Baru dan Pembaruan: Pengajuan Universitas
+# Endpoint Baru dan Diperbarui
 
-Dokumen ini menggantikan seluruh isi `new_api.md` sebelumnya. Isinya hanya alur dan kontrak endpoint baru/berubah untuk pendaftaran universitas, dokumen persetujuan, akun admin kampus, serta email status.
+Dokumen ini mencakup endpoint yang ditambahkan atau mengalami perubahan kontrak sejak commit `d6b31a406d3720df02a610509c45dfab51918479` sampai kondisi repository saat ini. Endpoint lain yang tidak tercantum tidak berubah dalam rentang tersebut.
 
-## Alur Pendaftaran
+Endpoint terlindungi memakai header:
 
-1. Perwakilan kampus mengunduh template DOCX melalui endpoint publik.
-2. Template dilengkapi, ditandatangani pihak berwenang, lalu dipindai sebagai PDF/JPEG/PNG.
-3. Perwakilan mengirim satu pengajuan publik yang berisi data universitas, data kredensial akun admin kampus, dan dokumen yang ditandatangani. Tidak perlu login sebelumnya.
-4. Server membuat akun admin berstatus nonaktif dan pengajuan berstatus `pending`. Akun belum dapat login dan universitas belum muncul sebagai pilihan pelapor.
-5. Super Admin meninjau pengajuan dan dokumen. Persetujuan membuat universitas, mengaktifkan akun sebagai Satgas untuk universitas itu, lalu mengirim email status. Penolakan mengirim email status juga, dan akun tetap nonaktif.
-6. Jika email tidak terkirim, pengajuan tetap sudah diputuskan; Super Admin dapat mengirim ulang notifikasi.
-
-## Konfigurasi Email
-
-Notifikasi menggunakan pustaka Go `github.com/wneessen/go-mail` melalui SMTP, setara fungsi pengiriman email seperti Nodemailer.
-
-Atur environment berikut pada server:
-
-```text
-SMTP_HOST=smtp.example.com
-SMTP_PORT=587
-SMTP_USERNAME=
-SMTP_PASSWORD=
-SMTP_FROM_EMAIL=ruangaman@example.com
-SMTP_FROM_NAME=Ruang Aman
+```http
+Authorization: Bearer <jwt>
 ```
 
-Port `587` digunakan untuk SMTP dengan STARTTLS. Kredensial SMTP tidak dikirim lewat API dan jangan disimpan di repositori. Semua pengaturan pengirim/SMTP harus tersedia untuk mengirim email.
+## Master Wilayah Indonesia
 
-## Endpoint Baru
+Master data mencakup 38 provinsi dan 514 kabupaten/kota. Gunakan kode wilayah sebagai ID relasi; setiap kabupaten/kota menyertakan `province_id`.
+
+### `GET /api/provinces`
+
+Publik. Mengembalikan daftar provinsi:
+
+```json
+{
+  "success": true,
+  "data": [
+    { "id": "32", "name": "Jawa Barat" }
+  ]
+}
+```
+
+### `GET /api/cities?province_id=32`
+
+Publik. Mengembalikan semua kabupaten/kota jika filter dihilangkan, atau wilayah dalam provinsi yang dipilih. Setiap item memiliki `id`, `province_id`, `name`, dan `type` (`kabupaten` atau `kota`). ID provinsi tidak dikenal menghasilkan `404`.
+
+## Chat Kasus
+
+### `GET /api/chat/messages`
+
+Mengambil pesan untuk satu kasus. `case_code` wajib. Pelapor dapat mengakses dengan PIN kasus atau JWT milik akun yang membuat laporan. Satgas hanya dapat mengakses kasus di universitas afiliasinya; `super_admin` dapat mengakses lintas universitas.
+
+```text
+GET /api/chat/messages?case_code=RA-AB12-CD34&pin=123456
+```
+
+Untuk JWT pemilik laporan atau Satgas/Super Admin, kirim `case_code` dan header JWT; PIN tidak diperlukan. Hindari mencatat URL permintaan karena query dapat memuat PIN. Response `200`:
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "msg_123",
+      "case_code": "RA-AB12-CD34",
+      "sender_role": "pelapor",
+      "sender_alias": "Pelapor",
+      "message": "Mohon informasi perkembangan.",
+      "disguised_title": "",
+      "created_at_iso": "2026-11-20T05:00:00Z"
+    }
+  ]
+}
+```
+
+Item pesan dapat menyertakan `attachment_url`, `attachment_name`, `attachment_mime_type`, `attachment_size`, `attachment_sha256`, dan `storage_provider`.
+
+### `POST /api/chat/send`
+
+Menerima JSON atau `multipart/form-data`. Autentikasi dan cakupan kasus mengikuti aturan `GET /api/chat/messages`. Kirim pesan teks, lampiran, atau keduanya.
+
+JSON:
+
+```json
+{
+  "case_code": "RA-AB12-CD34",
+  "pin": "123456",
+  "message": "Mohon informasi perkembangan.",
+  "vault_key": "vk_opsional"
+}
+```
+
+JSON juga dapat mengirim metadata lampiran melalui `attachment_url`, `attachment_name`, `attachment_mime_type`, `attachment_size`, dan `attachment_sha256`. `vault_key` dapat digunakan untuk mengaitkan bukti yang telah diunggah ke brankas.
+
+Untuk unggah berkas, kirim `multipart/form-data` dengan field `case_code`, `pin` (jika memakai PIN), `message`, dan berkas pada salah satu field `attachment`, `file`, atau `evidence_file`. `message` boleh kosong jika ada lampiran. Batas ukuran lampiran adalah 10 MB; server menghitung SHA-256 dan menyimpan berkas melalui Cloudinary atau fallback penyimpanan yang tersedia.
+
+Response berhasil berupa `200` dengan bentuk:
+
+```json
+{
+  "success": true,
+  "data": {
+    "id": "msg_123",
+    "case_code": "RA-AB12-CD34",
+    "sender_role": "pelapor",
+    "sender_alias": "Pelapor",
+    "message": "Mohon informasi perkembangan.",
+    "created_at_iso": "2026-11-20T05:00:00Z"
+  }
+}
+```
+
+## Akun dan Universitas Pelapor
+
+### `GET /api/universities`
+
+Publik. Mengembalikan universitas aktif yang dapat dipilih:
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "uni_123",
+      "name": "Universitas Contoh",
+      "city_id": "3273",
+      "province_id": "32",
+      "city": "Kota Bandung",
+      "province": "Jawa Barat",
+      "is_active": true
+    }
+  ]
+}
+```
+
+### `POST /api/auth/register` — diperbarui
+
+Pendaftaran akun `pelapor` tetap opsional. `university_id` kini dapat disertakan dan harus mengacu pada universitas aktif.
+
+```json
+{
+  "username": "pelapor_aman",
+  "password": "rahasia123",
+  "display_name": "Mawar (Samaran)",
+  "email": "mawar@example.com",
+  "phone": "081234567890",
+  "university_id": "uni_123"
+}
+```
+
+`username` minimal 3 byte dan `password` minimal 6 byte. `display_name`, email, telepon, dan `university_id` bersifat opsional. Response `201` berisi JWT dan objek `user`, termasuk `university_id`.
+
+### `POST /api/auth/login` — response diperbarui
+
+Body tetap:
+
+```json
+{ "username": "pelapor_aman", "password": "rahasia123" }
+```
+
+Response `200` berisi `success`, `token`, dan `user`; objek `user` kini menyertakan `university_id`. Akun yang belum aktif (termasuk akun admin kampus yang menunggu keputusan pengajuan) belum dapat login.
+
+### `PUT /api/auth/university`
+
+JWT wajib; khusus akun `pelapor` dan `saksi`. Pilih universitas aktif untuk laporan berikutnya. Pilihan universitas tidak memberikan akses Satgas.
+
+```json
+{ "university_id": "uni_123" }
+```
+
+Response `200`:
+
+```json
+{
+  "success": true,
+  "message": "Universitas akun berhasil diperbarui.",
+  "university_id": "uni_123"
+}
+```
+
+### `POST /api/reports/create` — diperbarui
+
+Kirim `multipart/form-data`; login tetap opsional. `university_id` wajib untuk tamu dan akun tanpa afiliasi. Bila akun sudah terhubung ke universitas, server memakai afiliasi tersebut; permintaan yang mencantumkan universitas berbeda ditolak. Universitas harus aktif.
+
+Field terkait universitas:
+
+| Field | Tipe | Keterangan |
+|---|---|---|
+| `university_id` | text | ID universitas aktif; wajib bagi tamu atau akun tanpa afiliasi |
+| `reporter_type` | text | `korban` atau `saksi`; default `korban` |
+| `privacy_mode` | text | `anonim`, `anonim_terlindung`, atau `teridentifikasi` |
+
+Field laporan lainnya tetap mencakup kategori dan waktu kejadian, area kampus, deskripsi, indikator risiko, bukti (`evidence_files`), dan `vault_key` opsional. Response berhasil `200` mengembalikan `success`, `case_code`, PIN sekali tampil, dan pesan konfirmasi. Simpan Kode Kasus dan PIN secara aman.
+
+## Panel Satgas dan Pemisahan Universitas
+
+Seluruh endpoint berikut memerlukan JWT role `satgas` atau `super_admin`. Akun Satgas harus aktif dan terafiliasi ke universitas aktif. Satgas hanya dapat membaca atau mengubah laporan universitasnya; Super Admin dapat mengakses lintas universitas.
+
+### `GET /api/satgas/reports`
+
+Mengembalikan daftar kasus yang berada dalam cakupan akses. Filter query opsional:
+
+```text
+?status=Ditinjau&priority=Tinggi&category=Pelecehan%20Fisik
+```
+
+Response `200`: `{"success": true, "data": [...]}`.
+
+### `GET /api/satgas/reports/{case_code}`
+
+Mengembalikan detail laporan, bukti, riwayat status, dan catatan internal. Satgas di luar universitas laporan menerima penolakan akses.
+
+### `POST /api/satgas/reports/update-status`
+
+Perbarui status hanya untuk laporan dalam cakupan akses:
+
+```json
+{
+  "case_code": "RA-AB12-CD34",
+  "status": "Ditinjau",
+  "verification_status": "Menunggu Verifikasi",
+  "public_note": "Satgas sedang meninjau informasi laporan ini."
+}
+```
+
+Response berhasil: `{"success": true, "message": "Status berhasil diperbarui"}`.
+
+### `POST /api/satgas/reports/notes`
+
+Tambahkan catatan internal pada laporan dalam cakupan akses:
+
+```json
+{
+  "case_code": "RA-AB12-CD34",
+  "note": "Catatan tindak lanjut internal.",
+  "verification_flag": "VALID"
+}
+```
+
+Response berhasil: `{"success": true, "message": "Catatan rahasia ditambahkan."}`.
+
+## Pengelolaan Universitas oleh Super Admin
+
+Semua endpoint dalam bagian ini memerlukan JWT role `super_admin`.
+
+### `GET /api/admin/universities`
+
+Mengembalikan daftar universitas untuk administrasi (termasuk status aktif).
+
+### `POST /api/admin/universities`
+
+Menambahkan universitas secara langsung:
+
+```json
+{
+  "name": "Universitas Contoh",
+  "city_id": "3273",
+  "province_id": "32"
+}
+```
+
+`name` wajib dan tidak boleh sama dengan universitas yang sudah terdaftar. Kedua ID lokasi boleh dilewati bersama-sama; jika digunakan, keduanya wajib cocok. Response `201` mengembalikan data universitas beserta ID dan nama wilayah.
+
+### `POST /api/admin/users`
+
+Membuat akun dengan role `pelapor`, `saksi`, `satgas`, atau `super_admin`. Username minimal 3 byte; kata sandi minimal 6 karakter dan disimpan dalam hash bcrypt. `display_name` opsional (default username), demikian pula `email`, `phone`, dan `unit`. Untuk role `satgas`, `university_id` wajib dan harus universitas aktif.
+
+```json
+{
+  "username": "satgas_siti",
+  "password": "kata-sandi-awal",
+  "display_name": "Siti",
+  "role": "satgas",
+  "email": "siti@kampus.ac.id",
+  "phone": "081234567890",
+  "unit": "Satgas PPKS",
+  "university_id": "uni_123"
+}
+```
+
+Response `201` berisi `success`, pesan, dan objek akun; hash kata sandi tidak disertakan.
+
+### `PUT /api/admin/users/{id}/university`
+
+Menetapkan atau memperbarui afiliasi universitas untuk akun Satgas. `university_id` harus mengacu pada universitas aktif.
+
+```json
+{ "university_id": "uni_123" }
+```
+
+Response `200`: `{"success": true, "university_id": "uni_123"}`.
+
+### `PUT /api/admin/reports/{case_code}/university`
+
+Menautkan laporan lama yang belum mempunyai universitas. Universitas tujuan harus aktif.
+
+```json
+{ "university_id": "uni_123" }
+```
+
+Response `200` berisi `success`, `case_code`, dan `university_id`. Laporan yang sudah tertaut tidak dapat dipindahkan dengan endpoint migrasi ini (`409 Conflict`).
+
+## Pengajuan Universitas dan Akun Admin Kampus
 
 ### `GET /api/universities/applications/template`
 
-Publik. Mengunduh `template-pengajuan-universitas.docx`. Formulir menyediakan bagian nama dan alamat universitas, identitas serta jabatan pihak berwenang, pernyataan persetujuan, tanggal, tanda tangan, dan stempel resmi.
+Publik. Mengunduh template DOCX `template-pengajuan-universitas.docx` untuk diisi dan ditandatangani pihak berwenang kampus.
 
 ### `POST /api/universities/applications`
 
-Publik, tanpa JWT. Kirim sebagai `multipart/form-data`:
+Publik, tanpa JWT. Kirim `multipart/form-data`; pengajuan membuat akun admin kampus nonaktif dan berstatus `pending`.
 
 | Field | Tipe | Wajib | Keterangan |
 |---|---|---:|---|
 | `university_name` | text | Ya | Nama universitas |
-| `city` | text | Tidak | Kota |
-| `province` | text | Tidak | Provinsi |
-| `admin_username` | text | Ya | Username akun admin kampus, minimal 3 karakter |
-| `admin_password` | text | Ya | Kata sandi, minimal 6 karakter; disimpan dengan bcrypt |
+| `province_id` | text | Tidak | ID dari `GET /api/provinces` |
+| `city_id` | text | Tidak | ID dari `GET /api/cities?province_id=...`, harus bagian dari provinsi tersebut |
+| `admin_username` | text | Ya | Username akun, 3–50 byte |
+| `admin_password` | text | Ya | 6–72 byte; disimpan dengan bcrypt |
 | `admin_name` | text | Ya | Nama pemegang akun |
 | `admin_email` | text | Ya | Email login dan penerima status pengajuan |
 | `admin_phone` | text | Tidak | Nomor kontak |
-| `reason` | text | Ya | Alasan pengajuan |
-| `authorization_document` | file | Ya | Dokumen bertanda tangan dalam PDF/JPEG/PNG, maksimal 10 MB |
+| `reason` | text | Ya | Alasan pengajuan, maksimal 5.000 karakter |
+| `authorization_document` | file | Ya | Dokumen bertanda tangan PDF, JPEG, atau PNG; maksimal 10 MB |
 
-Validasi konten berkas dilakukan di server; hanya PDF, JPEG, dan PNG yang diterima. Berkas disimpan privat dalam database dan tidak mendapat URL publik.
+Batas panjang lainnya (dihitung dalam byte): `university_name` 180; username 50; nama admin 100; email 100; telepon 30; alasan 5.000. ID lokasi harus dikirim berpasangan dan saling sesuai; nama wilayah bebas tidak diterima. Server memvalidasi isi dokumen, menghitung SHA-256, dan menyimpan dokumen secara privat. Universitas yang sudah ada, username yang dipakai, atau pengajuan duplikat yang masih ditinjau menghasilkan `409 Conflict`.
 
-Response `201 Created`:
+Response `201`:
 
 ```json
 {
@@ -66,29 +323,24 @@ Response `201 Created`:
     "contact_email": "kontak@kampus.ac.id",
     "status": "pending",
     "document_file_name": "surat-persetujuan.pdf",
+    "document_mime_type": "application/pdf",
     "document_sha256": "<sha256>",
     "notification_status": "not_sent"
   }
 }
 ```
 
-Pengajuan dengan nama universitas terdaftar atau username yang telah digunakan ditolak dengan `409 Conflict`. Akun baru belum aktif dan login akan ditolak sampai pengajuan disetujui. Pengajuan yang ditolak tidak mengaktifkan akun.
-
-## Endpoint Super Admin
-
-Semua endpoint berikut memerlukan JWT role `super_admin`.
-
 ### `GET /api/admin/university-applications`
 
-Mengembalikan pengajuan termasuk status, informasi admin kampus, metadata dokumen, serta status pengiriman email. Isi file tidak disertakan dalam daftar.
+JWT `super_admin`. Mengembalikan daftar pengajuan beserta informasi kontak, status, metadata dokumen, dan status notifikasi. Isi dokumen tidak disertakan dalam daftar.
 
 ### `GET /api/admin/university-applications/{id}/document`
 
-Mengunduh dokumen bertanda tangan untuk ditinjau. Endpoint terlindungi; tidak ada tautan publik untuk berkas ini.
+JWT `super_admin`. Mengunduh dokumen pengajuan sebagai berkas; respons berisi `Content-Disposition: attachment`, bukan JSON atau URL publik.
 
 ### `POST /api/admin/university-applications/{id}/review`
 
-Keputusan:
+JWT `super_admin`. Tinjau pengajuan satu kali:
 
 ```json
 { "decision": "approve" }
@@ -103,29 +355,21 @@ atau:
 }
 ```
 
-Saat disetujui, sistem membuat universitas, mengaktifkan akun pendaftar sebagai `satgas` yang terafiliasi ke universitas tersebut, dan mengirim email pemberitahuan. Universitas baru tersedia pada `GET /api/universities` setelah keputusan persetujuan disimpan. Saat ditolak, akun tetap nonaktif dan email penolakan dikirim dengan catatan jika diberikan.
-
-Response mencantumkan `notification_status`. Jika SMTP gagal, keputusan tetap tersimpan dan response secara eksplisit menandai notifikasi gagal; keputusan tidak dapat diulang sebagai review baru.
+Persetujuan membuat universitas dan mengaktifkan akun pemohon sebagai Satgas di universitas tersebut. Penolakan membiarkan akun nonaktif. Kedua keputusan mengirim email status dan response menyertakan data pengajuan, termasuk `notification_status`. Keputusan tetap tersimpan jika pengiriman email gagal; pengajuan yang sudah ditinjau tidak dapat diputuskan ulang.
 
 ### `POST /api/admin/university-applications/{id}/notify`
 
-Mencoba ulang pengiriman email keputusan untuk pengajuan yang sudah ditinjau. Gunakan jika `notification_status` sebelumnya `failed` atau masih `pending`. Pengiriman yang berhasil mengubah status menjadi `sent`.
+JWT `super_admin`. Mengirim ulang email untuk pengajuan yang telah ditinjau. Pengajuan `pending` menghasilkan `409`; jika email sudah terkirim, endpoint mengembalikan status tersebut tanpa mengirim ulang. Response memuat data pengajuan dan status `sent` atau `failed`.
 
-### Endpoint pengelolaan universitas lain
+Pengiriman email memerlukan konfigurasi SMTP server:
 
-| Metode dan endpoint | Kegunaan |
-|---|---|
-| `GET /api/universities` | Daftar universitas aktif untuk pilihan pelapor |
-| `GET /api/admin/universities` | Daftar universitas untuk Super Admin |
-| `POST /api/admin/universities` | Tambah universitas langsung oleh Super Admin |
-| `PUT /api/admin/users/{id}/university` | Mengatur afiliasi Satgas lama |
-| `PUT /api/admin/reports/{case_code}/university` | Menautkan laporan lama yang belum mempunyai universitas |
+```text
+SMTP_HOST
+SMTP_PORT
+SMTP_USERNAME
+SMTP_PASSWORD
+SMTP_FROM_EMAIL
+SMTP_FROM_NAME
+```
 
-## Kontrak yang Diperbarui
-
-- `POST /api/universities/applications` tidak lagi meminta pengguna login atau membuat akun sebelumnya. Data akun admin dan pengajuan dibuat bersamaan.
-- `POST /api/auth/register` tetap untuk akun pelapor biasa; alur pendaftaran universitas tidak menggunakan endpoint ini.
-- Akun yang menunggu persetujuan tidak dapat dipakai untuk login. Setelah disetujui, akun menjadi Satgas dengan `university_id` yang baru dibuat.
-- `GET /api/universities` hanya menyajikan universitas aktif yang telah disetujui/ditambahkan Super Admin.
-- Satgas hanya dapat menangani laporan dan chat di universitas afiliasinya; Super Admin tetap lintas universitas.
-- Dokumen pengajuan memuat data institusi yang dapat mengidentifikasi pihak berwenang, sehingga akses file dibatasi kepada Super Admin.
+Port `587` digunakan untuk STARTTLS. Kredensial SMTP hanya disimpan pada konfigurasi environment server, bukan dikirim melalui API.

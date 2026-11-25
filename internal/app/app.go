@@ -42,6 +42,7 @@ func New() (*App, error) {
 	satgasHandler := handlers.NewSatgasHandler(store)
 	adminHandler := handlers.NewAdminHandler(store)
 	articleHandler := handlers.NewArticleHandler(store)
+	regionHandler := handlers.NewRegionHandler(store)
 	universityHandler := handlers.NewUniversityHandler(store, cfg)
 
 	mux := http.NewServeMux()
@@ -51,6 +52,8 @@ func New() (*App, error) {
 
 	// 2. API Endpoints
 	mux.HandleFunc("/api/directory", publicHandler.GetDirectory) // GET: Direktori Kontak Bantuan
+	mux.HandleFunc("GET /api/provinces", regionHandler.GetProvinces)
+	mux.HandleFunc("GET /api/cities", regionHandler.GetCities)
 	mux.HandleFunc("GET /api/universities", universityHandler.GetUniversities)
 	mux.HandleFunc("GET /api/universities/applications/template", universityHandler.GetApplicationTemplate)
 	mux.HandleFunc("POST /api/universities/applications", universityHandler.CreateApplication)
