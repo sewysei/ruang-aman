@@ -48,15 +48,23 @@ func (h *ChatHandler) verifyChatAuth(r *http.Request, caseCode, pin string) (boo
 	}
 
 	claims := middleware.GetClaims(r)
-	if claims != nil && (claims.Role == models.RoleSatgas || claims.Role == models.RoleSuperAdmin) {
-		return true, "satgas", claims.DisplayName
-	}
-
 	report, err := h.store.GetReportByCaseCode(caseCode)
 	if err != nil {
 		return false, "", ""
 	}
-
+	if claims != nil && claims.Role == models.RoleSuperAdmin {
+		return true, "satgas", claims.DisplayName
+	}
+	if claims != nil && claims.Role == models.RoleSatgas {
+		user, err := h.store.GetUserByID(claims.UserID)
+		if err != nil || !user.IsActive || user.Role != models.RoleSatgas || user.UniversityID == "" || user.UniversityID != report.UniversityID {
+			return false, "", ""
+		}
+		if _, err := h.store.GetUniversityByID(user.UniversityID, true); err != nil {
+			return false, "", ""
+		}
+		return true, "satgas", claims.DisplayName
+	}
 	if claims != nil && (claims.Role == models.RolePelapor || claims.Role == models.RoleSaksi) {
 		accountHash := security.HashAccountForProtectedReport(claims.UserID, h.accountHashSalt)
 		if report.ReporterAccountHash != "" && report.ReporterAccountHash == accountHash {

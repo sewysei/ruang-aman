@@ -43,8 +43,11 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 |---|---|---|
 | GET | `/` | Publik, health check |
 | GET | `/api/directory?category=&city=` | Publik |
+| GET | `/api/universities` | Publik; universitas aktif |
+| POST | `/api/universities/applications` | JWT pelapor/saksi |
 | POST | `/api/auth/register` | Publik |
 | POST | `/api/auth/login` | Publik |
+| PUT | `/api/auth/university` | JWT pelapor/saksi |
 | POST | `/api/reports/create` | Publik atau JWT |
 | POST | `/api/reports/track` | Kode kasus + PIN |
 | GET | `/api/reports/my-reports` | JWT pelapor |
@@ -64,6 +67,12 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 | POST | `/api/admin/users` | JWT `super_admin` |
 | POST | `/api/admin/users/toggle` | JWT `super_admin` |
 | GET | `/api/admin/stats` | JWT `super_admin` |
+| GET | `/api/admin/universities` | JWT `super_admin` |
+| POST | `/api/admin/universities` | JWT `super_admin` |
+| GET | `/api/admin/university-applications` | JWT `super_admin` |
+| POST | `/api/admin/university-applications/{id}/review` | JWT `super_admin` |
+| PUT | `/api/admin/users/{id}/university` | JWT `super_admin`; khusus akun Satgas |
+| PUT | `/api/admin/reports/{case_code}/university` | JWT `super_admin`; hanya laporan lama tanpa universitas |
 | POST | `/api/admin/directory` | JWT `super_admin` |
 | PUT | `/api/admin/directory/{id}` | JWT `super_admin` |
 | DELETE | `/api/admin/directory/{id}` | JWT `super_admin` |
@@ -80,6 +89,8 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 - Bukti digital dihitung dengan SHA-256 dan diberi timestamp UTC ISO 8601.
 - Chat dikaitkan dengan kasus dan dipisahkan dari analitik pihak ketiga.
 - Aksi Satgas/Super Admin dicatat melalui rantai hash audit.
+- Setiap laporan terhubung ke universitas. Satgas wajib berafiliasi dengan universitas dan hanya menangani laporan dari universitas tersebut.
+- Akun pelapor/saksi dapat memilih universitas. Pengajuan penambahan universitas dilakukan setelah login dan memerlukan persetujuan Super Admin; pemohon yang disetujui menjadi Satgas universitas itu.
 - Respons dan validasi memakai bahasa empatik, non-victim-blaming, dan tidak memaksa.
 
 ## Keamanan dan RBAC

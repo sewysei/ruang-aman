@@ -29,8 +29,11 @@ Content-Type: application/json
 |---|---|---|
 | GET | `/` | Publik |
 | GET | `/api/directory?category=&city=` | Publik |
+| GET | `/api/universities` | Publik; daftar universitas aktif |
+| POST | `/api/universities/applications` | JWT pelapor/saksi |
 | POST | `/api/auth/register` | Publik |
 | POST | `/api/auth/login` | Publik |
+| PUT | `/api/auth/university` | JWT pelapor/saksi |
 | POST | `/api/reports/create` | Publik atau JWT |
 | POST | `/api/reports/track` | Kode kasus + PIN |
 | GET | `/api/reports/my-reports` | JWT |
@@ -50,6 +53,12 @@ Content-Type: application/json
 | POST | `/api/admin/users` | JWT `super_admin` |
 | POST | `/api/admin/users/toggle` | JWT `super_admin` |
 | GET | `/api/admin/stats` | JWT `super_admin` |
+| GET | `/api/admin/universities` | JWT `super_admin` |
+| POST | `/api/admin/universities` | JWT `super_admin` |
+| GET | `/api/admin/university-applications` | JWT `super_admin` |
+| POST | `/api/admin/university-applications/{id}/review` | JWT `super_admin` |
+| PUT | `/api/admin/users/{id}/university` | JWT `super_admin`; khusus akun Satgas |
+| PUT | `/api/admin/reports/{case_code}/university` | JWT `super_admin`; hanya laporan lama tanpa universitas |
 | POST | `/api/admin/directory` | JWT `super_admin` |
 | PUT | `/api/admin/directory/{id}` | JWT `super_admin` |
 | DELETE | `/api/admin/directory/{id}` | JWT `super_admin` |
@@ -127,6 +136,65 @@ Response:
 }
 ```
 
+## Universitas dan Pengajuan Kampus
+
+### `GET /api/universities`
+
+Mengembalikan hanya universitas aktif yang telah disetujui.
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "uni_123",
+      "name": "Universitas Contoh",
+      "city": "Bandung",
+      "province": "Jawa Barat"
+    }
+  ]
+}
+```
+
+### Memilih universitas pada akun
+
+`POST /api/auth/register` menerima `university_id` opsional. Akun yang sudah ada dapat memperbarui pilihan melalui `PUT /api/auth/university` dengan JWT dan body:
+
+```json
+{ "university_id": "uni_123" }
+```
+
+Pilihan ini tersedia untuk akun `pelapor` dan `saksi`. Pilihan universitas tidak memberikan akses Satgas.
+
+### `POST /api/universities/applications`
+
+Hanya akun `pelapor` atau `saksi` yang login. Body:
+
+```json
+{
+  "name": "Universitas Contoh",
+  "city": "Bandung",
+  "province": "Jawa Barat",
+  "contact_name": "Nama pemohon",
+  "contact_email": "kontak@kampus.ac.id",
+  "contact_phone": "081234567890",
+  "reason": "Permohonan pengaktifan layanan kampus"
+}
+```
+
+Permohonan tidak langsung menambah opsi universitas atau memberikan akses petugas. Super Admin meninjau permohonan melalui endpoint admin. Jika disetujui, universitas dibuat dan akun pemohon diubah menjadi `satgas` yang terafiliasi ke universitas tersebut; pemohon perlu login kembali agar token memuat role terbaru. Jika ditolak, role akun tidak berubah.
+
+### Endpoint Super Admin Universitas
+
+- `GET /api/admin/universities`: daftar universitas.
+- `POST /api/admin/universities`: menambah universitas langsung, dengan body `{"name":"Universitas Contoh","city":"Bandung","province":"Jawa Barat"}`.
+- `GET /api/admin/university-applications`: daftar permohonan.
+- `POST /api/admin/university-applications/{id}/review`: body `{"decision":"approve"}` atau `{"decision":"reject","review_note":"..."}`.
+- `PUT /api/admin/users/{id}/university`: menetapkan universitas aktif bagi akun Satgas lama, dengan body `{"university_id":"uni_123"}`.
+- `PUT /api/admin/reports/{case_code}/university`: menautkan laporan lama yang belum memiliki universitas, dengan body `{"university_id":"uni_123"}`. Endpoint ini menolak laporan yang sudah tertaut agar tidak memindahkan penanganan kasus.
+
+Pengguna dengan role `satgas` wajib memiliki afiliasi universitas. Saat membuat akun Satgas melalui `POST /api/admin/users`, sertakan `university_id`.
+
 ## Autentikasi
 
 ### `POST /api/auth/register`
@@ -196,11 +264,12 @@ Role yang tersedia: `pelapor`, `saksi`, `satgas`, `super_admin`.
 
 ### `POST /api/reports/create`
 
-Gunakan `multipart/form-data`. Login bersifat opsional.
+Gunakan `multipart/form-data`. Login bersifat opsional. Field `university_id` diperlukan untuk tamu; untuk akun dengan universitas terpilih, server memakai afiliasi akun dan menolak ID yang berbeda. Akun tanpa afiliasi dapat mengirim ID universitas aktif yang dipilih.
 
 | Field | Tipe | Keterangan |
 |---|---|---|
 | `reporter_type` | text | `korban` atau `saksi`; default `korban` |
+| `university_id` | text | ID universitas aktif; wajib untuk tamu atau akun tanpa afiliasi |
 | `witness_relation` | text | Relasi saksi, opsional |
 | `privacy_mode` | text | `anonim`, `anonim_terlindung`, atau `teridentifikasi` |
 | `contact_name` | text | Opsional |
@@ -440,7 +509,7 @@ Parameter `k` opsional dan harus positif. Default threshold adalah 5.
 
 ## Endpoint Satgas
 
-Semua endpoint memerlukan JWT dengan role `satgas` atau `super_admin`.
+Semua endpoint memerlukan JWT dengan role `satgas` atau `super_admin`. Satgas hanya dapat melihat, membaca, memperbarui, dan memberi catatan pada laporan yang universitasnya sama dengan `university_id` akun Satgas. Super Admin tetap memiliki akses lintas universitas.
 
 ### `GET /api/satgas/reports`
 
@@ -502,9 +571,12 @@ Menambahkan pengguna baru (`satgas`, `super_admin`, `pelapor`, atau `saksi`).
   "display_name": "Siti Fatimah, M.Psi",
   "email": "siti@kampus.ac.id",
   "phone": "081234567890",
-  "unit": "Satgas PPKS"
+  "unit": "Satgas PPKS",
+  "university_id": "uni_123"
 }
 ```
+
+`university_id` wajib jika role yang dibuat adalah `satgas`.
 
 Response `201 Created`:
 
@@ -591,7 +663,7 @@ Body create/update:
 Field yang mungkin dikembalikan:
 
 ```text
-id, case_code, reporter_type, witness_relation, privacy_mode,
+id, case_code, university_id, reporter_type, witness_relation, privacy_mode,
 contact_name, contact_channel, incident_category, incident_time_range,
 time_of_day_band, campus_area, location_detail, perpetrator_relation,
 description, chronology_narrative, support_needs, immediate_threat,

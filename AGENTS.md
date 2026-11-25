@@ -9,6 +9,7 @@ Semua AI Agent (Antigravity, Claude, Cursor, OpenAI Codex, Gemini, dll.) yang be
 4. **Validasi & Integritas Kriptografis**: Kode Kasus + PIN (di-hash dengan Argon2id/bcrypt), berkas bukti dengan hash SHA-256 + ISO 8601 UTC timestamp, dan isolasi analitik chat.
 5. **Autentikasi Fleksibel (Zero Barrier)**: Register/login adalah opsional dan tidak boleh menghalangi proses lapor anonim. Pengguna yang login memiliki akses ke endpoint "Riwayat Laporan Saya" (`/api/reports/my-reports`).
 6. **Konsistensi Status Pengembangan**: Selalu periksa matriks status implementasi di [PROJECT_SPEC.md](file:///e:/Sekul/Kuliah/RuangAman/PROJECT_SPEC.md) dan [README.md](file:///e:/Sekul/Kuliah/RuangAman/README.md) sebelum mulai mengerjakan endpoint baru.
+7. **Afiliasi Universitas**: Setiap laporan terkait universitas; Satgas wajib terafiliasi ke satu universitas dan hanya boleh menangani laporan universitas tersebut. Penambahan universitas melalui permohonan membutuhkan persetujuan Super Admin; Super Admin dapat mengatur afiliasi Satgas lama melalui endpoint admin.
 
 Silakan baca dokumen lengkap:
 - Matriks Status & Spesifikasi Lengkap: [PROJECT_SPEC.md](file:///e:/Sekul/Kuliah/RuangAman/PROJECT_SPEC.md)

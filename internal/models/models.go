@@ -32,6 +32,7 @@ type User struct {
 	PasswordHash          string `json:"-"`
 	Role                  string `json:"role"` // pelapor, saksi, satgas, super_admin
 	Unit                  string `json:"unit,omitempty"`
+	UniversityID          string `json:"university_id,omitempty"`
 	IsActive              bool   `json:"is_active"`
 	DisguisedNotification bool   `json:"disguised_notification"`
 	HistoryLockPINSet     bool   `json:"history_lock_pin_set"`
@@ -39,6 +40,32 @@ type User struct {
 }
 
 // EvidenceFile menyimpan URL foto/berkas yang diunggah ke Cloudinary beserta bukti integritas SHA-256
+type University struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	City      string `json:"city,omitempty"`
+	Province  string `json:"province,omitempty"`
+	IsActive  bool   `json:"is_active"`
+	CreatedAt string `json:"created_at"`
+}
+
+type UniversityApplication struct {
+	ID              string `json:"id"`
+	ApplicantUserID string `json:"applicant_user_id"`
+	UniversityName  string `json:"university_name"`
+	City            string `json:"city,omitempty"`
+	Province        string `json:"province,omitempty"`
+	ContactName     string `json:"contact_name"`
+	ContactEmail    string `json:"contact_email,omitempty"`
+	ContactPhone    string `json:"contact_phone,omitempty"`
+	Reason          string `json:"reason"`
+	Status          string `json:"status"`
+	ReviewNote      string `json:"review_note,omitempty"`
+	UniversityID    string `json:"university_id,omitempty"`
+	CreatedAt       string `json:"created_at"`
+	ReviewedAt      string `json:"reviewed_at,omitempty"`
+}
+
 type EvidenceFile struct {
 	ID                 string `json:"id"`
 	CaseCode           string `json:"case_code,omitempty"`
@@ -93,6 +120,7 @@ type ChatMessage struct {
 type Report struct {
 	ID                  string              `json:"id"`
 	CaseCode            string              `json:"case_code"`
+	UniversityID        string              `json:"university_id"`
 	PINHash             string              `json:"-"`
 	ReporterType        string              `json:"reporter_type"` // "korban" atau "saksi"
 	WitnessRelation     string              `json:"witness_relation,omitempty"`

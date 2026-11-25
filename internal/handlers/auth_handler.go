@@ -8,6 +8,7 @@ import (
 
 	"ruangaman/internal/config"
 	"ruangaman/internal/database"
+	"ruangaman/internal/middleware"
 	"ruangaman/internal/models"
 	"ruangaman/internal/security"
 )
@@ -29,11 +30,12 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		Username    string `json:"username"`
-		Password    string `json:"password"`
-		DisplayName string `json:"display_name"`
-		Email       string `json:"email"`
-		Phone       string `json:"phone"`
+		Username     string `json:"username"`
+		Password     string `json:"password"`
+		DisplayName  string `json:"display_name"`
+		Email        string `json:"email"`
+		Phone        string `json:"phone"`
+		UniversityID string `json:"university_id"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Format permintaan tidak valid", http.StatusBadRequest)
@@ -45,6 +47,7 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	req.DisplayName = strings.TrimSpace(req.DisplayName)
 	req.Email = strings.TrimSpace(req.Email)
 	req.Phone = strings.TrimSpace(req.Phone)
+	req.UniversityID = strings.TrimSpace(req.UniversityID)
 
 	if req.Username == "" || len(req.Username) < 3 {
 		http.Error(w, "Username minimal 3 karakter", http.StatusBadRequest)
@@ -56,6 +59,12 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.DisplayName == "" {
 		req.DisplayName = req.Username
+	}
+	if req.UniversityID != "" {
+		if _, err := h.store.GetUniversityByID(req.UniversityID, true); err != nil {
+			http.Error(w, "Universitas belum tersedia. Silakan pilih dari daftar universitas aktif.", http.StatusBadRequest)
+			return
+		}
 	}
 
 	// Cek ketersediaan username
@@ -84,6 +93,7 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		Phone:        req.Phone,
 		PasswordHash: pwHash,
 		Role:         models.RolePelapor,
+		UniversityID: req.UniversityID,
 		IsActive:     true,
 	}
 
@@ -108,12 +118,13 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		"message": "Pendaftaran akun Ruang Aman berhasil.",
 		"token":   token,
 		"user": map[string]interface{}{
-			"id":           newUser.ID,
-			"username":     newUser.Username,
-			"display_name": newUser.DisplayName,
-			"role":         newUser.Role,
-			"email":        newUser.Email,
-			"phone":        newUser.Phone,
+			"id":            newUser.ID,
+			"username":      newUser.Username,
+			"display_name":  newUser.DisplayName,
+			"role":          newUser.Role,
+			"email":         newUser.Email,
+			"phone":         newUser.Phone,
+			"university_id": newUser.UniversityID,
 		},
 	})
 }
@@ -158,10 +169,59 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		"success": true,
 		"token":   token,
 		"user": map[string]interface{}{
-			"id":           user.ID,
-			"username":     user.Username,
-			"display_name": user.DisplayName,
-			"role":         user.Role,
+			"id":            user.ID,
+			"username":      user.Username,
+			"display_name":  user.DisplayName,
+			"role":          user.Role,
+			"university_id": user.UniversityID,
 		},
+	})
+}
+
+func (h *AuthHandler) UpdateUniversity(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPut {
+		http.Error(w, "Metode belum didukung. Silakan gunakan PUT untuk memperbarui universitas akun.", http.StatusMethodNotAllowed)
+		return
+	}
+	claims := middleware.GetClaims(r)
+	if claims == nil {
+		http.Error(w, "Silakan login untuk memilih universitas akun.", http.StatusUnauthorized)
+		return
+	}
+	user, err := h.store.GetUserByID(claims.UserID)
+	if err != nil {
+		http.Error(w, "Akun belum dapat ditemukan. Silakan login kembali.", http.StatusUnauthorized)
+		return
+	}
+	if !user.IsActive {
+		http.Error(w, "Akun sedang tidak aktif. Silakan hubungi pengelola jika Anda membutuhkan bantuan.", http.StatusForbidden)
+		return
+	}
+	if user.Role != models.RolePelapor && user.Role != models.RoleSaksi {
+		http.Error(w, "Pilihan universitas akun tersedia untuk akun pelapor atau saksi.", http.StatusForbidden)
+		return
+	}
+	var req struct {
+		UniversityID string `json:"university_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Data universitas belum dapat dibaca. Silakan periksa kembali.", http.StatusBadRequest)
+		return
+	}
+	req.UniversityID = strings.TrimSpace(req.UniversityID)
+	university, err := h.store.GetUniversityByID(req.UniversityID, true)
+	if err != nil {
+		http.Error(w, "Universitas belum tersedia. Silakan pilih dari daftar universitas aktif.", http.StatusBadRequest)
+		return
+	}
+	if err := h.store.SetUserUniversity(user.ID, university.ID); err != nil {
+		http.Error(w, "Pilihan universitas belum dapat disimpan. Silakan coba kembali.", http.StatusInternalServerError)
+		return
+	}
+	user.UniversityID = university.ID
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"success": true, "message": "Universitas akun berhasil diperbarui.",
+		"university_id": user.UniversityID,
 	})
 }

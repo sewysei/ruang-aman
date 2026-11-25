@@ -45,6 +45,24 @@
 			"value": "",
 			"type": "string",
 			"description": "ID layanan bantuan hasil request tambah layanan"
+		},
+		{
+			"key": "universityId",
+			"value": "",
+			"type": "string",
+			"description": "ID universitas aktif; isi dari response GET universitas atau request tambah universitas."
+		},
+		{
+			"key": "universityApplicationId",
+			"value": "",
+			"type": "string",
+			"description": "ID pengajuan hasil request pengajuan universitas."
+		},
+		{
+			"key": "satgasId",
+			"value": "",
+			"type": "string",
+			"description": "ID akun Satgas hasil request tambah pengguna."
 		}
 	],
 	"item": [
@@ -134,7 +152,7 @@
 						],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n  \"username\": \"pelapor_aman\",\n  \"password\": \"rahasia123\",\n  \"display_name\": \"Mawar (Samaran)\",\n  \"email\": \"mawar@example.com\",\n  \"phone\": \"081234567890\"\n}"
+							"raw": "{\n  \"username\": \"pelapor_aman\",\n  \"password\": \"rahasia123\",\n  \"display_name\": \"Mawar (Samaran)\",\n  \"email\": \"mawar@example.com\",\n  \"phone\": \"081234567890\",\n  \"university_id\": \"{{universityId}}\"\n}"
 						},
 						"url": {
 							"raw": "{{baseUrl}}/api/auth/register",
@@ -235,6 +253,12 @@
 									"description": "Pilihan: korban / saksi"
 								},
 								{
+									"key": "university_id",
+									"value": "{{universityId}}",
+									"type": "text",
+									"description": "Wajib untuk laporan tamu. Isi ID universitas aktif yang dipilih dari GET /api/universities."
+								},
+								{
 									"key": "privacy_mode",
 									"value": "anonim",
 									"type": "text",
@@ -310,7 +334,7 @@
 								"create"
 							]
 						},
-						"description": "Mengirimkan laporan baru. Respon berisi case_code dan pin yang otomatis disimpan ke variabel collection."
+						"description": "Laporan tamu wajib menyertakan university_id universitas aktif. Respon berisi case_code dan pin yang otomatis disimpan ke variabel collection."
 					},
 					"response": []
 				},
@@ -381,7 +405,7 @@
 								"create"
 							]
 						},
-						"description": "Laporan yang dibuat saat login akan langsung tersimpan ke 'Riwayat Laporan Saya'."
+						"description": "Laporan akun memakai universitas yang terhubung ke akun. Atur lebih dulu melalui PUT /api/auth/university; server akan menolak university_id berbeda."
 					},
 					"response": []
 				},
@@ -537,7 +561,7 @@
 								}
 							]
 						},
-						"description": "Mengambil pesan dari laporan tertentu. Otorisasi bisa dari parameter `case_code` + `pin` (Pelapor anonim) ATAU header `Authorization` (Satgas)."
+						"description": "Mengambil pesan untuk laporan. Satgas hanya dapat mengakses chat laporan dari universitas afiliasinya; pemilik laporan dapat memakai JWT, dan pelapor anonim memakai case_code + pin."
 					},
 					"response": []
 				},
@@ -576,7 +600,7 @@
 								"send"
 							]
 						},
-						"description": "Mengirimkan pesan obrolan dua arah yang aman dari pelacakan dan analitik."
+						"description": "Mengirim pesan aman. Satgas hanya dapat mengakses chat laporan dari universitas afiliasinya; pelapor dapat menggunakan JWT pemilik atau case_code + pin."
 					},
 					"response": []
 				}
@@ -739,7 +763,7 @@
 								}
 							]
 						},
-						"description": "Mengambil daftar laporan yang bisa difilter (Wajib JWT Satgas)."
+						"description": "Mengambil daftar laporan terfilter. Satgas hanya menerima laporan dari universitas afiliasinya; super_admin dapat mengakses lintas universitas."
 					},
 					"response": []
 				},
@@ -770,7 +794,7 @@
 								"{{caseCode}}"
 							]
 						},
-						"description": "Melihat informasi lengkap detail insiden termasuk log catatan rahasia Satgas."
+						"description": "Melihat detail dan catatan kasus; Satgas hanya dapat membuka laporan dari universitas afiliasinya."
 					},
 					"response": []
 				},
@@ -810,7 +834,7 @@
 								"update-status"
 							]
 						},
-						"description": "Memperbarui status kasus yang akan langsung terlihat oleh pelapor."
+						"description": "Memperbarui status hanya untuk kasus dari universitas afiliasi Satgas; super_admin dapat mengakses lintas universitas."
 					},
 					"response": []
 				},
@@ -850,7 +874,7 @@
 								"notes"
 							]
 						},
-						"description": "Catatan ini tidak dapat dibaca oleh pelapor anonim, khusus untuk internal Satgas."
+						"description": "Catatan internal hanya dapat dibuat Satgas pada laporan dari universitas afiliasinya, atau oleh super_admin."
 					},
 					"response": []
 				}
@@ -1208,6 +1232,506 @@
 							]
 						},
 						"description": "Menghapus artikel berdasarkan articleId (Wajib JWT Super Admin)."
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "9. Universitas & Afiliasi Satgas (Baru / Diperbarui)",
+			"item": [
+				{
+					"name": "Daftar Universitas Aktif",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/universities",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"universities"
+							]
+						},
+						"description": "Publik. Pilih ID dari response dan simpan ke variabel {{universityId}}."
+					},
+					"response": []
+				},
+				{
+					"name": "Pilih Universitas Akun",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"university_id\": \"{{universityId}}\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/auth/university",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"auth",
+								"university"
+							]
+						},
+						"description": "JWT pelapor/saksi. Mengatur universitas untuk laporan berikutnya; tidak memberikan role Satgas."
+					},
+					"response": []
+				},
+				{
+					"name": "Ajukan Universitas Kampus",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"name\": \"Universitas Contoh\",\n  \"city\": \"Bandung\",\n  \"province\": \"Jawa Barat\",\n  \"contact_name\": \"Nama pemohon\",\n  \"contact_email\": \"kontak@kampus.ac.id\",\n  \"contact_phone\": \"081234567890\",\n  \"reason\": \"Permohonan pengaktifan layanan kampus\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/universities/applications",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"universities",
+								"applications"
+							]
+						},
+						"description": "JWT pelapor/saksi. Pengajuan ditinjau Super Admin; persetujuan menjadikan pemohon Satgas. ID pengajuan otomatis disimpan."
+					},
+					"response": [],
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"if (pm.response.code === 201) {",
+									"  const body = pm.response.json();",
+									"  if (body.data && body.data.id) pm.collectionVariables.set('universityApplicationId', body.data.id);",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "Daftar Universitas (Super Admin)",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/admin/universities",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"admin",
+								"universities"
+							]
+						},
+						"description": "JWT super_admin. Mengembalikan daftar universitas untuk pengelolaan."
+					},
+					"response": []
+				},
+				{
+					"name": "Tambah Universitas (Super Admin)",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"name\": \"Universitas Admin Demo\",\n  \"city\": \"Bandung\",\n  \"province\": \"Jawa Barat\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/admin/universities",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"admin",
+								"universities"
+							]
+						},
+						"description": "JWT super_admin. ID universitas hasil pembuatan otomatis disimpan ke {{universityId}}."
+					},
+					"response": [],
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"if (pm.response.code === 201) {",
+									"  const body = pm.response.json();",
+									"  if (body.data && body.data.id) pm.collectionVariables.set('universityId', body.data.id);",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "Daftar Pengajuan Universitas (Super Admin)",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/admin/university-applications",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"admin",
+								"university-applications"
+							]
+						},
+						"description": "JWT super_admin. ID pengajuan otomatis tersimpan setelah request pengajuan."
+					},
+					"response": []
+				},
+				{
+					"name": "Setujui Pengajuan Universitas",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"decision\": \"approve\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/admin/university-applications/{{universityApplicationId}}/review",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"admin",
+								"university-applications",
+								"{{universityApplicationId}}",
+								"review"
+							]
+						},
+						"description": "JWT super_admin. Membuat universitas dan mengubah akun pemohon menjadi Satgas; pemohon perlu login kembali. ID universitas otomatis disimpan."
+					},
+					"response": [],
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"if (pm.response.code === 200) {",
+									"  const body = pm.response.json();",
+									"  if (body.data && body.data.university_id) pm.collectionVariables.set('universityId', body.data.university_id);",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "Tolak Pengajuan Universitas",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"decision\": \"reject\",\n  \"review_note\": \"Mohon lengkapi informasi institusi agar dapat ditinjau kembali.\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/admin/university-applications/{{universityApplicationId}}/review",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"admin",
+								"university-applications",
+								"{{universityApplicationId}}",
+								"review"
+							]
+						},
+						"description": "JWT super_admin. Alternatif dari Setujui Pengajuan; pengajuan yang ditolak tidak mengubah role pemohon."
+					},
+					"response": []
+				},
+				{
+					"name": "Tambah Akun Satgas (Super Admin)",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"role\": \"satgas\",\n  \"username\": \"satgas_contoh\",\n  \"password\": \"minimal_6_karakter\",\n  \"display_name\": \"Petugas Satgas\",\n  \"unit\": \"Satgas PPKS\",\n  \"university_id\": \"{{universityId}}\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/admin/users",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"admin",
+								"users"
+							]
+						},
+						"description": "JWT super_admin. university_id wajib untuk role satgas. ID user otomatis disimpan ke {{satgasId}}."
+					},
+					"response": [],
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"if (pm.response.code === 201) {",
+									"  const body = pm.response.json();",
+									"  if (body.data && body.data.id) pm.collectionVariables.set('satgasId', body.data.id);",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "Atur Afiliasi Satgas Lama",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"university_id\": \"{{universityId}}\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/admin/users/{{satgasId}}/university",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"admin",
+								"users",
+								"{{satgasId}}",
+								"university"
+							]
+						},
+						"description": "JWT super_admin. Menetapkan universitas aktif bagi akun Satgas lama."
+					},
+					"response": []
+				},
+				{
+					"name": "Tautkan Laporan Lama ke Universitas",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"university_id\": \"{{universityId}}\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/admin/reports/{{caseCode}}/university",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"admin",
+								"reports",
+								"{{caseCode}}",
+								"university"
+							]
+						},
+						"description": "JWT super_admin. Hanya untuk laporan lama yang belum memiliki university_id; laporan yang sudah tertaut tidak dapat dipindah."
 					},
 					"response": []
 				}

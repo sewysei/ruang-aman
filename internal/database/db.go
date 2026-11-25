@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	_ "github.com/lib/pq"
+	"github.com/lib/pq"
 
 	"ruangaman/internal/config"
 	"ruangaman/internal/models"
@@ -26,10 +26,27 @@ type Store struct {
 	memory *inMemoryFallback
 }
 
+var (
+	ErrUniversityAlreadyExists       = errors.New("universitas sudah terdaftar")
+	ErrUniversityApplicationNotFound = errors.New("pengajuan universitas tidak ditemukan")
+	ErrUniversityApplicationReviewed = errors.New("pengajuan universitas sudah ditinjau")
+	ErrUniversityApplicantIneligible = errors.New("pemohon tidak lagi memenuhi syarat")
+	ErrUniversityApplicationPending  = errors.New("pemohon masih memiliki pengajuan yang sedang ditinjau")
+	ErrReportNotFound                = errors.New("laporan tidak ditemukan")
+	ErrReportUniversityAlreadySet    = errors.New("universitas laporan sudah ditetapkan")
+)
+
+func isUniqueConstraintError(err error, constraint string) bool {
+	var postgresErr *pq.Error
+	return errors.As(err, &postgresErr) && postgresErr.Code == "23505" && postgresErr.Constraint == constraint
+}
+
 // inMemoryFallback digunakan hanya jika Neon DB gagal terhubung (misalnya saat pengembangan awal)
 type inMemoryFallback struct {
 	Reports       map[string]models.Report
 	Users         map[string]models.User
+	Universities  map[string]models.University
+	Applications  map[string]models.UniversityApplication
 	AuditLogs     []models.AuditLog
 	Directory     []models.HelpDirectoryItem
 	Articles      map[string]models.Article
@@ -44,6 +61,8 @@ func NewStore(cfg *config.Config) (*Store, error) {
 		memory: &inMemoryFallback{
 			Reports:       make(map[string]models.Report),
 			Users:         make(map[string]models.User),
+			Universities:  make(map[string]models.University),
+			Applications:  make(map[string]models.UniversityApplication),
 			AuditLogs:     make([]models.AuditLog, 0),
 			Directory:     make([]models.HelpDirectoryItem, 0),
 			Articles:      make(map[string]models.Article),
@@ -99,14 +118,43 @@ func (s *Store) migrate() error {
 			password_hash TEXT NOT NULL,
 			role VARCHAR(20) NOT NULL,
 			unit VARCHAR(100),
+			university_id VARCHAR(50),
 			is_active BOOLEAN DEFAULT TRUE,
 			disguised_notification BOOLEAN DEFAULT FALSE,
 			history_lock_pin_set BOOLEAN DEFAULT FALSE,
 			created_at_iso VARCHAR(50) NOT NULL
 		);`,
+		`ALTER TABLE users ADD COLUMN IF NOT EXISTS university_id VARCHAR(50);`,
+		`CREATE TABLE IF NOT EXISTS universities (
+			id VARCHAR(50) PRIMARY KEY,
+			name VARCHAR(180) NOT NULL,
+			city VARCHAR(100),
+			province VARCHAR(100),
+			is_active BOOLEAN NOT NULL DEFAULT TRUE,
+			created_at_iso VARCHAR(50) NOT NULL
+		);`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_universities_name_lower ON universities (LOWER(name));`,
+		`CREATE TABLE IF NOT EXISTS university_applications (
+			id VARCHAR(50) PRIMARY KEY,
+			applicant_user_id VARCHAR(50) NOT NULL REFERENCES users(id),
+			university_name VARCHAR(180) NOT NULL,
+			city VARCHAR(100),
+			province VARCHAR(100),
+			contact_name VARCHAR(100) NOT NULL,
+			contact_email VARCHAR(100),
+			contact_phone VARCHAR(30),
+			reason TEXT NOT NULL,
+			status VARCHAR(20) NOT NULL,
+			review_note TEXT,
+			university_id VARCHAR(50),
+			created_at_iso VARCHAR(50) NOT NULL,
+			reviewed_at_iso VARCHAR(50)
+		);`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_university_applications_pending_user ON university_applications (applicant_user_id) WHERE status = 'pending';`,
 		`CREATE TABLE IF NOT EXISTS reports (
 			id VARCHAR(50) PRIMARY KEY,
 			case_code VARCHAR(20) UNIQUE NOT NULL,
+			university_id VARCHAR(50),
 			pin_hash TEXT NOT NULL,
 			reporter_type VARCHAR(20) NOT NULL,
 			witness_relation VARCHAR(50),
@@ -136,6 +184,7 @@ func (s *Store) migrate() error {
 			created_at_iso VARCHAR(50) NOT NULL,
 			updated_at_iso VARCHAR(50) NOT NULL
 		);`,
+		`ALTER TABLE reports ADD COLUMN IF NOT EXISTS university_id VARCHAR(50);`,
 		`CREATE TABLE IF NOT EXISTS evidence_files (
 			id VARCHAR(50) PRIMARY KEY,
 			case_code VARCHAR(20),
@@ -239,9 +288,12 @@ func (s *Store) seedDatabase() {
 		hash1, _ := security.HashPasswordBcrypt("satgas123")
 		hash2, _ := security.HashPasswordBcrypt("admin123")
 		now := time.Now().UTC().Format(time.RFC3339)
+		universityID := security.GenerateID("uni")
+		_, _ = s.db.Exec(`INSERT INTO universities (id, name, city, province, is_active, created_at_iso)
+			VALUES ($1, $2, $3, $4, $5, $6)`, universityID, "Kampus Demo Ruang Aman", "", "", true, now)
 
-		_, _ = s.db.Exec(`INSERT INTO users (id, username, display_name, role, password_hash, created_at_iso)
-			VALUES ($1, $2, $3, $4, $5, $6)`, security.GenerateID("usr"), "satgas_pusat", "Satgas PPKS Kampus", models.RoleSatgas, hash1, now)
+		_, _ = s.db.Exec(`INSERT INTO users (id, username, display_name, role, password_hash, university_id, created_at_iso)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)`, security.GenerateID("usr"), "satgas_pusat", "Satgas PPKS Kampus", models.RoleSatgas, hash1, universityID, now)
 		_, _ = s.db.Exec(`INSERT INTO users (id, username, display_name, role, password_hash, created_at_iso)
 			VALUES ($1, $2, $3, $4, $5, $6)`, security.GenerateID("usr"), "superadmin", "Rektorat / Super Admin", models.RoleSuperAdmin, hash2, now)
 
@@ -256,11 +308,16 @@ func (s *Store) seedInMemory() {
 	hash1, _ := security.HashPasswordBcrypt("satgas123")
 	hash2, _ := security.HashPasswordBcrypt("admin123")
 	now := time.Now().UTC().Format(time.RFC3339)
+	universityID := security.GenerateID("uni")
+	s.memory.Universities[universityID] = models.University{
+		ID: universityID, Name: "Kampus Demo Ruang Aman", IsActive: true, CreatedAt: now,
+	}
 	s.memory.Users["satgas_pusat"] = models.User{
 		ID:           security.GenerateID("usr"),
 		Username:     "satgas_pusat",
 		DisplayName:  "Satgas PPKS Kampus",
 		Role:         models.RoleSatgas,
+		UniversityID: universityID,
 		PasswordHash: hash1,
 		IsActive:     true,
 		CreatedAt:    now,
@@ -470,16 +527,389 @@ func (s *Store) GetUserByUsername(username string) (*models.User, error) {
 	}
 
 	u := &models.User{}
-	var email, phone, unit sql.NullString
-	err := s.db.QueryRow(`SELECT id, username, display_name, email, phone, password_hash, role, unit, is_active, disguised_notification, history_lock_pin_set, created_at_iso FROM users WHERE username = $1`, username).
-		Scan(&u.ID, &u.Username, &u.DisplayName, &email, &phone, &u.PasswordHash, &u.Role, &unit, &u.IsActive, &u.DisguisedNotification, &u.HistoryLockPINSet, &u.CreatedAt)
+	var email, phone, unit, universityID sql.NullString
+	err := s.db.QueryRow(`SELECT id, username, display_name, email, phone, password_hash, role, unit, university_id, is_active, disguised_notification, history_lock_pin_set, created_at_iso FROM users WHERE username = $1`, username).
+		Scan(&u.ID, &u.Username, &u.DisplayName, &email, &phone, &u.PasswordHash, &u.Role, &unit, &universityID, &u.IsActive, &u.DisguisedNotification, &u.HistoryLockPINSet, &u.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
 	u.Email = email.String
 	u.Phone = phone.String
 	u.Unit = unit.String
+	u.UniversityID = universityID.String
 	return u, nil
+}
+
+func (s *Store) GetUserByID(userID string) (*models.User, error) {
+	if s.db == nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		for _, user := range s.memory.Users {
+			if user.ID == userID {
+				return &user, nil
+			}
+		}
+		return nil, sql.ErrNoRows
+	}
+
+	u := &models.User{}
+	var email, phone, unit, universityID sql.NullString
+	err := s.db.QueryRow(`SELECT id, username, display_name, email, phone, password_hash, role, unit, university_id, is_active, disguised_notification, history_lock_pin_set, created_at_iso FROM users WHERE id = $1`, userID).
+		Scan(&u.ID, &u.Username, &u.DisplayName, &email, &phone, &u.PasswordHash, &u.Role, &unit, &universityID, &u.IsActive, &u.DisguisedNotification, &u.HistoryLockPINSet, &u.CreatedAt)
+	if err != nil {
+		return nil, err
+	}
+	u.Email = email.String
+	u.Phone = phone.String
+	u.Unit = unit.String
+	u.UniversityID = universityID.String
+	return u, nil
+}
+
+func (s *Store) ListUniversities(activeOnly bool) ([]models.University, error) {
+	if s.db == nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		var result []models.University
+		for _, university := range s.memory.Universities {
+			if activeOnly && !university.IsActive {
+				continue
+			}
+			result = append(result, university)
+		}
+		sort.Slice(result, func(i, j int) bool {
+			return strings.ToLower(result[i].Name) < strings.ToLower(result[j].Name)
+		})
+		return result, nil
+	}
+
+	query := `SELECT id, name, city, province, is_active, created_at_iso FROM universities`
+	if activeOnly {
+		query += ` WHERE is_active = TRUE`
+	}
+	query += ` ORDER BY LOWER(name)`
+	rows, err := s.db.Query(query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []models.University
+	for rows.Next() {
+		var university models.University
+		var city, province sql.NullString
+		if err := rows.Scan(&university.ID, &university.Name, &city, &province, &university.IsActive, &university.CreatedAt); err != nil {
+			return nil, err
+		}
+		university.City = city.String
+		university.Province = province.String
+		result = append(result, university)
+	}
+	return result, rows.Err()
+}
+
+func (s *Store) GetUniversityByID(id string, activeOnly bool) (*models.University, error) {
+	if s.db == nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		university, ok := s.memory.Universities[id]
+		if !ok || (activeOnly && !university.IsActive) {
+			return nil, sql.ErrNoRows
+		}
+		return &university, nil
+	}
+
+	university := &models.University{}
+	var city, province sql.NullString
+	query := `SELECT id, name, city, province, is_active, created_at_iso FROM universities WHERE id = $1`
+	if activeOnly {
+		query += ` AND is_active = TRUE`
+	}
+	err := s.db.QueryRow(query, id).Scan(&university.ID, &university.Name, &city, &province, &university.IsActive, &university.CreatedAt)
+	if err != nil {
+		return nil, err
+	}
+	university.City = city.String
+	university.Province = province.String
+	return university, nil
+}
+
+func (s *Store) CreateUniversity(university *models.University) error {
+	if university.ID == "" {
+		university.ID = security.GenerateID("uni")
+	}
+	university.CreatedAt = time.Now().UTC().Format(time.RFC3339)
+	university.IsActive = true
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for _, existing := range s.memory.Universities {
+			if strings.EqualFold(strings.TrimSpace(existing.Name), strings.TrimSpace(university.Name)) {
+				return ErrUniversityAlreadyExists
+			}
+		}
+		s.memory.Universities[university.ID] = *university
+		return nil
+	}
+	_, err := s.db.Exec(`INSERT INTO universities (id, name, city, province, is_active, created_at_iso) VALUES ($1,$2,$3,$4,$5,$6)`,
+		university.ID, university.Name, university.City, university.Province, university.IsActive, university.CreatedAt)
+	if isUniqueConstraintError(err, "idx_universities_name_lower") {
+		return ErrUniversityAlreadyExists
+	}
+	return err
+}
+
+func (s *Store) SetUserUniversity(userID, universityID string) error {
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for username, user := range s.memory.Users {
+			if user.ID == userID {
+				user.UniversityID = universityID
+				s.memory.Users[username] = user
+				return nil
+			}
+		}
+		return sql.ErrNoRows
+	}
+	result, err := s.db.Exec(`UPDATE users SET university_id = $1 WHERE id = $2`, universityID, userID)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
+func (s *Store) SetReportUniversityIfUnset(caseCode, universityID string) error {
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		report, ok := s.memory.Reports[caseCode]
+		if !ok {
+			return ErrReportNotFound
+		}
+		if report.UniversityID != "" {
+			return ErrReportUniversityAlreadySet
+		}
+		report.UniversityID = universityID
+		s.memory.Reports[caseCode] = report
+		return nil
+	}
+	result, err := s.db.Exec(`UPDATE reports SET university_id = $1 WHERE case_code = $2 AND (university_id IS NULL OR university_id = '')`,
+		universityID, caseCode)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected > 0 {
+		return nil
+	}
+	var exists bool
+	if err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM reports WHERE case_code = $1)`, caseCode).Scan(&exists); err != nil {
+		return err
+	}
+	if !exists {
+		return ErrReportNotFound
+	}
+	return ErrReportUniversityAlreadySet
+}
+
+func (s *Store) CreateUniversityApplication(application *models.UniversityApplication) error {
+	application.Status = "pending"
+	application.CreatedAt = time.Now().UTC().Format(time.RFC3339)
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for _, existing := range s.memory.Applications {
+			if existing.ApplicantUserID == application.ApplicantUserID && existing.Status == "pending" {
+				return ErrUniversityApplicationPending
+			}
+		}
+		s.memory.Applications[application.ID] = *application
+		return nil
+	}
+	_, err := s.db.Exec(`INSERT INTO university_applications (
+		id, applicant_user_id, university_name, city, province, contact_name, contact_email, contact_phone,
+		reason, status, review_note, university_id, created_at_iso, reviewed_at_iso
+	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+		application.ID, application.ApplicantUserID, application.UniversityName, application.City, application.Province,
+		application.ContactName, application.ContactEmail, application.ContactPhone, application.Reason, application.Status,
+		application.ReviewNote, application.UniversityID, application.CreatedAt, application.ReviewedAt)
+	if isUniqueConstraintError(err, "idx_university_applications_pending_user") {
+		return ErrUniversityApplicationPending
+	}
+	return err
+}
+
+func (s *Store) GetUniversityApplications() ([]models.UniversityApplication, error) {
+	if s.db == nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		result := make([]models.UniversityApplication, 0, len(s.memory.Applications))
+		for _, application := range s.memory.Applications {
+			result = append(result, application)
+		}
+		sort.Slice(result, func(i, j int) bool { return result[i].CreatedAt > result[j].CreatedAt })
+		return result, nil
+	}
+	rows, err := s.db.Query(`SELECT id, applicant_user_id, university_name, city, province, contact_name, contact_email, contact_phone,
+		reason, status, review_note, university_id, created_at_iso, reviewed_at_iso
+		FROM university_applications ORDER BY created_at_iso DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []models.UniversityApplication
+	for rows.Next() {
+		var application models.UniversityApplication
+		var city, province, email, phone, note, universityID, reviewedAt sql.NullString
+		if err := rows.Scan(&application.ID, &application.ApplicantUserID, &application.UniversityName, &city, &province,
+			&application.ContactName, &email, &phone, &application.Reason, &application.Status, &note, &universityID,
+			&application.CreatedAt, &reviewedAt); err != nil {
+			return nil, err
+		}
+		application.City = city.String
+		application.Province = province.String
+		application.ContactEmail = email.String
+		application.ContactPhone = phone.String
+		application.ReviewNote = note.String
+		application.UniversityID = universityID.String
+		application.ReviewedAt = reviewedAt.String
+		result = append(result, application)
+	}
+	return result, rows.Err()
+}
+
+func (s *Store) ReviewUniversityApplication(id, decision, reviewNote string) (*models.UniversityApplication, error) {
+	now := time.Now().UTC().Format(time.RFC3339)
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		application, ok := s.memory.Applications[id]
+		if !ok {
+			return nil, ErrUniversityApplicationNotFound
+		}
+		if application.Status != "pending" {
+			return nil, ErrUniversityApplicationReviewed
+		}
+		if decision == "approve" {
+			for _, existing := range s.memory.Universities {
+				if strings.EqualFold(strings.TrimSpace(existing.Name), strings.TrimSpace(application.UniversityName)) {
+					return nil, ErrUniversityAlreadyExists
+				}
+			}
+			var applicantName string
+			var applicant models.User
+			foundApplicant := false
+			for username, user := range s.memory.Users {
+				if user.ID == application.ApplicantUserID {
+					if !user.IsActive || (user.Role != models.RolePelapor && user.Role != models.RoleSaksi) {
+						return nil, ErrUniversityApplicantIneligible
+					}
+					applicantName = username
+					applicant = user
+					foundApplicant = true
+					break
+				}
+			}
+			if !foundApplicant {
+				return nil, ErrUniversityApplicantIneligible
+			}
+			university := models.University{
+				ID: security.GenerateID("uni"), Name: application.UniversityName, City: application.City,
+				Province: application.Province, IsActive: true, CreatedAt: now,
+			}
+			s.memory.Universities[university.ID] = university
+			applicant.Role = models.RoleSatgas
+			applicant.UniversityID = university.ID
+			s.memory.Users[applicantName] = applicant
+			application.UniversityID = university.ID
+			application.Status = "approved"
+		} else {
+			application.Status = "rejected"
+		}
+		application.ReviewNote = reviewNote
+		application.ReviewedAt = now
+		s.memory.Applications[id] = application
+		return &application, nil
+	}
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	application := &models.UniversityApplication{}
+	var city, province, email, phone, note, universityID, reviewedAt sql.NullString
+	err = tx.QueryRow(`SELECT id, applicant_user_id, university_name, city, province, contact_name, contact_email, contact_phone,
+		reason, status, review_note, university_id, created_at_iso, reviewed_at_iso FROM university_applications
+		WHERE id = $1 FOR UPDATE`, id).
+		Scan(&application.ID, &application.ApplicantUserID, &application.UniversityName, &city, &province,
+			&application.ContactName, &email, &phone, &application.Reason, &application.Status, &note, &universityID,
+			&application.CreatedAt, &reviewedAt)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrUniversityApplicationNotFound
+		}
+		return nil, err
+	}
+	if application.Status != "pending" {
+		return nil, ErrUniversityApplicationReviewed
+	}
+	if decision == "approve" {
+		newUniversity := &models.University{
+			ID: security.GenerateID("uni"), Name: application.UniversityName, City: city.String,
+			Province: province.String, IsActive: true, CreatedAt: now,
+		}
+		_, err = tx.Exec(`INSERT INTO universities (id, name, city, province, is_active, created_at_iso) VALUES ($1,$2,$3,$4,$5,$6)`,
+			newUniversity.ID, newUniversity.Name, newUniversity.City, newUniversity.Province, newUniversity.IsActive, newUniversity.CreatedAt)
+		if err != nil {
+			if isUniqueConstraintError(err, "idx_universities_name_lower") {
+				return nil, ErrUniversityAlreadyExists
+			}
+			return nil, err
+		}
+		result, updateErr := tx.Exec(`UPDATE users SET role = $1, university_id = $2 WHERE id = $3 AND is_active = TRUE AND role IN ('pelapor', 'saksi')`,
+			models.RoleSatgas, newUniversity.ID, application.ApplicantUserID)
+		if updateErr != nil {
+			return nil, updateErr
+		}
+		affected, affectedErr := result.RowsAffected()
+		if affectedErr != nil {
+			return nil, affectedErr
+		}
+		if affected == 0 {
+			return nil, ErrUniversityApplicantIneligible
+		}
+		application.UniversityID = newUniversity.ID
+		application.Status = "approved"
+	} else {
+		application.Status = "rejected"
+	}
+	application.City = city.String
+	application.Province = province.String
+	application.ContactEmail = email.String
+	application.ContactPhone = phone.String
+	application.ReviewNote = reviewNote
+	application.ReviewedAt = now
+	_, err = tx.Exec(`UPDATE university_applications SET status = $1, review_note = $2, university_id = $3, reviewed_at_iso = $4 WHERE id = $5`,
+		application.Status, reviewNote, application.UniversityID, now, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return application, nil
 }
 
 // CreateUser mendaftarkan pengguna baru ke database atau in-memory fallback
@@ -504,9 +934,9 @@ func (s *Store) CreateUser(u *models.User) error {
 	}
 
 	_, err := s.db.Exec(`INSERT INTO users (
-		id, username, display_name, email, phone, password_hash, role, unit, is_active, disguised_notification, history_lock_pin_set, created_at_iso
-	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-		u.ID, u.Username, u.DisplayName, u.Email, u.Phone, u.PasswordHash, u.Role, u.Unit, u.IsActive, u.DisguisedNotification, u.HistoryLockPINSet, u.CreatedAt)
+		id, username, display_name, email, phone, password_hash, role, unit, university_id, is_active, disguised_notification, history_lock_pin_set, created_at_iso
+	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+		u.ID, u.Username, u.DisplayName, u.Email, u.Phone, u.PasswordHash, u.Role, u.Unit, u.UniversityID, u.IsActive, u.DisguisedNotification, u.HistoryLockPINSet, u.CreatedAt)
 
 	return err
 }
@@ -532,12 +962,12 @@ func (s *Store) CreateReport(r *models.Report) error {
 	}
 
 	_, err = tx.Exec(`INSERT INTO reports (
-		id, case_code, pin_hash, reporter_type, witness_relation, privacy_mode, reporter_account_hash,
+		id, case_code, university_id, pin_hash, reporter_type, witness_relation, privacy_mode, reporter_account_hash,
 		contact_name, contact_channel, incident_category, incident_time_range, time_of_day_band, campus_area, location_detail,
 		perpetrator_relation, description, chronology_narrative, support_needs, immediate_threat, power_imbalance,
 		repeat_abuse, vulnerable_victim, risk_score, priority_level, status, verification_status, external_consent, consent_scope, created_at_iso, updated_at_iso
-	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30)`,
-		r.ID, r.CaseCode, r.PINHash, r.ReporterType, r.WitnessRelation, r.PrivacyMode, r.ReporterAccountHash,
+	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31)`,
+		r.ID, r.CaseCode, r.UniversityID, r.PINHash, r.ReporterType, r.WitnessRelation, r.PrivacyMode, r.ReporterAccountHash,
 		r.ContactName, r.ContactChannel, r.IncidentCategory, r.IncidentTimeRange, r.TimeOfDayBand, r.CampusArea, r.LocationDetail,
 		r.PerpetratorRelation, r.Description, r.ChronologyNarrative, needsJSON, r.ImmediateThreat, r.PowerImbalance,
 		r.RepeatAbuse, r.VulnerableVictim, r.RiskScore, r.PriorityLevel, r.Status, r.VerificationStatus, r.ExternalConsent, r.ConsentScope, r.CreatedAtISO, r.UpdatedAtISO)
@@ -598,12 +1028,12 @@ func (s *Store) GetReportByCaseCode(caseCode string) (*models.Report, error) {
 	var r models.Report
 	var needsBytes []byte
 	var witnessRel, acctHash, contactName, contactChan, timeBand, campusArea, locDetail, perpRel, chronNarrative, verStatus, consentScope sql.NullString
-	err := s.db.QueryRow(`SELECT id, case_code, pin_hash, reporter_type, witness_relation, privacy_mode, reporter_account_hash,
+	err := s.db.QueryRow(`SELECT id, case_code, university_id, pin_hash, reporter_type, witness_relation, privacy_mode, reporter_account_hash,
 		contact_name, contact_channel, incident_category, incident_time_range, time_of_day_band, campus_area, location_detail,
 		perpetrator_relation, description, chronology_narrative, support_needs, immediate_threat, power_imbalance,
 		repeat_abuse, vulnerable_victim, risk_score, priority_level, status, verification_status, external_consent, consent_scope, created_at_iso, updated_at_iso
 		FROM reports WHERE case_code = $1`, caseCode).
-		Scan(&r.ID, &r.CaseCode, &r.PINHash, &r.ReporterType, &witnessRel, &r.PrivacyMode, &acctHash,
+		Scan(&r.ID, &r.CaseCode, &r.UniversityID, &r.PINHash, &r.ReporterType, &witnessRel, &r.PrivacyMode, &acctHash,
 			&contactName, &contactChan, &r.IncidentCategory, &r.IncidentTimeRange, &timeBand, &campusArea, &locDetail,
 			&perpRel, &r.Description, &chronNarrative, &needsBytes, &r.ImmediateThreat, &r.PowerImbalance,
 			&r.RepeatAbuse, &r.VulnerableVictim, &r.RiskScore, &r.PriorityLevel, &r.Status, &verStatus, &r.ExternalConsent, &consentScope, &r.CreatedAtISO, &r.UpdatedAtISO)
@@ -678,7 +1108,7 @@ func (s *Store) GetReportsByAccountHash(accountHash string) ([]models.Report, er
 		return res, nil
 	}
 
-	rows, err := s.db.Query(`SELECT id, case_code, incident_category, campus_area, status, created_at_iso FROM reports WHERE reporter_account_hash = $1 ORDER BY created_at_iso DESC`, accountHash)
+	rows, err := s.db.Query(`SELECT id, case_code, university_id, incident_category, campus_area, status, created_at_iso FROM reports WHERE reporter_account_hash = $1 ORDER BY created_at_iso DESC`, accountHash)
 	if err != nil {
 		return nil, err
 	}
@@ -687,7 +1117,7 @@ func (s *Store) GetReportsByAccountHash(accountHash string) ([]models.Report, er
 	var res []models.Report
 	for rows.Next() {
 		var r models.Report
-		if err := rows.Scan(&r.ID, &r.CaseCode, &r.IncidentCategory, &r.CampusArea, &r.Status, &r.CreatedAtISO); err == nil {
+		if err := rows.Scan(&r.ID, &r.CaseCode, &r.UniversityID, &r.IncidentCategory, &r.CampusArea, &r.Status, &r.CreatedAtISO); err == nil {
 			res = append(res, r)
 		}
 	}
@@ -930,12 +1360,15 @@ func (s *Store) DeleteHelpDirectoryItem(id string) error {
 }
 
 // GetAllReports mengembalikan seluruh laporan untuk Admin Satgas / Super Admin dengan filter opsional
-func (s *Store) GetAllReports(status, priority, category string) ([]models.Report, error) {
+func (s *Store) GetAllReports(status, priority, category, universityID string) ([]models.Report, error) {
 	if s.db == nil {
 		s.mu.RLock()
 		defer s.mu.RUnlock()
 		var res []models.Report
 		for _, r := range s.memory.Reports {
+			if universityID != "" && r.UniversityID != universityID {
+				continue
+			}
 			if status != "" && !strings.EqualFold(r.Status, status) {
 				continue
 			}
@@ -950,13 +1383,18 @@ func (s *Store) GetAllReports(status, priority, category string) ([]models.Repor
 		return res, nil
 	}
 
-	query := `SELECT id, case_code, reporter_type, witness_relation, privacy_mode,
+	query := `SELECT id, case_code, university_id, reporter_type, witness_relation, privacy_mode,
 		contact_name, contact_channel, incident_category, incident_time_range, time_of_day_band, campus_area, location_detail,
 		perpetrator_relation, description, immediate_threat, power_imbalance, repeat_abuse, vulnerable_victim,
 		risk_score, priority_level, status, verification_status, external_consent, consent_scope, created_at_iso, updated_at_iso
 		FROM reports WHERE 1=1`
 	var args []interface{}
 	idx := 1
+	if universityID != "" {
+		query += fmt.Sprintf(" AND university_id = $%d", idx)
+		args = append(args, universityID)
+		idx++
+	}
 
 	if status != "" {
 		query += fmt.Sprintf(" AND LOWER(status) = LOWER($%d)", idx)
@@ -992,7 +1430,7 @@ func (s *Store) GetAllReports(status, priority, category string) ([]models.Repor
 	for rows.Next() {
 		var r models.Report
 		var contactName, contactChannel, witnessRel, timeBand, locDetail, perpRel, verStatus, consentScope sql.NullString
-		err := rows.Scan(&r.ID, &r.CaseCode, &r.ReporterType, &witnessRel, &r.PrivacyMode,
+		err := rows.Scan(&r.ID, &r.CaseCode, &r.UniversityID, &r.ReporterType, &witnessRel, &r.PrivacyMode,
 			&contactName, &contactChannel, &r.IncidentCategory, &r.IncidentTimeRange, &timeBand, &r.CampusArea, &locDetail,
 			&perpRel, &r.Description, &r.ImmediateThreat, &r.PowerImbalance, &r.RepeatAbuse, &r.VulnerableVictim,
 			&r.RiskScore, &r.PriorityLevel, &r.Status, &verStatus, &r.ExternalConsent, &consentScope, &r.CreatedAtISO, &r.UpdatedAtISO)
@@ -1163,7 +1601,7 @@ func (s *Store) GetAllUsers() ([]models.User, error) {
 		return res, nil
 	}
 
-	rows, err := s.db.Query(`SELECT id, username, display_name, email, phone, role, unit, is_active, created_at_iso FROM users ORDER BY created_at_iso DESC`)
+	rows, err := s.db.Query(`SELECT id, username, display_name, email, phone, role, unit, university_id, is_active, created_at_iso FROM users ORDER BY created_at_iso DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -1172,11 +1610,12 @@ func (s *Store) GetAllUsers() ([]models.User, error) {
 	var res []models.User
 	for rows.Next() {
 		var u models.User
-		var email, phone, unit sql.NullString
-		if err := rows.Scan(&u.ID, &u.Username, &u.DisplayName, &email, &phone, &u.Role, &unit, &u.IsActive, &u.CreatedAt); err == nil {
+		var email, phone, unit, universityID sql.NullString
+		if err := rows.Scan(&u.ID, &u.Username, &u.DisplayName, &email, &phone, &u.Role, &unit, &universityID, &u.IsActive, &u.CreatedAt); err == nil {
 			u.Email = email.String
 			u.Phone = phone.String
 			u.Unit = unit.String
+			u.UniversityID = universityID.String
 			res = append(res, u)
 		}
 	}

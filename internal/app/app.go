@@ -42,6 +42,7 @@ func New() (*App, error) {
 	satgasHandler := handlers.NewSatgasHandler(store)
 	adminHandler := handlers.NewAdminHandler(store)
 	articleHandler := handlers.NewArticleHandler(store)
+	universityHandler := handlers.NewUniversityHandler(store)
 
 	mux := http.NewServeMux()
 
@@ -49,13 +50,18 @@ func New() (*App, error) {
 	mux.HandleFunc("/", publicHandler.HealthCheck)
 
 	// 2. API Endpoints
-	mux.HandleFunc("/api/directory", publicHandler.GetDirectory)          // GET: Direktori Kontak Bantuan
+	mux.HandleFunc("/api/directory", publicHandler.GetDirectory) // GET: Direktori Kontak Bantuan
+	mux.HandleFunc("GET /api/universities", universityHandler.GetUniversities)
+	mux.HandleFunc("POST /api/universities/applications",
+		middleware.RequireRole("pelapor", "saksi")(universityHandler.CreateApplication))
 	mux.HandleFunc("/api/reports/create", reportHandler.CreateReport)     // POST: Buat Laporan Baru (Tamu/Login)
 	mux.HandleFunc("/api/reports/track", reportHandler.TrackStatus)       // POST: Cek Status Laporan via Kode Kasus + PIN
 	mux.HandleFunc("/api/reports/my-reports", reportHandler.GetMyReports) // GET: Riwayat Seluruh Laporan Milik Akun Login
 	mux.HandleFunc("DELETE /api/reports/delete", reportHandler.DeleteReport)
 	mux.HandleFunc("/api/auth/register", authHandler.Register) // POST: Registrasi Akun Pelapor Baru (Opsional)
 	mux.HandleFunc("/api/auth/login", authHandler.Login)       // POST: Login Pengguna / Satgas
+	mux.HandleFunc("PUT /api/auth/university",
+		middleware.RequireRole("pelapor", "saksi")(authHandler.UpdateUniversity))
 	mux.HandleFunc("/api/vault/upload", vaultHandler.UploadPreReportEvidence)
 	mux.HandleFunc("/api/chat/messages", chatHandler.GetMessages)
 	mux.HandleFunc("/api/chat/send", chatHandler.SendMessage)
@@ -83,6 +89,18 @@ func New() (*App, error) {
 		middleware.RequireRole("super_admin")(adminHandler.ToggleUser))
 	mux.HandleFunc("GET /api/admin/stats",
 		middleware.RequireRole("super_admin")(adminHandler.GetStats))
+	mux.HandleFunc("GET /api/admin/universities",
+		middleware.RequireRole("super_admin")(universityHandler.GetAdminUniversities))
+	mux.HandleFunc("POST /api/admin/universities",
+		middleware.RequireRole("super_admin")(universityHandler.CreateUniversity))
+	mux.HandleFunc("GET /api/admin/university-applications",
+		middleware.RequireRole("super_admin")(universityHandler.GetApplications))
+	mux.HandleFunc("POST /api/admin/university-applications/{id}/review",
+		middleware.RequireRole("super_admin")(universityHandler.ReviewApplication))
+	mux.HandleFunc("PUT /api/admin/reports/{case_code}/university",
+		middleware.RequireRole("super_admin")(universityHandler.AssignLegacyReport))
+	mux.HandleFunc("PUT /api/admin/users/{id}/university",
+		middleware.RequireRole("super_admin")(adminHandler.SetSatgasUniversity))
 	mux.HandleFunc("POST /api/admin/directory",
 		middleware.RequireRole("super_admin")(adminHandler.CreateDirectoryItem))
 	mux.HandleFunc("PUT /api/admin/directory/{id}",

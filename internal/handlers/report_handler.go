@@ -44,6 +44,28 @@ func (h *ReportHandler) CreateReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	universityID := strings.TrimSpace(r.FormValue("university_id"))
+	claims := middleware.GetClaims(r)
+	if claims != nil {
+		user, err := h.store.GetUserByID(claims.UserID)
+		if err != nil {
+			http.Error(w, "Sesi akun belum dapat diverifikasi. Silakan login kembali atau lanjutkan sebagai tamu.", http.StatusUnauthorized)
+			return
+		}
+		if user.UniversityID != "" {
+			if universityID != "" && universityID != user.UniversityID {
+				http.Error(w, "Laporan menggunakan universitas yang terhubung ke akun Anda.", http.StatusBadRequest)
+				return
+			}
+			universityID = user.UniversityID
+		}
+	}
+	university, err := h.store.GetUniversityByID(universityID, true)
+	if err != nil {
+		http.Error(w, "Silakan pilih universitas aktif sebelum mengirim laporan.", http.StatusBadRequest)
+		return
+	}
+
 	// 2. Generate Case Code & PIN
 	caseCode, err := security.GenerateCaseCode()
 	if err != nil {
@@ -57,6 +79,7 @@ func (h *ReportHandler) CreateReport(w http.ResponseWriter, r *http.Request) {
 	report := &models.Report{
 		ID:                  security.GenerateID("rpt"),
 		CaseCode:            caseCode,
+		UniversityID:        university.ID,
 		PINHash:             pinHash,
 		ReporterType:        r.FormValue("reporter_type"),
 		WitnessRelation:     r.FormValue("witness_relation"),
@@ -82,7 +105,7 @@ func (h *ReportHandler) CreateReport(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Tangani "Riwayat Laporan Saya" jika pengguna login
-	if claims := middleware.GetClaims(r); claims != nil {
+	if claims != nil {
 		report.ReporterAccountHash = security.HashAccountForProtectedReport(claims.UserID, h.cfg.AccountHashSalt)
 	}
 

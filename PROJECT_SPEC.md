@@ -1,6 +1,6 @@
 # Spesifikasi dan Status Implementasi Ruang Aman
 
-Status audit: **23 November 2026**
+Status audit: **25 November 2026**
 
 Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi bukti, triase risiko, chat terikat kasus, dan manajemen penanganan kekerasan seksual di kampus.
 
@@ -19,9 +19,12 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 |---|---|---|---|
 | Health Check | `GET /` | Selesai | Status server dan versi. |
 | Direktori Bantuan | `GET /api/directory?category=&city=` | Selesai | Filter kategori/kota opsional. |
+| Universitas | `GET /api/universities` | Selesai | Publik; hanya universitas aktif yang telah disetujui. |
+| Pengajuan Universitas | `POST /api/universities/applications` | Selesai | JWT pelapor/saksi; pengajuan oleh akun kampus yang sudah login. |
 | Registrasi | `POST /api/auth/register` | Selesai | Opsional; menghasilkan JWT. |
 | Login | `POST /api/auth/login` | Selesai | Mendukung role pelapor, saksi, satgas, super_admin. |
-| Buat Laporan | `POST /api/reports/create` | Selesai | `multipart/form-data`; meliputi laporan, bukti, vault key, dan triase. |
+| Pilih Universitas Akun | `PUT /api/auth/university` | Selesai | JWT pelapor/saksi; mengatur universitas untuk laporan berikutnya. |
+| Buat Laporan | `POST /api/reports/create` | Selesai | `multipart/form-data`; wajib memilih universitas; akun terafiliasi otomatis memakai universitas akunnya. |
 | Pelacakan | `POST /api/reports/track` | Selesai | Membutuhkan kode kasus dan PIN; anti brute-force. |
 | Riwayat Saya | `GET /api/reports/my-reports` | Selesai | JWT; daftar berdasarkan pengenal akun HMAC. |
 | Hapus Laporan | `DELETE /api/reports/delete` | Selesai | Membutuhkan kode kasus dan PIN; menghapus laporan serta relasinya. |
@@ -40,6 +43,10 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 | Admin - Buat Pengguna | `POST /api/admin/users` | Selesai | Tambah akun Satgas/Super Admin/Pelapor/Saksi; JWT `super_admin`. |
 | Admin - Toggle Pengguna | `POST /api/admin/users/toggle` | Selesai | Aktif/nonaktif akun; JWT `super_admin`. |
 | Admin - Statistik | `GET /api/admin/stats` | Selesai | Statistik agregat tanpa data pribadi. |
+| Admin - Universitas | `GET /api/admin/universities`, `POST /api/admin/universities` | Selesai | Daftar dan tambah universitas; JWT `super_admin`. |
+| Admin - Pengajuan Universitas | `GET /api/admin/university-applications`, `POST /api/admin/university-applications/{id}/review` | Selesai | Tinjau pengajuan; persetujuan membuat universitas dan mengafiliasikan pemohon sebagai Satgas. |
+| Admin - Afiliasi Satgas | `PUT /api/admin/users/{id}/university` | Selesai | Menetapkan universitas aktif bagi akun Satgas lama; JWT `super_admin`. |
+| Admin - Migrasi Laporan Lama | `PUT /api/admin/reports/{case_code}/university` | Selesai | Menautkan laporan lama yang belum beruniversitas; laporan yang sudah tertaut tidak dapat dipindah lewat endpoint ini. |
 | Admin - Buat Direktori | `POST /api/admin/directory` | Selesai | JWT `super_admin`. |
 | Admin - Ubah Direktori | `PUT /api/admin/directory/{id}` | Selesai | JWT `super_admin`. |
 | Admin - Hapus Direktori | `DELETE /api/admin/directory/{id}` | Selesai | JWT `super_admin`. |
@@ -63,8 +70,10 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 
 - `pelapor`: akses riwayat akun dan laporan teridentifikasi milik akun.
 - `saksi`: dapat membuat laporan dengan relasi saksi.
-- `satgas`: akses `/api/satgas/*`.
+- `satgas`: wajib memiliki `university_id`; hanya dapat melihat dan menangani laporan dari universitas afiliasinya.
 - `super_admin`: akses `/api/satgas/*` dan seluruh `/api/admin/*`.
+- Tamu memilih universitas pada saat membuat laporan. Akun pelapor/saksi dapat memilih universitas; bila telah terafiliasi, laporan otomatis menggunakan universitas akun.
+- Pengajuan universitas hanya dapat dikirim oleh akun pelapor/saksi yang login. Persetujuan Super Admin membuat universitas dan menaikkan akun pemohon menjadi Satgas universitas tersebut; penolakan tidak mengubah role pemohon.
 
 Token menggunakan header `Authorization: Bearer <jwt>`, masa berlaku 48 jam.
 

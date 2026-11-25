@@ -15,7 +15,7 @@ Ruang Aman adalah backend REST API untuk pelaporan, pendampingan, dokumentasi, t
 
 Repository ini khusus untuk **backend API Go**. Jangan mengerjakan frontend UI, PWA, atau komponen klien dalam repository ini.
 
-Status audit implementasi: **23 November 2026**.
+Status audit implementasi: **25 November 2026**.
 
 ## 2. Prinsip Wajib
 
@@ -59,8 +59,11 @@ Seluruh endpoint berikut telah terdaftar pada router `internal/app/app.go`:
 |---|---|---|
 | GET | `/` | Publik |
 | GET | `/api/directory` | Publik |
+| GET | `/api/universities` | Publik; universitas aktif |
+| POST | `/api/universities/applications` | JWT pelapor/saksi |
 | POST | `/api/auth/register` | Publik |
 | POST | `/api/auth/login` | Publik |
+| PUT | `/api/auth/university` | JWT pelapor/saksi |
 | POST | `/api/reports/create` | Publik atau JWT |
 | POST | `/api/reports/track` | Kode kasus + PIN |
 | GET | `/api/reports/my-reports` | JWT pengguna |
@@ -80,6 +83,12 @@ Seluruh endpoint berikut telah terdaftar pada router `internal/app/app.go`:
 | POST | `/api/admin/users` | JWT `super_admin` |
 | POST | `/api/admin/users/toggle` | JWT `super_admin` |
 | GET | `/api/admin/stats` | JWT `super_admin` |
+| GET | `/api/admin/universities` | JWT `super_admin` |
+| POST | `/api/admin/universities` | JWT `super_admin` |
+| GET | `/api/admin/university-applications` | JWT `super_admin` |
+| POST | `/api/admin/university-applications/{id}/review` | JWT `super_admin` |
+| PUT | `/api/admin/users/{id}/university` | JWT `super_admin`; khusus akun Satgas |
+| PUT | `/api/admin/reports/{case_code}/university` | JWT `super_admin`; hanya laporan lama tanpa universitas |
 | POST | `/api/admin/directory` | JWT `super_admin` |
 | PUT | `/api/admin/directory/{id}` | JWT `super_admin` |
 | DELETE | `/api/admin/directory/{id}` | JWT `super_admin` |
@@ -105,6 +114,9 @@ Fitur-fitur baru atau perubahan route harus diperbarui pada `PROJECT_SPEC.md`, `
 
 - Lindungi seluruh `/api/satgas/*` dengan role `satgas` atau `super_admin`.
 - Lindungi seluruh `/api/admin/*` dengan role `super_admin`.
+- Satgas harus memiliki afiliasi `university_id` dan hanya boleh mengakses laporan universitas tersebut; Super Admin dapat mengakses lintas universitas.
+- Tamu harus menentukan universitas saat membuat laporan. Akun pelapor/saksi dapat memilih universitas; afiliasi akun otomatis dipakai untuk laporan.
+- Permohonan penambahan universitas diajukan akun pelapor/saksi yang login. Persetujuan Super Admin membuat universitas dan menjadikan pemohon Satgas universitas tersebut.
 - Jangan hanya mengandalkan route publik untuk otorisasi detail kasus.
 - Validasi kredensial kode kasus/PIN untuk akses pelapor pada track, hapus, dan chat.
 
