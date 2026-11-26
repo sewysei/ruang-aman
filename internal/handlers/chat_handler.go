@@ -2,10 +2,13 @@ package handlers
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"strings"
+	"sync"
+	"time"
 
 	"ruangaman/internal/cloudinary"
 	"ruangaman/internal/database"
@@ -14,11 +17,59 @@ import (
 	"ruangaman/internal/security"
 )
 
+type ChatHub struct {
+	mu          sync.RWMutex
+	subscribers map[string]map[chan models.ChatMessage]struct{}
+}
+
+func newChatHub() *ChatHub {
+	return &ChatHub{
+		subscribers: make(map[string]map[chan models.ChatMessage]struct{}),
+	}
+}
+
+func (h *ChatHub) Subscribe(caseCode string) chan models.ChatMessage {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	ch := make(chan models.ChatMessage, 10)
+	if _, ok := h.subscribers[caseCode]; !ok {
+		h.subscribers[caseCode] = make(map[chan models.ChatMessage]struct{})
+	}
+	h.subscribers[caseCode][ch] = struct{}{}
+	return ch
+}
+
+func (h *ChatHub) Unsubscribe(caseCode string, ch chan models.ChatMessage) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if subs, ok := h.subscribers[caseCode]; ok {
+		delete(subs, ch)
+		close(ch)
+		if len(subs) == 0 {
+			delete(h.subscribers, caseCode)
+		}
+	}
+}
+
+func (h *ChatHub) Broadcast(caseCode string, msg models.ChatMessage) {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	if subs, ok := h.subscribers[caseCode]; ok {
+		for ch := range subs {
+			select {
+			case ch <- msg:
+			default:
+			}
+		}
+	}
+}
+
 type ChatHandler struct {
 	store           *database.Store
 	accountHashSalt string
 	limiter         *security.CasePINRateLimiter
 	cloudinary      *cloudinary.Service
+	hub             *ChatHub
 }
 
 func NewChatHandler(store *database.Store, accountHashSalt string, cld *cloudinary.Service) *ChatHandler {
@@ -27,6 +78,7 @@ func NewChatHandler(store *database.Store, accountHashSalt string, cld *cloudina
 		accountHashSalt: accountHashSalt,
 		limiter:         security.NewCasePINRateLimiter(),
 		cloudinary:      cld,
+		hub:             newChatHub(),
 	}
 }
 
@@ -93,7 +145,7 @@ func (h *ChatHandler) GetMessages(w http.ResponseWriter, r *http.Request) {
 	caseCode := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("case_code")))
 	pin := strings.TrimSpace(r.URL.Query().Get("pin"))
 
-	authorized, _, _ := h.verifyChatAuth(r, caseCode, pin)
+	authorized, role, _ := h.verifyChatAuth(r, caseCode, pin)
 	if !authorized {
 		writeChatError(w, http.StatusUnauthorized, "Akses chat tidak dapat diverifikasi. Silakan periksa Kode Kasus dan PIN atau sesi login Anda.")
 		return
@@ -105,8 +157,46 @@ func (h *ChatHandler) GetMessages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Tandai otomatis pesan dari lawan bicara sebagai terbaca
+	_, _ = h.store.MarkChatMessagesRead(caseCode, role)
+
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": msgs})
+}
+
+// MarkAsRead menandai pesan-pesan dalam kasus sebagai terbaca secara eksplisit
+func (h *ChatHandler) MarkAsRead(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeChatError(w, http.StatusMethodNotAllowed, "Metode tidak diizinkan.")
+		return
+	}
+
+	var req struct {
+		CaseCode string `json:"case_code"`
+		PIN      string `json:"pin"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&req)
+	caseCode := strings.ToUpper(strings.TrimSpace(req.CaseCode))
+	pin := strings.TrimSpace(req.PIN)
+
+	authorized, role, _ := h.verifyChatAuth(r, caseCode, pin)
+	if !authorized {
+		writeChatError(w, http.StatusUnauthorized, "Akses chat tidak dapat diverifikasi.")
+		return
+	}
+
+	count, err := h.store.MarkChatMessagesRead(caseCode, role)
+	if err != nil {
+		writeChatError(w, http.StatusInternalServerError, "Gagal memperbarui status terbaca.")
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"success":      true,
+		"marked_count": count,
+		"message":      "Pesan berhasil ditandai sebagai terbaca.",
+	})
 }
 
 func firstChatAttachmentFile(r *http.Request) (multipart.File, *multipart.FileHeader, error) {
@@ -117,20 +207,6 @@ func firstChatAttachmentFile(r *http.Request) (multipart.File, *multipart.FileHe
 		}
 	}
 	return nil, nil, http.ErrMissingFile
-}
-
-func detectChatMimeType(fileBytes []byte, header *multipart.FileHeader) string {
-	sample := fileBytes
-	if len(sample) > 512 {
-		sample = sample[:512]
-	}
-	detected := http.DetectContentType(sample)
-	if detected == "application/octet-stream" && header != nil {
-		if ct := strings.TrimSpace(header.Header.Get("Content-Type")); ct != "" {
-			return ct
-		}
-	}
-	return detected
 }
 
 func (h *ChatHandler) SendMessage(w http.ResponseWriter, r *http.Request) {
@@ -181,6 +257,12 @@ func (h *ChatHandler) SendMessage(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 
+			mimeType, vErr := security.ValidateEvidenceFile(fileBytes, fileHeader.Filename)
+			if vErr != nil {
+				writeChatError(w, http.StatusBadRequest, vErr.Error())
+				return
+			}
+
 			upRes, upErr := h.cloudinary.UploadFile(fileBytes, fileHeader.Filename)
 			if upErr != nil {
 				writeChatError(w, http.StatusInternalServerError, "Lampiran belum dapat diunggah saat ini. Silakan coba kembali.")
@@ -189,31 +271,45 @@ func (h *ChatHandler) SendMessage(w http.ResponseWriter, r *http.Request) {
 
 			msg.AttachmentURL = upRes.SecureURL
 			msg.AttachmentName = fileHeader.Filename
-			msg.AttachmentMimeType = detectChatMimeType(fileBytes, fileHeader)
+			msg.AttachmentMimeType = mimeType
 			msg.AttachmentSize = upRes.Bytes
 			msg.AttachmentSHA256 = security.ComputeSHA256(fileBytes)
 			msg.StorageProvider = upRes.StorageProvider
-		} else if vaultKey := strings.TrimSpace(r.FormValue("vault_key")); vaultKey != "" {
-			if ef, vErr := h.store.GetEvidenceByVaultKey(vaultKey); vErr == nil {
-				msg.AttachmentURL = ef.FileURL
-				msg.AttachmentName = ef.FileName
-				msg.AttachmentMimeType = ef.MimeType
-				msg.AttachmentSize = ef.FileSize
-				msg.AttachmentSHA256 = ef.SHA256Hash
-				msg.StorageProvider = ef.StorageProvider
+		} else {
+			vaultKeys := security.ExtractVaultKeys(r.FormValue("vault_key"), r.FormValue("vault_keys"))
+			for _, vk := range vaultKeys {
+				claimed, _ := h.store.ClaimVaultFiles(vk, caseCode)
+				if msg.AttachmentURL == "" && len(claimed) > 0 {
+					msg.AttachmentURL = claimed[0].FileURL
+					msg.AttachmentName = claimed[0].FileName
+					msg.AttachmentMimeType = claimed[0].MimeType
+					msg.AttachmentSize = claimed[0].FileSize
+					msg.AttachmentSHA256 = claimed[0].SHA256Hash
+					msg.StorageProvider = claimed[0].StorageProvider
+				} else if msg.AttachmentURL == "" {
+					if ef, vErr := h.store.GetEvidenceByVaultKey(vk); vErr == nil {
+						msg.AttachmentURL = ef.FileURL
+						msg.AttachmentName = ef.FileName
+						msg.AttachmentMimeType = ef.MimeType
+						msg.AttachmentSize = ef.FileSize
+						msg.AttachmentSHA256 = ef.SHA256Hash
+						msg.StorageProvider = ef.StorageProvider
+					}
+				}
 			}
 		}
 	} else {
 		var req struct {
-			CaseCode           string `json:"case_code"`
-			PIN                string `json:"pin"`
-			Message            string `json:"message"`
-			VaultKey           string `json:"vault_key"`
-			AttachmentURL      string `json:"attachment_url"`
-			AttachmentName     string `json:"attachment_name"`
-			AttachmentMimeType string `json:"attachment_mime_type"`
-			AttachmentSize     int64  `json:"attachment_size"`
-			AttachmentSHA256   string `json:"attachment_sha256"`
+			CaseCode           string      `json:"case_code"`
+			PIN                string      `json:"pin"`
+			Message            string      `json:"message"`
+			VaultKey           string      `json:"vault_key"`
+			VaultKeys          interface{} `json:"vault_keys"`
+			AttachmentURL      string      `json:"attachment_url"`
+			AttachmentName     string      `json:"attachment_name"`
+			AttachmentMimeType string      `json:"attachment_mime_type"`
+			AttachmentSize     int64       `json:"attachment_size"`
+			AttachmentSHA256   string      `json:"attachment_sha256"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			writeChatError(w, http.StatusBadRequest, "Format pesan belum dapat dibaca. Silakan periksa kembali.")
@@ -236,14 +332,41 @@ func (h *ChatHandler) SendMessage(w http.ResponseWriter, r *http.Request) {
 		msg.AttachmentSize = req.AttachmentSize
 		msg.AttachmentSHA256 = strings.TrimSpace(req.AttachmentSHA256)
 
-		if msg.AttachmentURL == "" && strings.TrimSpace(req.VaultKey) != "" {
-			if ef, err := h.store.GetEvidenceByVaultKey(req.VaultKey); err == nil {
-				msg.AttachmentURL = ef.FileURL
-				msg.AttachmentName = ef.FileName
-				msg.AttachmentMimeType = ef.MimeType
-				msg.AttachmentSize = ef.FileSize
-				msg.AttachmentSHA256 = ef.SHA256Hash
-				msg.StorageProvider = ef.StorageProvider
+		var allVaultKeys []string
+		if strings.TrimSpace(req.VaultKey) != "" {
+			allVaultKeys = append(allVaultKeys, strings.TrimSpace(req.VaultKey))
+		}
+		if req.VaultKeys != nil {
+			switch v := req.VaultKeys.(type) {
+			case string:
+				allVaultKeys = append(allVaultKeys, security.ExtractVaultKeys("", v)...)
+			case []interface{}:
+				for _, item := range v {
+					if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
+						allVaultKeys = append(allVaultKeys, strings.TrimSpace(s))
+					}
+				}
+			}
+		}
+
+		for _, vk := range allVaultKeys {
+			claimed, _ := h.store.ClaimVaultFiles(vk, caseCode)
+			if msg.AttachmentURL == "" && len(claimed) > 0 {
+				msg.AttachmentURL = claimed[0].FileURL
+				msg.AttachmentName = claimed[0].FileName
+				msg.AttachmentMimeType = claimed[0].MimeType
+				msg.AttachmentSize = claimed[0].FileSize
+				msg.AttachmentSHA256 = claimed[0].SHA256Hash
+				msg.StorageProvider = claimed[0].StorageProvider
+			} else if msg.AttachmentURL == "" {
+				if ef, err := h.store.GetEvidenceByVaultKey(vk); err == nil {
+					msg.AttachmentURL = ef.FileURL
+					msg.AttachmentName = ef.FileName
+					msg.AttachmentMimeType = ef.MimeType
+					msg.AttachmentSize = ef.FileSize
+					msg.AttachmentSHA256 = ef.SHA256Hash
+					msg.StorageProvider = ef.StorageProvider
+				}
 			}
 		}
 	}
@@ -262,6 +385,59 @@ func (h *ChatHandler) SendMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.hub.Broadcast(msg.CaseCode, *msg)
+
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": msg})
+}
+
+// StreamMessages menyediakan transport Server-Sent Events (SSE) untuk pesan chat real-time
+func (h *ChatHandler) StreamMessages(w http.ResponseWriter, r *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		writeChatError(w, http.StatusInternalServerError, "Streaming SSE tidak didukung oleh lingkungan server ini.")
+		return
+	}
+
+	caseCode := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("case_code")))
+	pin := strings.TrimSpace(r.URL.Query().Get("pin"))
+
+	authorized, _, _ := h.verifyChatAuth(r, caseCode, pin)
+	if !authorized {
+		writeChatError(w, http.StatusUnauthorized, "Akses chat tidak dapat diverifikasi. Silakan periksa Kode Kasus dan PIN atau sesi login Anda.")
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Accel-Buffering", "no")
+
+	fmt.Fprintf(w, "event: connected\ndata: {\"status\":\"connected\",\"case_code\":\"%s\"}\n\n", caseCode)
+	flusher.Flush()
+
+	msgChan := h.hub.Subscribe(caseCode)
+	defer h.hub.Unsubscribe(caseCode, msgChan)
+
+	ticker := time.NewTicker(20 * time.Second)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case msg, ok := <-msgChan:
+			if !ok {
+				return
+			}
+			data, err := json.Marshal(msg)
+			if err == nil {
+				fmt.Fprintf(w, "event: message\ndata: %s\n\n", string(data))
+				flusher.Flush()
+			}
+		case <-ticker.C:
+			fmt.Fprintf(w, ": keep-alive\n\n")
+			flusher.Flush()
+		}
+	}
 }

@@ -37,6 +37,7 @@ type User struct {
 	IsActive              bool   `json:"is_active"`
 	DisguisedNotification bool   `json:"disguised_notification"`
 	HistoryLockPINSet     bool   `json:"history_lock_pin_set"`
+	HistoryLockPINHash    string `json:"-"`
 	CreatedAt             string `json:"created_at"`
 }
 
@@ -105,6 +106,15 @@ type EvidenceFile struct {
 	StorageProvider    string `json:"storage_provider"` // "cloudinary" atau "local_fallback"
 }
 
+type OrphanFile struct {
+	ID                 string `json:"id"`
+	StorageProvider    string `json:"storage_provider"`
+	CloudinaryPublicID string `json:"cloudinary_public_id"`
+	Reason             string `json:"reason"`
+	CreatedAtISO       string `json:"created_at_iso"`
+	Status             string `json:"status"` // "pending", "purged"
+}
+
 type StatusHistoryItem struct {
 	ID           string `json:"id"`
 	CaseCode     string `json:"case_code"`
@@ -136,6 +146,8 @@ type ChatMessage struct {
 	AttachmentSHA256   string `json:"attachment_sha256,omitempty"`
 	StorageProvider    string `json:"storage_provider,omitempty"`
 	DisguisedTitle     string `json:"disguised_title"` // Notifikasi netral tersamar
+	IsRead             bool   `json:"is_read"`
+	ReadAtISO          string `json:"read_at_iso,omitempty"`
 	CreatedAtISO       string `json:"created_at_iso"`
 }
 

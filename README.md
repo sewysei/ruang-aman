@@ -49,24 +49,31 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 | GET | `/api/universities` | Publik; universitas aktif |
 | GET | `/api/universities/applications/template` | Publik; unduh template DOCX |
 | POST | `/api/universities/applications` | Publik; data kampus + akun admin + dokumen bertanda tangan |
-| POST | `/api/auth/register` | Publik |
+| POST | `/api/auth/register` | Publik (seluruh field wajib tervalidasi) |
 | POST | `/api/auth/login` | Publik |
+| POST | `/api/auth/profile/history-lock` | JWT pengguna; atur / hapus PIN kunci riwayat |
 | PUT | `/api/auth/university` | JWT pelapor/saksi |
-| POST | `/api/reports/create` | Publik atau JWT |
+| POST | `/api/reports/create` | Publik atau JWT; dukungan `location_id` & multi `vault_keys` |
 | POST | `/api/reports/track` | Kode kasus + PIN |
-| GET | `/api/reports/my-reports` | JWT pelapor |
+| GET | `/api/reports/my-reports` | JWT pelapor (terproteksi HTTP 423 jika kunci riwayat aktif) |
+| POST | `/api/reports/my-reports/unlock` | JWT pelapor; buka kunci riwayat laporan via PIN |
 | DELETE | `/api/reports/delete` | Kode kasus + PIN |
-| POST | `/api/vault/upload` | Publik |
-| GET | `/api/chat/messages?case_code=&pin=` | JWT pemilik laporan atau kode kasus+PIN; JWT Satgas |
-| POST | `/api/chat/send` | JWT pemilik laporan atau kode kasus+PIN; JWT Satgas |
+| POST | `/api/vault/upload` | Publik; dengan validasi MIME & ekstensi |
+| GET | `/api/chat/messages?case_code=&pin=` | JWT pemilik laporan atau kode kasus+PIN; JWT Satgas (read receipts otomatis) |
+| POST | `/api/chat/send` | JWT pemilik laporan atau kode kasus+PIN; JWT Satgas; multi `vault_keys` & notifikasi tersamar |
+| POST | `/api/chat/read` | Kode kasus+PIN atau JWT; tandai pesan terbaca |
+| GET | `/api/chat/stream?case_code=&pin=` | Kode kasus+PIN atau JWT; streaming pesan SSE real-time |
 | GET | `/api/articles?category=` | Publik |
 | GET | `/api/articles/{id}` | Publik |
 | GET | `/api/public/education?category=` | Publik |
 | GET | `/api/public/heatmap?university_id=&k=5` | Publik; agregasi lokasi kejadian k-anonymity |
-| GET | `/api/satgas/reports?status=&priority=&category=` | JWT `satgas` atau `super_admin` |
+| GET | `/api/satgas/reports?page=&limit=&search=` | JWT `satgas` atau `super_admin`; filter, pencarian, & paginasi |
+| GET | `/api/satgas/reports/export?year=` | JWT `satgas` atau `super_admin`; unduh CSV kepatuhan Kemendikbudristek |
 | GET | `/api/satgas/reports/{case_code}` | JWT `satgas` atau `super_admin` |
 | POST | `/api/satgas/reports/update-status` | JWT `satgas` atau `super_admin` |
 | POST | `/api/satgas/reports/notes` | JWT `satgas` atau `super_admin` |
+| GET | `/api/superadmin/audit/verify` | JWT `super_admin`; periksa integritas rantai hash tamper-proof |
+| POST | `/api/internal/cron/purge-vault?days=14` | Header `X-Cron-Secret` atau JWT `super_admin` |
 | GET | `/api/superadmin/users` | JWT `super_admin` |
 | POST | `/api/superadmin/users` | JWT `super_admin` |
 | POST | `/api/superadmin/users/toggle` | JWT `super_admin` |
@@ -91,6 +98,8 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 | POST | `/api/superadmin/articles` | JWT `super_admin` |
 | PUT | `/api/superadmin/articles/{id}` | JWT `super_admin` |
 | DELETE | `/api/superadmin/articles/{id}` | JWT `super_admin` |
+| GET | `/api/admin/university` | JWT `admin`; profil universitas sendiri |
+| GET | `/api/admin/universities/{id}` | JWT `admin`; profil universitas sendiri berdasarkan ID |
 | GET | `/api/admin/satgas` | JWT `admin`; Satgas universitas sendiri |
 | POST | `/api/admin/satgas` | JWT `admin`; tambah Satgas di universitas sendiri |
 | PUT | `/api/admin/satgas/{id}` | JWT `admin`; ubah Satgas universitas sendiri |

@@ -144,10 +144,10 @@ func (h *ReportHandler) CreateReport(w http.ResponseWriter, r *http.Request) {
 	report.PriorityLevel = priority
 	report.Status = models.StatusDiterima
 
-	// 5. Tangani Upload Bukti jika ada
-	vaultKey := strings.TrimSpace(r.FormValue("vault_key"))
-	if vaultKey != "" {
-		vaultFiles, err := h.store.ClaimVaultFiles(vaultKey, caseCode)
+	// 5. Tangani Upload Bukti jika ada (dukung banyak vault_keys sekaligus)
+	vaultKeys := security.ExtractVaultKeys(r.FormValue("vault_key"), r.FormValue("vault_keys"))
+	for _, vk := range vaultKeys {
+		vaultFiles, err := h.store.ClaimVaultFiles(vk, caseCode)
 		if err == nil {
 			report.EvidenceFiles = append(report.EvidenceFiles, vaultFiles...)
 		}
@@ -166,6 +166,12 @@ func (h *ReportHandler) CreateReport(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 
+		mimeType, vErr := security.ValidateEvidenceFile(fileBytes, fileHeader.Filename)
+		if vErr != nil {
+			// Lewati berkas berbahaya / tidak didukung demi keamanan sistem
+			continue
+		}
+
 		hashSHA256 := security.ComputeSHA256(fileBytes)
 		upRes, err := h.cloudinary.UploadFile(fileBytes, fileHeader.Filename)
 		if err == nil {
@@ -175,7 +181,7 @@ func (h *ReportHandler) CreateReport(w http.ResponseWriter, r *http.Request) {
 				FileName:           fileHeader.Filename,
 				FileURL:            upRes.SecureURL,
 				CloudinaryPublicID: upRes.PublicID,
-				MimeType:           http.DetectContentType(fileBytes[:512]),
+				MimeType:           mimeType,
 				FileSize:           upRes.Bytes,
 				SHA256Hash:         hashSHA256,
 				UploadedAtISO:      time.Now().UTC().Format(time.RFC3339),
@@ -266,7 +272,11 @@ func (h *ReportHandler) DeleteReport(w http.ResponseWriter, r *http.Request) {
 
 	h.limiter.Reset(req.CaseCode)
 	for _, evidence := range report.EvidenceFiles {
-		_ = h.cloudinary.DeleteFile(evidence.CloudinaryPublicID)
+		if evidence.CloudinaryPublicID != "" && h.cloudinary != nil {
+			if err := h.cloudinary.DeleteFile(evidence.CloudinaryPublicID); err != nil {
+				_ = h.store.RecordOrphanFile(evidence.CloudinaryPublicID, evidence.StorageProvider, "report_deletion_failed")
+			}
+		}
 	}
 
 	if err := h.store.DeleteReport(req.CaseCode); err != nil {
@@ -353,6 +363,50 @@ func (h *ReportHandler) GetMyReports(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	user, err := h.store.GetUserByID(claims.UserID)
+	if err != nil || !user.IsActive {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success": false,
+			"message": "Akun Anda saat ini dinonaktifkan atau tidak ditemukan.",
+		})
+		return
+	}
+
+	// Cek apakah akun memiliki proteksi Kunci Riwayat (History Lock)
+	if user.HistoryLockPINSet {
+		providedPIN := strings.TrimSpace(r.Header.Get("X-History-Lock-PIN"))
+		if providedPIN == "" {
+			providedPIN = strings.TrimSpace(r.URL.Query().Get("pin"))
+		}
+		if providedPIN == "" {
+			providedPIN = strings.TrimSpace(r.URL.Query().Get("history_lock_pin"))
+		}
+
+		if providedPIN == "" {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusLocked) // HTTP 423 Locked
+			json.NewEncoder(w).Encode(map[string]interface{}{
+				"success":        false,
+				"history_locked": true,
+				"message":        "Riwayat laporan terlindungi oleh Kunci Riwayat. Silakan masukkan PIN melalui endpoint /api/reports/my-reports/unlock atau sertakan header X-History-Lock-PIN.",
+			})
+			return
+		}
+
+		valid, _ := h.store.VerifyHistoryLockPIN(claims.UserID, providedPIN)
+		if !valid {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusUnauthorized)
+			json.NewEncoder(w).Encode(map[string]interface{}{
+				"success": false,
+				"message": "PIN Kunci Riwayat tidak cocok. Akses riwayat laporan ditolak.",
+			})
+			return
+		}
+	}
+
 	accountHash := security.HashAccountForProtectedReport(claims.UserID, h.cfg.AccountHashSalt)
 	reports, err := h.store.GetReportsByAccountHash(accountHash)
 	if err != nil {
@@ -365,5 +419,74 @@ func (h *ReportHandler) GetMyReports(w http.ResponseWriter, r *http.Request) {
 		"success": true,
 		"count":   len(reports),
 		"data":    reports,
+	})
+}
+
+// UnlockMyReports membuka kunci riwayat laporan menggunakan verifikasi PIN
+func (h *ReportHandler) UnlockMyReports(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	claims := middleware.GetClaims(r)
+	if claims == nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success": false,
+			"message": "Silakan login terlebih dahulu untuk membuka kunci riwayat.",
+		})
+		return
+	}
+
+	user, err := h.store.GetUserByID(claims.UserID)
+	if err != nil || !user.IsActive {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success": false,
+			"message": "Akun Anda saat ini dinonaktifkan atau tidak ditemukan.",
+		})
+		return
+	}
+
+	var req struct {
+		PIN            string `json:"pin"`
+		HistoryLockPIN string `json:"history_lock_pin"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&req)
+	pin := strings.TrimSpace(req.PIN)
+	if pin == "" {
+		pin = strings.TrimSpace(req.HistoryLockPIN)
+	}
+
+	if user.HistoryLockPINSet {
+		valid, _ := h.store.VerifyHistoryLockPIN(claims.UserID, pin)
+		if !valid {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusUnauthorized)
+			json.NewEncoder(w).Encode(map[string]interface{}{
+				"success": false,
+				"message": "PIN Kunci Riwayat salah. Silakan coba kembali.",
+			})
+			return
+		}
+	}
+
+	accountHash := security.HashAccountForProtectedReport(claims.UserID, h.cfg.AccountHashSalt)
+	reports, err := h.store.GetReportsByAccountHash(accountHash)
+	if err != nil {
+		http.Error(w, "Gagal mengambil riwayat laporan", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"success":  true,
+		"unlocked": true,
+		"count":    len(reports),
+		"data":     reports,
+		"message":  "Riwayat laporan berhasil dibuka.",
 	})
 }

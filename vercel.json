@@ -1,3 +1,9 @@
 {
-  "framework": "go"
+  "framework": "go",
+  "crons": [
+    {
+      "path": "/api/internal/cron/purge-vault",
+      "schedule": "0 2 * * *"
+    }
+  ]
 }

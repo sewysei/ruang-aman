@@ -78,6 +78,13 @@ func GetClaims(r *http.Request) *security.JWTClaims {
 	return nil
 }
 
+var userActiveChecker func(userID string) (bool, error)
+
+// SetUserActiveChecker mendaftarkan fungsi verifikasi keaktifan akun pengguna
+func SetUserActiveChecker(checker func(userID string) (bool, error)) {
+	userActiveChecker = checker
+}
+
 // RequireRole membatasi akses handler hanya untuk pengguna login dengan peran (RBAC) tertentu
 func RequireRole(allowedRoles ...string) func(http.HandlerFunc) http.HandlerFunc {
 	return func(next http.HandlerFunc) http.HandlerFunc {
@@ -91,6 +98,19 @@ func RequireRole(allowedRoles ...string) func(http.HandlerFunc) http.HandlerFunc
 					"message": "Sesi tidak ditemukan atau telah berakhir. Harap login terlebih dahulu.",
 				})
 				return
+			}
+
+			if userActiveChecker != nil {
+				active, err := userActiveChecker(claims.UserID)
+				if err != nil || !active {
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusForbidden)
+					json.NewEncoder(w).Encode(map[string]interface{}{
+						"success": false,
+						"message": "Akun Anda saat ini dinonaktifkan atau tidak ditemukan. Harap hubungi administrator.",
+					})
+					return
+				}
 			}
 
 			hasRole := false

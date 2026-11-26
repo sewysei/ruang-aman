@@ -11,6 +11,8 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -252,27 +254,44 @@ func VerifyJWT(tokenStr, secret string) (*JWTClaims, error) {
 	return &claims, nil
 }
 
-// CasePINRateLimiter mencegah brute-force pada Kode Kasus + PIN tanpa mencatat IP pelapor
+// CasePINRateLimiter mencegah brute-force pada Kode Kasus + PIN tanpa mencatat IP pelapor.
+// Mendukung Upstash Redis REST API untuk lingkungan serverless (Vercel) dan fallback in-memory lokal.
 type CasePINRateLimiter struct {
-	mu       sync.Mutex
-	attempts map[string][]time.Time
+	mu           sync.Mutex
+	attempts     map[string][]time.Time
+	upstashURL   string
+	upstashToken string
+	httpClient   *http.Client
 }
 
 func NewCasePINRateLimiter() *CasePINRateLimiter {
 	return &CasePINRateLimiter{
-		attempts: make(map[string][]time.Time),
+		attempts:     make(map[string][]time.Time),
+		upstashURL:   strings.TrimRight(os.Getenv("UPSTASH_REDIS_REST_URL"), "/"),
+		upstashToken: os.Getenv("UPSTASH_REDIS_REST_TOKEN"),
+		httpClient:   &http.Client{Timeout: 3 * time.Second},
 	}
 }
 
 func (r *CasePINRateLimiter) Allow(caseCode string) bool {
+	key := "rl_case:" + strings.ToUpper(strings.TrimSpace(caseCode))
+
+	// Jika Upstash Redis dikonfigurasi, gunakan Redis terdistribusi
+	if r.upstashURL != "" && r.upstashToken != "" {
+		if allowed, ok := r.allowUpstash(key); ok {
+			return allowed
+		}
+	}
+
+	// Fallback ke penyimpanan memori lokal
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	key := strings.ToUpper(strings.TrimSpace(caseCode))
+	rawKey := strings.ToUpper(strings.TrimSpace(caseCode))
 	now := time.Now()
 	windowStart := now.Add(-5 * time.Minute)
 
-	history := r.attempts[key]
+	history := r.attempts[rawKey]
 	var valid []time.Time
 	for _, t := range history {
 		if t.After(windowStart) {
@@ -281,17 +300,66 @@ func (r *CasePINRateLimiter) Allow(caseCode string) bool {
 	}
 
 	if len(valid) >= 8 {
-		r.attempts[key] = valid
+		r.attempts[rawKey] = valid
 		return false
 	}
 
 	valid = append(valid, now)
-	r.attempts[key] = valid
+	r.attempts[rawKey] = valid
 	return true
 }
 
+func (r *CasePINRateLimiter) allowUpstash(key string) (bool, bool) {
+	// Endpoint pipeline Upstash: INCR dan EXPIRE jika baru
+	reqURL := fmt.Sprintf("%s/incr/%s", r.upstashURL, key)
+	req, err := http.NewRequest(http.MethodPost, reqURL, nil)
+	if err != nil {
+		return true, false
+	}
+	req.Header.Set("Authorization", "Bearer "+r.upstashToken)
+
+	resp, err := r.httpClient.Do(req)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		return true, false // Fallback ke memori jika jaringan bermasalah
+	}
+	defer resp.Body.Close()
+
+	var result struct {
+		Result int `json:"result"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return true, false
+	}
+
+	// Jika ini percobaan pertama, atur TTL 300 detik (5 menit)
+	if result.Result == 1 {
+		expURL := fmt.Sprintf("%s/expire/%s/300", r.upstashURL, key)
+		if expReq, err := http.NewRequest(http.MethodPost, expURL, nil); err == nil {
+			expReq.Header.Set("Authorization", "Bearer "+r.upstashToken)
+			if expResp, err := r.httpClient.Do(expReq); err == nil {
+				_ = expResp.Body.Close()
+			}
+		}
+	}
+
+	return result.Result <= 8, true
+}
+
 func (r *CasePINRateLimiter) Reset(caseCode string) {
+	rawKey := strings.ToUpper(strings.TrimSpace(caseCode))
+	key := "rl_case:" + rawKey
+
+	if r.upstashURL != "" && r.upstashToken != "" {
+		delURL := fmt.Sprintf("%s/del/%s", r.upstashURL, key)
+		if req, err := http.NewRequest(http.MethodPost, delURL, nil); err == nil {
+			req.Header.Set("Authorization", "Bearer "+r.upstashToken)
+			if resp, err := r.httpClient.Do(req); err == nil {
+				_ = resp.Body.Close()
+			}
+		}
+	}
+
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	delete(r.attempts, strings.ToUpper(strings.TrimSpace(caseCode)))
+	delete(r.attempts, rawKey)
 }

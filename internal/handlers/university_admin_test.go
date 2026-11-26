@@ -290,3 +290,79 @@ func TestUniversityApplicationDocumentDownload(t *testing.T) {
 		t.Fatalf("expected status 401 for unauthenticated request, got %d", resNoAuth.Code)
 	}
 }
+
+func TestAdminGetUniversityProfile(t *testing.T) {
+	cfg := &config.Config{JWTSecret: "test-secret-univ-admin"}
+	store, err := database.NewStore(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	uniA := &models.University{Name: "Universitas Alpha", IsActive: true}
+	if err := store.CreateUniversity(uniA); err != nil {
+		t.Fatal(err)
+	}
+	uniB := &models.University{Name: "Universitas Beta", IsActive: true}
+	if err := store.CreateUniversity(uniB); err != nil {
+		t.Fatal(err)
+	}
+
+	adminA := &models.User{
+		Username: "admin_alpha", DisplayName: "Admin Alpha",
+		Role: models.RoleAdmin, UniversityID: uniA.ID, IsActive: true,
+	}
+	if err := store.CreateUser(adminA); err != nil {
+		t.Fatal(err)
+	}
+	tokenA, _ := security.GenerateJWT(adminA.ID, adminA.Username, adminA.DisplayName, adminA.Role, cfg.JWTSecret, 24*time.Hour)
+
+	adminHandler := NewAdminHandler(store)
+	secured := middleware.OptionalAuthMiddleware(cfg.JWTSecret,
+		middleware.RequireRole(models.RoleAdmin)(http.HandlerFunc(adminHandler.GetUniversity)))
+
+	// 1. Admin A akses via GET /api/admin/universities/{id} dengan ID universitasnya sendiri -> 200 OK
+	reqA := httptest.NewRequest(http.MethodGet, "/api/admin/universities/"+uniA.ID, nil)
+	reqA.SetPathValue("id", uniA.ID)
+	reqA.Header.Set("Authorization", "Bearer "+tokenA)
+	recA := httptest.NewRecorder()
+	secured.ServeHTTP(recA, reqA)
+	if recA.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d: %s", recA.Code, recA.Body.String())
+	}
+	var resA struct {
+		Success bool              `json:"success"`
+		Data    models.University `json:"data"`
+	}
+	json.NewDecoder(recA.Body).Decode(&resA)
+	if resA.Data.ID != uniA.ID || resA.Data.Name != uniA.Name {
+		t.Fatalf("expected university data %s, got %+v", uniA.Name, resA.Data)
+	}
+
+	// 2. Admin A akses via GET /api/admin/university (tanpa ID) -> 200 OK
+	reqNoID := httptest.NewRequest(http.MethodGet, "/api/admin/university", nil)
+	reqNoID.Header.Set("Authorization", "Bearer "+tokenA)
+	recNoID := httptest.NewRecorder()
+	secured.ServeHTTP(recNoID, reqNoID)
+	if recNoID.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK without ID, got %d: %s", recNoID.Code, recNoID.Body.String())
+	}
+
+	// 3. Admin A mencoba akses universitas lain (uniB) -> 403 Forbidden
+	reqCross := httptest.NewRequest(http.MethodGet, "/api/admin/universities/"+uniB.ID, nil)
+	reqCross.SetPathValue("id", uniB.ID)
+	reqCross.Header.Set("Authorization", "Bearer "+tokenA)
+	recCross := httptest.NewRecorder()
+	secured.ServeHTTP(recCross, reqCross)
+	if recCross.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 Forbidden for cross-university access, got %d: %s", recCross.Code, recCross.Body.String())
+	}
+
+	// 4. Pengguna tanpa token -> 401 Unauthorized
+	reqUnauth := httptest.NewRequest(http.MethodGet, "/api/admin/universities/"+uniA.ID, nil)
+	reqUnauth.SetPathValue("id", uniA.ID)
+	recUnauth := httptest.NewRecorder()
+	secured.ServeHTTP(recUnauth, reqUnauth)
+	if recUnauth.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 Unauthorized, got %d", recUnauth.Code)
+	}
+}

@@ -73,3 +73,52 @@ func (s *Service) SendApplicationStatus(recipient, name, university, status, rev
 	}
 	return nil
 }
+
+// SendDisguisedNotification mengirimkan notifikasi netral tanpa konten sensitif untuk melindungi privasi korban
+func (s *Service) SendDisguisedNotification(recipient, caseCode, title, detail string) error {
+	if s.cfg.SMTPHost == "" || s.cfg.SMTPUsername == "" || s.cfg.SMTPPassword == "" ||
+		s.cfg.SMTPFromEmail == "" || s.cfg.SMTPFromName == "" {
+		return fmt.Errorf("konfigurasi SMTP belum lengkap")
+	}
+	port, err := strconv.Atoi(s.cfg.SMTPPort)
+	if err != nil {
+		return fmt.Errorf("SMTP_PORT tidak valid: %w", err)
+	}
+
+	subject := strings.TrimSpace(title)
+	if subject == "" {
+		subject = fmt.Sprintf("Pembaruan Informasi Layanan Administrasi Kampus (Ref: %s)", caseCode)
+	}
+
+	body := fmt.Sprintf(
+		"Halo,\n\nTerdapat pembaruan informasi administrasi kampus terkait tiket layanan nomor referensi %s.\n",
+		caseCode,
+	)
+	if strings.TrimSpace(detail) != "" {
+		body += fmt.Sprintf("\nInformasi: %s\n", strings.TrimSpace(detail))
+	}
+	body += "\nSilakan periksa portal layanan kampus untuk informasi lebih lanjut.\n\nSalam,\nTim Layanan Kampus"
+
+	message := mail.NewMsg()
+	if err := message.FromFormat(s.cfg.SMTPFromName, s.cfg.SMTPFromEmail); err != nil {
+		return fmt.Errorf("alamat pengirim email tidak valid: %w", err)
+	}
+	if err := message.To(recipient); err != nil {
+		return fmt.Errorf("alamat penerima email tidak valid: %w", err)
+	}
+	message.Subject(subject)
+	message.SetBodyString(mail.TypeTextPlain, body)
+
+	client, err := mail.NewClient(
+		s.cfg.SMTPHost,
+		mail.WithPort(port),
+		mail.WithTLSPolicy(mail.TLSMandatory),
+		mail.WithSMTPAuth(mail.SMTPAuthAutoDiscover),
+		mail.WithUsername(s.cfg.SMTPUsername),
+		mail.WithPassword(s.cfg.SMTPPassword),
+	)
+	if err != nil {
+		return fmt.Errorf("konfigurasi klien SMTP tidak valid: %w", err)
+	}
+	return client.DialAndSend(message)
+}

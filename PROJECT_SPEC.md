@@ -25,24 +25,31 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 | Universitas | `GET /api/universities` | Selesai | Publik; hanya universitas aktif yang telah disetujui. |
 | Template Pengajuan Universitas | `GET /api/universities/applications/template` | Selesai | Publik; mengunduh formulir DOCX untuk diisi dan ditandatangani. |
 | Pengajuan Universitas | `POST /api/universities/applications` | Diperbarui | Publik; mengirim data universitas, registrasi akun admin kampus, dan dokumen bertanda tangan. Akun nonaktif sampai disetujui. |
-| Registrasi | `POST /api/auth/register` | Selesai | Opsional; menghasilkan JWT. |
+| Registrasi | `POST /api/auth/register` | Selesai | Opsional; menghasilkan JWT. Seluruh field wajib tervalidasi. |
 | Login | `POST /api/auth/login` | Selesai | Mendukung role pelapor, saksi, satgas, admin, super_admin. |
+| Kunci Riwayat (PIN) | `POST /api/auth/profile/history-lock` | Baru | JWT login; mengatur / menghapus PIN kunci riwayat (4-6 digit). |
 | Pilih Universitas Akun | `PUT /api/auth/university` | Selesai | JWT pelapor/saksi; mengatur universitas untuk laporan berikutnya. |
-| Buat Laporan | `POST /api/reports/create` | Diperbarui | `multipart/form-data`; wajib memilih universitas dan memilih lokasi kejadian terdaftar (`location_id`); akun terafiliasi otomatis memakai universitas akunnya. |
-| Pelacakan | `POST /api/reports/track` | Selesai | Membutuhkan kode kasus dan PIN; anti brute-force. |
-| Riwayat Saya | `GET /api/reports/my-reports` | Selesai | JWT; daftar berdasarkan pengenal akun HMAC. |
+| Buat Laporan | `POST /api/reports/create` | Diperbarui | `multipart/form-data`; wajib memilih universitas dan lokasi kejadian (`location_id`); mendukung multi `vault_keys` & validasi MIME bukti. |
+| Pelacakan | `POST /api/reports/track` | Selesai | Membutuhkan kode kasus dan PIN; anti brute-force (memori & Upstash Redis). |
+| Riwayat Saya | `GET /api/reports/my-reports` | Diperbarui | JWT; daftar berdasarkan pengenal akun HMAC; terproteksi HTTP 423 jika history lock aktif. |
+| Buka Kunci Riwayat | `POST /api/reports/my-reports/unlock` | Baru | JWT; memverifikasi PIN Kunci Riwayat sebelum membuka daftar laporan akun. |
 | Hapus Laporan | `DELETE /api/reports/delete` | Selesai | Membutuhkan kode kasus dan PIN; menghapus laporan serta relasinya. |
-| Brankas Bukti | `POST /api/vault/upload` | Selesai | Unggah bukti pra-lapor dan menghasilkan vault token. |
-| Chat - Baca | `GET /api/chat/messages` | Selesai | JWT pemilik laporan atau kode kasus+PIN untuk pelapor; JWT Satgas untuk petugas. |
-| Chat - Kirim | `POST /api/chat/send` | Selesai | JWT pemilik laporan atau kode kasus+PIN untuk pelapor; JWT Satgas untuk petugas. Mendukung teks JSON, `vault_key`, dan lampiran `multipart/form-data` ke Cloudinary. |
+| Brankas Bukti | `POST /api/vault/upload` | Diperbarui | Unggah bukti pra-lapor; validasi MIME whitelist & verifikasi magic bytes anti-malware. |
+| Chat - Baca | `GET /api/chat/messages` | Diperbarui | JWT pemilik laporan atau kode kasus+PIN; JWT Satgas; otomatis menandai `is_read = true` saat dibaca lawan bicara. |
+| Chat - Kirim | `POST /api/chat/send` | Diperbarui | Mendukung multi `vault_keys`, lampiran aman, dan notifikasi tersamar. |
+| Chat - Tandai Terbaca | `POST /api/chat/read` | Baru | Kode kasus+PIN atau JWT; menandai pesan-pesan kasus sebagai terbaca. |
+| Chat - Stream Real-time | `GET /api/chat/stream?case_code=&pin=` | Baru | Kode kasus+PIN atau JWT; streaming pesan Server-Sent Events (SSE) tanpa polling berulang. |
 | Artikel Publik | `GET /api/articles?category=` | Selesai | Daftar artikel, filter kategori opsional. |
 | Detail Artikel | `GET /api/articles/{id}` | Selesai | Detail artikel publik. |
 | Edukasi Publik | `GET /api/public/education?category=` | Selesai | Mengembalikan daftar artikel edukasi. |
 | Peta Panas | `GET /api/public/heatmap?university_id=&k=5` | Diperbarui | Peta panas dihitung per titik lokasi kejadian kampus pilihan pelapor; filter `university_id` opsional; hanya area memenuhi ambang k-anonymity ditampilkan. |
-| Satgas - Daftar | `GET /api/satgas/reports?status=&priority=&category=` | Selesai | JWT `satgas` atau `super_admin`. |
+| Satgas - Daftar | `GET /api/satgas/reports?page=&limit=&search=` | Diperbarui | JWT `satgas` atau `super_admin`; paginasi (`total_items`, `total_pages`), filter, & pencarian kata kunci. |
+| Satgas - Ekspor CSV | `GET /api/satgas/reports/export?year=` | Baru | JWT `satgas` atau `super_admin`; unduh rekapitulasi kepatuhan Kemendikbudristek tanpa PII. |
 | Satgas - Detail | `GET /api/satgas/reports/{case_code}` | Selesai | JWT `satgas` atau `super_admin`. |
-| Satgas - Status | `POST /api/satgas/reports/update-status` | Selesai | Perbarui status dan catatan publik. |
+| Satgas - Status | `POST /api/satgas/reports/update-status` | Diperbarui | Perbarui status dan catatan publik; kirim notifikasi tersamar jika pelapor memiliki email. |
 | Satgas - Catatan | `POST /api/satgas/reports/notes` | Selesai | Catatan internal rahasia. |
+| Super Admin - Verifikasi Audit | `GET /api/superadmin/audit/verify` | Baru | JWT `super_admin`; memeriksa keutuhan seluruh rantai hash audit log (tamper-proof). |
+| Cron - Purge Brankas | `POST /api/internal/cron/purge-vault?days=14` | Baru | Header `X-Cron-Secret` atau JWT `super_admin`; pembersihan otomatis bukti pra-lapor kedaluwarsa. |
 | Super Admin - Pengguna | `GET /api/superadmin/users` | Selesai | Daftar akun; JWT `super_admin`. |
 | Super Admin - Buat Pengguna | `POST /api/superadmin/users` | Selesai | Tambah akun, termasuk admin universitas yang belum ditetapkan; JWT `super_admin`. |
 | Super Admin - Toggle Pengguna | `POST /api/superadmin/users/toggle` | Selesai | Aktif/nonaktif akun; admin universitas harus diganti melalui endpoint penetapan admin. |
@@ -54,6 +61,7 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 | Super Admin - Kirim Ulang Email Status | `POST /api/superadmin/university-applications/{id}/notify` | Selesai | Kirim ulang notifikasi jika pengiriman otomatis gagal; JWT `super_admin`. |
 | Super Admin - Afiliasi Satgas | `PUT /api/superadmin/users/{id}/university` | Selesai | Menetapkan universitas aktif bagi akun Satgas lama; JWT `super_admin`. |
 | Super Admin - Migrasi Laporan Lama | `PUT /api/superadmin/reports/{case_code}/university` | Selesai | Menautkan laporan lama yang belum beruniversitas; laporan yang sudah tertaut tidak dapat dipindah lewat endpoint ini. |
+| Admin Universitas - Profil Universitas | `GET /api/admin/university`, `GET /api/admin/universities/{id}` | Baru | JWT `admin`; mendapatkan informasi universitas milik admin sendiri. |
 | Admin Universitas - Daftar Satgas | `GET /api/admin/satgas` | Selesai | JWT `admin`; hanya Satgas di universitas akun admin. |
 | Admin Universitas - Tambah Satgas | `POST /api/admin/satgas` | Selesai | JWT `admin`; membuat Satgas di universitas akun admin. |
 | Admin Universitas - Ubah Satgas | `PUT /api/admin/satgas/{id}` | Selesai | JWT `admin`; hanya akun Satgas di universitas admin. |

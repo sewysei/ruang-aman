@@ -3,10 +3,12 @@ package app
 import (
 	"log"
 	"net/http"
+	"os"
 
 	"ruangaman/internal/cloudinary"
 	"ruangaman/internal/config"
 	"ruangaman/internal/database"
+	"ruangaman/internal/email"
 	"ruangaman/internal/handlers"
 	"ruangaman/internal/middleware"
 )
@@ -32,14 +34,27 @@ func New() (*App, error) {
 		log.Println("[INFO] Layanan Cloudinary Storage AKTIF.")
 	} else {
 		log.Println("[INFO] Cloudinary belum dikonfigurasi. Fallback penyimpanan lokal / in-memory aktif.")
+		if os.Getenv("VERCEL") != "" || os.Getenv("AWS_LAMBDA_FUNCTION_NAME") != "" {
+			log.Println("[PERINGATAN KRITIS] Sistem berjalan di lingkungan serverless namun Cloudinary belum dikonfigurasi! Berkas unggahan lokal di ./uploads bersifat sementara dan akan hilang.")
+		}
 	}
 
+	// Daftarkan callback verifikasi akun aktif untuk seluruh middleware RequireRole
+	middleware.SetUserActiveChecker(func(userID string) (bool, error) {
+		u, err := store.GetUserByID(userID)
+		if err != nil {
+			return false, err
+		}
+		return u.IsActive, nil
+	})
+
+	emailService := email.NewService(cfg)
 	authHandler := handlers.NewAuthHandler(store, cfg)
 	reportHandler := handlers.NewReportHandler(store, cfg, cldService)
 	publicHandler := handlers.NewPublicHandler(store)
 	vaultHandler := handlers.NewVaultHandler(store, cldService)
 	chatHandler := handlers.NewChatHandler(store, cfg.AccountHashSalt, cldService)
-	satgasHandler := handlers.NewSatgasHandler(store)
+	satgasHandler := handlers.NewSatgasHandler(store, emailService)
 	adminHandler := handlers.NewAdminHandler(store)
 	articleHandler := handlers.NewArticleHandler(store)
 	regionHandler := handlers.NewRegionHandler(store)
@@ -59,17 +74,22 @@ func New() (*App, error) {
 	mux.HandleFunc("GET /api/universities", universityHandler.GetUniversities)
 	mux.HandleFunc("GET /api/universities/applications/template", universityHandler.GetApplicationTemplate)
 	mux.HandleFunc("POST /api/universities/applications", universityHandler.CreateApplication)
-	mux.HandleFunc("/api/reports/create", reportHandler.CreateReport)     // POST: Buat Laporan Baru (Tamu/Login)
-	mux.HandleFunc("/api/reports/track", reportHandler.TrackStatus)       // POST: Cek Status Laporan via Kode Kasus + PIN
-	mux.HandleFunc("/api/reports/my-reports", reportHandler.GetMyReports) // GET: Riwayat Seluruh Laporan Milik Akun Login
+	mux.HandleFunc("/api/reports/create", reportHandler.CreateReport)                    // POST: Buat Laporan Baru (Tamu/Login)
+	mux.HandleFunc("/api/reports/track", reportHandler.TrackStatus)                      // POST: Cek Status Laporan via Kode Kasus + PIN
+	mux.HandleFunc("/api/reports/my-reports", reportHandler.GetMyReports)                // GET: Riwayat Seluruh Laporan Milik Akun Login
+	mux.HandleFunc("POST /api/reports/my-reports/unlock", reportHandler.UnlockMyReports) // POST: Buka Kunci Riwayat dengan PIN
 	mux.HandleFunc("DELETE /api/reports/delete", reportHandler.DeleteReport)
 	mux.HandleFunc("/api/auth/register", authHandler.Register) // POST: Registrasi Akun Pelapor Baru (Opsional)
 	mux.HandleFunc("/api/auth/login", authHandler.Login)       // POST: Login Pengguna / Satgas / Admin
+	mux.HandleFunc("POST /api/auth/profile/history-lock",
+		middleware.RequireRole("pelapor", "saksi", "satgas", "admin", "super_admin")(authHandler.SetHistoryLock))
 	mux.HandleFunc("PUT /api/auth/university",
 		middleware.RequireRole("pelapor", "saksi")(authHandler.UpdateUniversity))
 	mux.HandleFunc("/api/vault/upload", vaultHandler.UploadPreReportEvidence)
 	mux.HandleFunc("/api/chat/messages", chatHandler.GetMessages)
 	mux.HandleFunc("/api/chat/send", chatHandler.SendMessage)
+	mux.HandleFunc("POST /api/chat/read", chatHandler.MarkAsRead)
+	mux.HandleFunc("GET /api/chat/stream", chatHandler.StreamMessages)
 	mux.HandleFunc("GET /api/articles", articleHandler.GetArticles)
 	mux.HandleFunc("GET /api/articles/{id}", articleHandler.GetArticle)
 	mux.HandleFunc("GET /api/public/education", articleHandler.GetArticles)
@@ -78,6 +98,8 @@ func New() (*App, error) {
 	// Panel Satgas: hanya dapat diakses oleh Satgas atau Super Admin.
 	mux.HandleFunc("GET /api/satgas/reports",
 		middleware.RequireRole("satgas", "super_admin")(satgasHandler.GetReports))
+	mux.HandleFunc("GET /api/satgas/reports/export",
+		middleware.RequireRole("satgas", "super_admin")(satgasHandler.ExportReportsCSV))
 	mux.HandleFunc("GET /api/satgas/reports/{case_code}",
 		middleware.RequireRole("satgas", "super_admin")(satgasHandler.GetReportDetail))
 	mux.HandleFunc("POST /api/satgas/reports/update-status",
@@ -86,6 +108,8 @@ func New() (*App, error) {
 		middleware.RequireRole("satgas", "super_admin")(satgasHandler.AddNote))
 
 	// Panel Super Admin: hanya dapat diakses oleh Super Admin.
+	mux.HandleFunc("GET /api/superadmin/audit/verify",
+		middleware.RequireRole("super_admin")(adminHandler.VerifyAuditIntegrity))
 	mux.HandleFunc("GET /api/superadmin/users",
 		middleware.RequireRole("super_admin")(adminHandler.GetUsers))
 	mux.HandleFunc("POST /api/superadmin/users",
@@ -136,6 +160,10 @@ func New() (*App, error) {
 		middleware.RequireRole("super_admin")(articleHandler.DeleteArticle))
 
 	// Panel Admin Universitas: setiap operasi dibatasi pada university_id akun admin.
+	mux.HandleFunc("GET /api/admin/university",
+		middleware.RequireRole("admin")(adminHandler.GetUniversity))
+	mux.HandleFunc("GET /api/admin/universities/{id}",
+		middleware.RequireRole("admin")(adminHandler.GetUniversity))
 	mux.HandleFunc("GET /api/admin/satgas",
 		middleware.RequireRole("admin")(adminHandler.GetUniversitySatgas))
 	mux.HandleFunc("POST /api/admin/satgas",
@@ -158,6 +186,9 @@ func New() (*App, error) {
 		middleware.RequireRole("admin")(locationHandler.UpdateUniversityLocation))
 	mux.HandleFunc("DELETE /api/admin/locations/{id}",
 		middleware.RequireRole("admin")(locationHandler.DeleteUniversityLocation))
+
+	// Endpoint Cron Internal Pembersihan Bukti Pra-Lapor Kedaluwarsa
+	mux.HandleFunc("POST /api/internal/cron/purge-vault", vaultHandler.PurgeUnclaimedVault)
 
 	// Fallback baca berkas upload jika disimpan di lokal
 	mux.Handle("/uploads/", http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads"))))

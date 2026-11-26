@@ -66,6 +66,7 @@ type inMemoryFallback struct {
 	InternalNotes map[string][]models.InternalNote
 	ChatMessages  map[string][]models.ChatMessage
 	EvidenceFiles map[string][]models.EvidenceFile
+	OrphanFiles   []models.OrphanFile
 }
 
 func NewStore(cfg *config.Config) (*Store, error) {
@@ -85,6 +86,7 @@ func NewStore(cfg *config.Config) (*Store, error) {
 			InternalNotes: make(map[string][]models.InternalNote),
 			ChatMessages:  make(map[string][]models.ChatMessage),
 			EvidenceFiles: make(map[string][]models.EvidenceFile),
+			OrphanFiles:   make([]models.OrphanFile, 0),
 		},
 	}
 
@@ -374,6 +376,18 @@ func (s *Store) migrate() error {
 			created_at_iso VARCHAR(50) NOT NULL,
 			updated_at_iso VARCHAR(50) NOT NULL
 		);`,
+		`ALTER TABLE users ADD COLUMN IF NOT EXISTS history_lock_pin_hash TEXT;`,
+		`ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS is_read BOOLEAN DEFAULT FALSE;`,
+		`ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS read_at_iso VARCHAR(50) DEFAULT '';`,
+		`CREATE INDEX IF NOT EXISTS idx_reports_university_location ON reports (university_id, location_id);`,
+		`CREATE TABLE IF NOT EXISTS orphan_files (
+			id VARCHAR(64) PRIMARY KEY,
+			storage_provider VARCHAR(50),
+			cloudinary_public_id VARCHAR(255) NOT NULL,
+			reason VARCHAR(255),
+			created_at_iso VARCHAR(50) NOT NULL,
+			status VARCHAR(50) NOT NULL DEFAULT 'pending'
+		);`,
 	}
 
 	for _, q := range queries {
@@ -644,8 +658,8 @@ func (s *Store) GetUserByUsername(username string) (*models.User, error) {
 
 	u := &models.User{}
 	var email, phone, unit, universityID sql.NullString
-	err := s.db.QueryRow(`SELECT id, username, display_name, email, phone, password_hash, role, unit, university_id, is_active, disguised_notification, history_lock_pin_set, created_at_iso FROM users WHERE username = $1`, username).
-		Scan(&u.ID, &u.Username, &u.DisplayName, &email, &phone, &u.PasswordHash, &u.Role, &unit, &universityID, &u.IsActive, &u.DisguisedNotification, &u.HistoryLockPINSet, &u.CreatedAt)
+	err := s.db.QueryRow(`SELECT id, username, display_name, email, phone, password_hash, role, unit, university_id, is_active, disguised_notification, history_lock_pin_set, COALESCE(history_lock_pin_hash, ''), created_at_iso FROM users WHERE username = $1`, username).
+		Scan(&u.ID, &u.Username, &u.DisplayName, &email, &phone, &u.PasswordHash, &u.Role, &unit, &universityID, &u.IsActive, &u.DisguisedNotification, &u.HistoryLockPINSet, &u.HistoryLockPINHash, &u.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -670,8 +684,8 @@ func (s *Store) GetUserByID(userID string) (*models.User, error) {
 
 	u := &models.User{}
 	var email, phone, unit, universityID sql.NullString
-	err := s.db.QueryRow(`SELECT id, username, display_name, email, phone, password_hash, role, unit, university_id, is_active, disguised_notification, history_lock_pin_set, created_at_iso FROM users WHERE id = $1`, userID).
-		Scan(&u.ID, &u.Username, &u.DisplayName, &email, &phone, &u.PasswordHash, &u.Role, &unit, &universityID, &u.IsActive, &u.DisguisedNotification, &u.HistoryLockPINSet, &u.CreatedAt)
+	err := s.db.QueryRow(`SELECT id, username, display_name, email, phone, password_hash, role, unit, university_id, is_active, disguised_notification, history_lock_pin_set, COALESCE(history_lock_pin_hash, ''), created_at_iso FROM users WHERE id = $1`, userID).
+		Scan(&u.ID, &u.Username, &u.DisplayName, &email, &phone, &u.PasswordHash, &u.Role, &unit, &universityID, &u.IsActive, &u.DisguisedNotification, &u.HistoryLockPINSet, &u.HistoryLockPINHash, &u.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -1687,11 +1701,11 @@ func (s *Store) SaveChatMessage(c *models.ChatMessage) error {
 	_, err := s.db.Exec(`INSERT INTO chat_messages (
 		id, case_code, sender_role, sender_alias, message,
 		attachment_url, attachment_name, attachment_mime_type, attachment_size, attachment_sha256, storage_provider,
-		disguised_title, created_at_iso
-	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+		disguised_title, is_read, read_at_iso, created_at_iso
+	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
 		c.ID, c.CaseCode, c.SenderRole, c.SenderAlias, c.Message,
 		c.AttachmentURL, c.AttachmentName, c.AttachmentMimeType, c.AttachmentSize, c.AttachmentSHA256, c.StorageProvider,
-		c.DisguisedTitle, c.CreatedAtISO)
+		c.DisguisedTitle, c.IsRead, c.ReadAtISO, c.CreatedAtISO)
 	return err
 }
 
@@ -1708,7 +1722,7 @@ func (s *Store) GetChatMessages(caseCode string) ([]models.ChatMessage, error) {
 	rows, err := s.db.Query(`SELECT id, case_code, sender_role, sender_alias, message,
 		COALESCE(attachment_url, ''), COALESCE(attachment_name, ''), COALESCE(attachment_mime_type, ''),
 		COALESCE(attachment_size, 0), COALESCE(attachment_sha256, ''), COALESCE(storage_provider, ''),
-		COALESCE(disguised_title, ''), created_at_iso
+		COALESCE(disguised_title, ''), COALESCE(is_read, FALSE), COALESCE(read_at_iso, ''), created_at_iso
 		FROM chat_messages WHERE case_code = $1 ORDER BY created_at_iso ASC`, caseCode)
 	if err != nil {
 		return nil, err
@@ -1720,12 +1734,69 @@ func (s *Store) GetChatMessages(caseCode string) ([]models.ChatMessage, error) {
 		if err := rows.Scan(
 			&c.ID, &c.CaseCode, &c.SenderRole, &c.SenderAlias, &c.Message,
 			&c.AttachmentURL, &c.AttachmentName, &c.AttachmentMimeType, &c.AttachmentSize, &c.AttachmentSHA256, &c.StorageProvider,
-			&c.DisguisedTitle, &c.CreatedAtISO,
+			&c.DisguisedTitle, &c.IsRead, &c.ReadAtISO, &c.CreatedAtISO,
 		); err == nil {
 			res = append(res, c)
 		}
 	}
 	return res, nil
+}
+
+// MarkChatMessagesRead menandai pesan dari pihak lawan bicara sebagai terbaca
+func (s *Store) MarkChatMessagesRead(caseCode, readerRole string) (int, error) {
+	now := time.Now().UTC().Format(time.RFC3339)
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		msgs := s.memory.ChatMessages[caseCode]
+		count := 0
+		for i := range msgs {
+			if msgs[i].SenderRole != readerRole && !msgs[i].IsRead {
+				msgs[i].IsRead = true
+				msgs[i].ReadAtISO = now
+				count++
+			}
+		}
+		s.memory.ChatMessages[caseCode] = msgs
+		return count, nil
+	}
+	res, err := s.db.Exec(`UPDATE chat_messages SET is_read = TRUE, read_at_iso = $1 WHERE case_code = $2 AND sender_role != $3 AND is_read = FALSE`, now, caseCode, readerRole)
+	if err != nil {
+		return 0, err
+	}
+	rows, _ := res.RowsAffected()
+	return int(rows), nil
+}
+
+// SetHistoryLockPIN mengatur PIN kunci riwayat laporan untuk akun pengguna
+func (s *Store) SetHistoryLockPIN(userID, pinHash string, enabled bool) error {
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for k, u := range s.memory.Users {
+			if u.ID == userID {
+				u.HistoryLockPINSet = enabled
+				u.HistoryLockPINHash = pinHash
+				s.memory.Users[k] = u
+				return nil
+			}
+		}
+		return sql.ErrNoRows
+	}
+	_, err := s.db.Exec(`UPDATE users SET history_lock_pin_set = $1, history_lock_pin_hash = $2 WHERE id = $3`, enabled, pinHash, userID)
+	return err
+}
+
+// VerifyHistoryLockPIN memverifikasi PIN kunci riwayat akun pengguna
+func (s *Store) VerifyHistoryLockPIN(userID, pin string) (bool, error) {
+	u, err := s.GetUserByID(userID)
+	if err != nil {
+		return false, err
+	}
+	if !u.HistoryLockPINSet || u.HistoryLockPINHash == "" {
+		return true, nil
+	}
+	return security.VerifyPIN(pin, u.HistoryLockPINHash), nil
 }
 
 // GetEvidenceByVaultKey mengambil metadata bukti berdasarkan vault_key (pra-lapor atau brankas).
@@ -1760,12 +1831,32 @@ func (s *Store) GetEvidenceByVaultKey(vaultKey string) (*models.EvidenceFile, er
 }
 
 func (s *Store) AppendAuditLog(actorID, actorName, actorRole, action, targetCase, details string) {
+	now := time.Now().UTC().Format(time.RFC3339)
 	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		prevHash := "GENESIS_HASH"
+		if len(s.memory.AuditLogs) > 0 {
+			prevHash = s.memory.AuditLogs[len(s.memory.AuditLogs)-1].IntegrityHash
+		}
+		hash := security.ComputeAuditIntegrityHash(prevHash, actorID, action, targetCase, details, now)
+		s.memory.AuditLogs = append(s.memory.AuditLogs, models.AuditLog{
+			ID:             security.GenerateID("adt"),
+			ActorID:        actorID,
+			ActorName:      actorName,
+			ActorRole:      actorRole,
+			Action:         action,
+			TargetCaseCode: targetCase,
+			Details:        details,
+			PrevHash:       prevHash,
+			IntegrityHash:  hash,
+			CreatedAtISO:   now,
+		})
 		return
 	}
-	now := time.Now().UTC().Format(time.RFC3339)
+
 	var prevHash string
-	_ = s.db.QueryRow(`SELECT integrity_hash FROM audit_logs ORDER BY created_at_iso DESC LIMIT 1`).Scan(&prevHash)
+	_ = s.db.QueryRow(`SELECT integrity_hash FROM audit_logs ORDER BY created_at_iso DESC, id DESC LIMIT 1`).Scan(&prevHash)
 	if prevHash == "" {
 		prevHash = "GENESIS_HASH"
 	}
@@ -1773,6 +1864,173 @@ func (s *Store) AppendAuditLog(actorID, actorName, actorRole, action, targetCase
 	hash := security.ComputeAuditIntegrityHash(prevHash, actorID, action, targetCase, details, now)
 	_, _ = s.db.Exec(`INSERT INTO audit_logs (id, actor_id, actor_name, actor_role, action, target_case_code, details, prev_hash, integrity_hash, created_at_iso) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
 		security.GenerateID("adt"), actorID, actorName, actorRole, action, targetCase, details, prevHash, hash, now)
+}
+
+// VerifyAuditIntegrity memverifikasi keutuhan seluruh rantai hash audit log (tamper-proof)
+func (s *Store) VerifyAuditIntegrity() (bool, int, string, error) {
+	if s.db == nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		logs := s.memory.AuditLogs
+		if len(logs) == 0 {
+			return true, 0, "", nil
+		}
+		prevHash := "GENESIS_HASH"
+		for _, log := range logs {
+			if log.PrevHash != prevHash {
+				return false, len(logs), log.ID, nil
+			}
+			expected := security.ComputeAuditIntegrityHash(prevHash, log.ActorID, log.Action, log.TargetCaseCode, log.Details, log.CreatedAtISO)
+			if log.IntegrityHash != expected {
+				return false, len(logs), log.ID, nil
+			}
+			prevHash = log.IntegrityHash
+		}
+		return true, len(logs), "", nil
+	}
+
+	rows, err := s.db.Query(`SELECT id, actor_id, action, target_case_code, details, prev_hash, integrity_hash, created_at_iso FROM audit_logs ORDER BY created_at_iso ASC, id ASC`)
+	if err != nil {
+		return false, 0, "", err
+	}
+	defer rows.Close()
+
+	total := 0
+	prevHash := "GENESIS_HASH"
+	for rows.Next() {
+		total++
+		var id, actorID, action, details, pHash, iHash, createdAt string
+		var targetCase sql.NullString
+		if err := rows.Scan(&id, &actorID, &action, &targetCase, &details, &pHash, &iHash, &createdAt); err != nil {
+			return false, total, id, err
+		}
+		if pHash != prevHash {
+			return false, total, id, nil
+		}
+		expected := security.ComputeAuditIntegrityHash(prevHash, actorID, action, targetCase.String, details, createdAt)
+		if iHash != expected {
+			return false, total, id, nil
+		}
+		prevHash = iHash
+	}
+	return true, total, "", nil
+}
+
+// PurgeUnclaimedVaultFiles membersihkan berkas bukti pra-lapor yang sudah kedaluwarsa (> 14 hari) dan belum terikat kasus
+func (s *Store) PurgeUnclaimedVaultFiles(maxAgeDays int) ([]models.EvidenceFile, error) {
+	if maxAgeDays <= 0 {
+		maxAgeDays = 14
+	}
+	cutoff := time.Now().UTC().AddDate(0, 0, -maxAgeDays).Format(time.RFC3339)
+
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		var purged []models.EvidenceFile
+		for key, files := range s.memory.EvidenceFiles {
+			var remaining []models.EvidenceFile
+			for _, f := range files {
+				if f.CaseCode == "" && f.UploadedAtISO < cutoff {
+					purged = append(purged, f)
+				} else {
+					remaining = append(remaining, f)
+				}
+			}
+			if len(remaining) == 0 {
+				delete(s.memory.EvidenceFiles, key)
+			} else {
+				s.memory.EvidenceFiles[key] = remaining
+			}
+		}
+		return purged, nil
+	}
+
+	rows, err := s.db.Query(`SELECT id, file_name, file_url, cloudinary_public_id, mime_type, file_size, sha256_hash, storage_provider FROM evidence_files WHERE (case_code IS NULL OR case_code = '') AND vault_owner_key != '' AND uploaded_at_iso < $1`, cutoff)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var purged []models.EvidenceFile
+	for rows.Next() {
+		var ef models.EvidenceFile
+		if err := rows.Scan(&ef.ID, &ef.FileName, &ef.FileURL, &ef.CloudinaryPublicID, &ef.MimeType, &ef.FileSize, &ef.SHA256Hash, &ef.StorageProvider); err == nil {
+			purged = append(purged, ef)
+		}
+	}
+
+	_, _ = s.db.Exec(`DELETE FROM evidence_files WHERE (case_code IS NULL OR case_code = '') AND vault_owner_key != '' AND uploaded_at_iso < $1`, cutoff)
+	return purged, nil
+}
+
+func (s *Store) RecordOrphanFile(publicID, storageProvider, reason string) error {
+	id := security.GenerateID("orph")
+	now := time.Now().UTC().Format(time.RFC3339)
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.memory.OrphanFiles = append(s.memory.OrphanFiles, models.OrphanFile{
+			ID:                 id,
+			StorageProvider:    storageProvider,
+			CloudinaryPublicID: publicID,
+			Reason:             reason,
+			CreatedAtISO:       now,
+			Status:             "pending",
+		})
+		return nil
+	}
+	_, err := s.db.Exec(`INSERT INTO orphan_files (id, storage_provider, cloudinary_public_id, reason, created_at_iso, status) VALUES ($1, $2, $3, $4, $5, 'pending')`,
+		id, storageProvider, publicID, reason, now)
+	return err
+}
+
+func (s *Store) GetPendingOrphanFiles() ([]models.OrphanFile, error) {
+	if s.db == nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		var res []models.OrphanFile
+		for _, of := range s.memory.OrphanFiles {
+			if of.Status == "pending" {
+				res = append(res, of)
+			}
+		}
+		return res, nil
+	}
+	rows, err := s.db.Query(`SELECT id, storage_provider, cloudinary_public_id, reason, created_at_iso, status FROM orphan_files WHERE status = 'pending' ORDER BY created_at_iso ASC LIMIT 100`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var res []models.OrphanFile
+	for rows.Next() {
+		var of models.OrphanFile
+		if err := rows.Scan(&of.ID, &of.StorageProvider, &of.CloudinaryPublicID, &of.Reason, &of.CreatedAtISO, &of.Status); err == nil {
+			res = append(res, of)
+		}
+	}
+	return res, nil
+}
+
+func (s *Store) MarkOrphanFilesPurged(ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for i := range s.memory.OrphanFiles {
+			for _, id := range ids {
+				if s.memory.OrphanFiles[i].ID == id {
+					s.memory.OrphanFiles[i].Status = "purged"
+				}
+			}
+		}
+		return nil
+	}
+	for _, id := range ids {
+		_, _ = s.db.Exec(`UPDATE orphan_files SET status = 'purged' WHERE id = $1`, id)
+	}
+	return nil
 }
 
 func (s *Store) GetHelpDirectory() ([]models.HelpDirectoryItem, error) {
@@ -2287,6 +2545,142 @@ func (s *Store) GetAllReports(status, priority, category, universityID string) (
 		}
 	}
 	return res, nil
+}
+
+// GetReportsPaginated mengembalikan laporan dengan dukungan paginasi dan pencarian kata kunci
+func (s *Store) GetReportsPaginated(status, priority, category, universityID, search string, page, limit int) ([]models.Report, int, error) {
+	if page < 1 {
+		page = 1
+	}
+	if limit < 1 {
+		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
+	}
+
+	if s.db == nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		var filtered []models.Report
+		searchLower := strings.ToLower(strings.TrimSpace(search))
+		for _, r := range s.memory.Reports {
+			if universityID != "" && r.UniversityID != universityID {
+				continue
+			}
+			if status != "" && !strings.EqualFold(r.Status, status) {
+				continue
+			}
+			if priority != "" && !strings.EqualFold(r.PriorityLevel, priority) {
+				continue
+			}
+			if category != "" && !strings.EqualFold(r.IncidentCategory, category) {
+				continue
+			}
+			if searchLower != "" {
+				matchesCode := strings.Contains(strings.ToLower(r.CaseCode), searchLower)
+				matchesDesc := strings.Contains(strings.ToLower(r.Description), searchLower)
+				matchesCat := strings.Contains(strings.ToLower(r.IncidentCategory), searchLower)
+				if !matchesCode && !matchesDesc && !matchesCat {
+					continue
+				}
+			}
+			filtered = append(filtered, r)
+		}
+
+		total := len(filtered)
+		offset := (page - 1) * limit
+		if offset >= total {
+			return []models.Report{}, total, nil
+		}
+		end := offset + limit
+		if end > total {
+			end = total
+		}
+		return filtered[offset:end], total, nil
+	}
+
+	whereClause := " WHERE 1=1"
+	var args []interface{}
+	idx := 1
+	if universityID != "" {
+		whereClause += fmt.Sprintf(" AND university_id = $%d", idx)
+		args = append(args, universityID)
+		idx++
+	}
+	if status != "" {
+		whereClause += fmt.Sprintf(" AND LOWER(status) = LOWER($%d)", idx)
+		args = append(args, status)
+		idx++
+	}
+	if priority != "" {
+		whereClause += fmt.Sprintf(" AND LOWER(priority_level) = LOWER($%d)", idx)
+		args = append(args, priority)
+		idx++
+	}
+	if category != "" {
+		whereClause += fmt.Sprintf(" AND LOWER(incident_category) = LOWER($%d)", idx)
+		args = append(args, category)
+		idx++
+	}
+	if searchStr := strings.TrimSpace(search); searchStr != "" {
+		pattern := "%" + searchStr + "%"
+		whereClause += fmt.Sprintf(" AND (case_code ILIKE $%d OR description ILIKE $%d OR incident_category ILIKE $%d)", idx, idx, idx)
+		args = append(args, pattern)
+		idx++
+	}
+
+	// Hitung total item
+	countQuery := "SELECT COUNT(*) FROM reports" + whereClause
+	var total int
+	if err := s.db.QueryRow(countQuery, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
+	query := `SELECT id, case_code, university_id, location_id, reporter_type, witness_relation, privacy_mode,
+		contact_name, contact_channel, incident_category, incident_time_range, time_of_day_band, campus_area, location_detail,
+		perpetrator_relation, description, immediate_threat, power_imbalance, repeat_abuse, vulnerable_victim,
+		risk_score, priority_level, status, verification_status, external_consent, consent_scope, created_at_iso, updated_at_iso
+		FROM reports` + whereClause + ` ORDER BY 
+		CASE 
+			WHEN priority_level = 'Darurat / Kritis' THEN 1
+			WHEN priority_level = 'Tinggi' THEN 2
+			WHEN priority_level = 'Sedang' THEN 3
+			ELSE 4
+		END, created_at_iso DESC`
+
+	offset := (page - 1) * limit
+	query += fmt.Sprintf(" LIMIT $%d OFFSET $%d", idx, idx+1)
+	args = append(args, limit, offset)
+
+	rows, err := s.db.Query(query, args...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	var res []models.Report
+	for rows.Next() {
+		var r models.Report
+		var locationID, contactName, contactChannel, witnessRel, timeBand, locDetail, perpRel, verStatus, consentScope sql.NullString
+		err := rows.Scan(&r.ID, &r.CaseCode, &r.UniversityID, &locationID, &r.ReporterType, &witnessRel, &r.PrivacyMode,
+			&contactName, &contactChannel, &r.IncidentCategory, &r.IncidentTimeRange, &timeBand, &r.CampusArea, &locDetail,
+			&perpRel, &r.Description, &r.ImmediateThreat, &r.PowerImbalance, &r.RepeatAbuse, &r.VulnerableVictim,
+			&r.RiskScore, &r.PriorityLevel, &r.Status, &verStatus, &r.ExternalConsent, &consentScope, &r.CreatedAtISO, &r.UpdatedAtISO)
+		if err == nil {
+			r.LocationID = locationID.String
+			r.WitnessRelation = witnessRel.String
+			r.ContactName = contactName.String
+			r.ContactChannel = contactChannel.String
+			r.TimeOfDayBand = timeBand.String
+			r.LocationDetail = locDetail.String
+			r.PerpetratorRelation = perpRel.String
+			r.VerificationStatus = verStatus.String
+			r.ConsentScope = consentScope.String
+			res = append(res, r)
+		}
+	}
+	return res, total, nil
 }
 
 // UpdateReportStatus memperbarui tahapan penanganan kasus dan mencatat riwayat tindakan

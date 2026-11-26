@@ -35,24 +35,31 @@ Content-Type: application/json
 | GET | `/api/universities` | Publik; daftar universitas aktif |
 | GET | `/api/universities/applications/template` | Publik; template DOCX |
 | POST | `/api/universities/applications` | Publik; data kampus + akun admin + dokumen bertanda tangan |
-| POST | `/api/auth/register` | Publik |
+| POST | `/api/auth/register` | Publik (seluruh field wajib tervalidasi) |
 | POST | `/api/auth/login` | Publik |
+| POST | `/api/auth/profile/history-lock` | JWT pengguna; atur / hapus PIN kunci riwayat |
 | PUT | `/api/auth/university` | JWT pelapor/saksi |
-| POST | `/api/reports/create` | Publik atau JWT; menyertakan `location_id` |
+| POST | `/api/reports/create` | Publik atau JWT; dukungan `location_id` & multi `vault_keys` |
 | POST | `/api/reports/track` | Kode kasus + PIN |
-| GET | `/api/reports/my-reports` | JWT |
+| GET | `/api/reports/my-reports` | JWT; daftar laporan akun (terproteksi HTTP 423 jika kunci riwayat aktif) |
+| POST | `/api/reports/my-reports/unlock` | JWT; buka kunci riwayat laporan via PIN |
 | DELETE | `/api/reports/delete` | Kode kasus + PIN |
-| POST | `/api/vault/upload` | Publik |
-| GET | `/api/chat/messages?case_code=` | JWT pemilik laporan atau kode kasus+PIN; JWT Satgas |
-| POST | `/api/chat/send` | JWT pemilik laporan atau kode kasus+PIN; JWT Satgas |
+| POST | `/api/vault/upload` | Publik; validasi MIME whitelist & verifikasi magic bytes |
+| GET | `/api/chat/messages?case_code=` | JWT pemilik laporan atau kode kasus+PIN; JWT Satgas; otomatis menandai `is_read` |
+| POST | `/api/chat/send` | JWT pemilik laporan atau kode kasus+PIN; JWT Satgas; multi `vault_keys` & notifikasi tersamar |
+| POST | `/api/chat/read` | Kode kasus+PIN atau JWT; tandai pesan terbaca |
+| GET | `/api/chat/stream?case_code=&pin=` | Kode kasus+PIN atau JWT; streaming pesan chat Server-Sent Events (SSE) real-time |
 | GET | `/api/articles?category=` | Publik |
 | GET | `/api/articles/{id}` | Publik |
 | GET | `/api/public/education?category=` | Publik |
 | GET | `/api/public/heatmap?university_id=&k=5` | Publik; agregasi per lokasi kejadian k-anonymity |
-| GET | `/api/satgas/reports?status=&priority=&category=` | JWT `satgas` atau `super_admin` |
+| GET | `/api/satgas/reports?page=&limit=&search=` | JWT `satgas` atau `super_admin`; filter, pencarian, & metadata paginasi |
+| GET | `/api/satgas/reports/export?year=` | JWT `satgas` atau `super_admin`; unduh CSV agregat kasus tanpa PII |
 | GET | `/api/satgas/reports/{case_code}` | JWT `satgas` atau `super_admin` |
-| POST | `/api/satgas/reports/update-status` | JWT `satgas` atau `super_admin` |
+| POST | `/api/satgas/reports/update-status` | JWT `satgas` atau `super_admin`; memicu notifikasi tersamar ke email pelapor |
 | POST | `/api/satgas/reports/notes` | JWT `satgas` atau `super_admin` |
+| GET | `/api/superadmin/audit/verify` | JWT `super_admin`; periksa integritas rantai hash audit log (tamper-proof) |
+| POST | `/api/internal/cron/purge-vault?days=14` | Header `X-Cron-Secret` atau JWT `super_admin`; pembersihan bukti kedaluwarsa |
 | GET | `/api/superadmin/users` | JWT `super_admin` |
 | POST | `/api/superadmin/users` | JWT `super_admin` |
 | POST | `/api/superadmin/users/toggle` | JWT `super_admin` |
@@ -77,6 +84,8 @@ Content-Type: application/json
 | POST | `/api/superadmin/articles` | JWT `super_admin` |
 | PUT | `/api/superadmin/articles/{id}` | JWT `super_admin` |
 | DELETE | `/api/superadmin/articles/{id}` | JWT `super_admin` |
+| GET | `/api/admin/university` | JWT `admin`; profil universitas sendiri |
+| GET | `/api/admin/universities/{id}` | JWT `admin`; profil universitas sendiri berdasarkan ID |
 | GET | `/api/admin/satgas` | JWT `admin`; Satgas universitas sendiri |
 | POST | `/api/admin/satgas` | JWT `admin`; tambah Satgas universitas sendiri |
 | PUT | `/api/admin/satgas/{id}` | JWT `admin`; ubah Satgas universitas sendiri |
@@ -273,7 +282,7 @@ Mengembalikan hanya universitas aktif yang telah disetujui. Jika lokasi diatur, 
 
 ### Memilih universitas pada akun
 
-`POST /api/auth/register` menerima `university_id` opsional. Akun yang sudah ada dapat memperbarui pilihan melalui `PUT /api/auth/university` dengan JWT dan body:
+`POST /api/auth/register` mewajibkan pemilihan `university_id` dari daftar universitas aktif. Akun yang sudah ada dapat memperbarui pilihan melalui `PUT /api/auth/university` dengan JWT dan body:
 
 ```json
 { "university_id": "uni_123" }
@@ -333,20 +342,26 @@ Pengguna dengan role `satgas` wajib memiliki afiliasi universitas. Saat Super Ad
 
 ### `POST /api/auth/register`
 
+Semua field pada body request bersifat **wajib (required)**:
+
 ```json
 {
   "username": "pelapor_aman",
   "password": "rahasia123",
   "display_name": "Mawar (Samaran)",
   "email": "mawar@example.com",
-  "phone": "081234567890"
+  "phone": "081234567890",
+  "university_id": "uni_123"
 }
 ```
 
-- `username` minimal 3 karakter.
-- `password` minimal 6 karakter.
-- `display_name` menjadi username jika dikosongkan.
-- Pendaftaran menghasilkan JWT.
+- `username` (wajib): minimal 3 karakter, maksimal 50 karakter.
+- `password` (wajib): minimal 6 karakter, maksimal 72 karakter.
+- `display_name` (wajib): nama panggilan/samaran yang nyaman bagi pelapor/saksi, maksimal 100 karakter.
+- `email` (wajib): format alamat email valid, maksimal 100 karakter.
+- `phone` (wajib): nomor kontak aktif (8 hingga 20 karakter).
+- `university_id` (wajib): ID universitas aktif dari `GET /api/universities`.
+- Pendaftaran menghasilkan token JWT otomatis (`201 Created`).
 
 Response `201`:
 

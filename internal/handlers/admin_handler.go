@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -286,6 +287,34 @@ func (h *AdminHandler) requireUniversityAdmin(w http.ResponseWriter, r *http.Req
 		return nil, false
 	}
 	return user, true
+}
+
+// GetUniversity mengembalikan data profil universitas milik admin yang sedang terautentikasi.
+// Jika parameter {id} pada URL diberikan (/api/admin/universities/{id}), sistem memvalidasi bahwa
+// ID tersebut sesuai dengan afiliasi universitas admin di JWT untuk mencegah akses lintas universitas.
+func (h *AdminHandler) GetUniversity(w http.ResponseWriter, r *http.Request) {
+	admin, ok := h.requireUniversityAdmin(w, r)
+	if !ok {
+		return
+	}
+
+	targetID := strings.TrimSpace(r.PathValue("id"))
+	if targetID != "" && targetID != admin.UniversityID {
+		writeAdminError(w, http.StatusForbidden, "Admin universitas hanya berhak mengakses informasi universitasnya sendiri.")
+		return
+	}
+
+	university, err := h.store.GetUniversityByID(admin.UniversityID, false)
+	if err != nil {
+		writeAdminError(w, http.StatusNotFound, "Data universitas tidak ditemukan.")
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"success": true,
+		"data":    university,
+	})
 }
 
 func (h *AdminHandler) GetUniversitySatgas(w http.ResponseWriter, r *http.Request) {
@@ -714,5 +743,38 @@ func (h *AdminHandler) DeleteUniversityDirectoryItem(w http.ResponseWriter, r *h
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
 		"success": true, "message": "Layanan bantuan berhasil dihapus.",
+	})
+}
+
+// VerifyAuditIntegrity memverifikasi keutuhan rantai hash audit log (tamper-proof)
+func (h *AdminHandler) VerifyAuditIntegrity(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeAdminError(w, http.StatusMethodNotAllowed, "Metode tidak diizinkan.")
+		return
+	}
+
+	valid, total, brokenID, err := h.store.VerifyAuditIntegrity()
+	if err != nil {
+		writeAdminError(w, http.StatusInternalServerError, "Gagal memverifikasi keutuhan rantai audit: "+err.Error())
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	if !valid {
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
+			"success":       true,
+			"valid":         false,
+			"total_records": total,
+			"broken_at_id":  brokenID,
+			"message":       fmt.Sprintf("Peringatan: Rantai hash audit log terputus atau telah dimodifikasi pada entri ID '%s'.", brokenID),
+		})
+		return
+	}
+
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"success":       true,
+		"valid":         true,
+		"total_records": total,
+		"message":       "Seluruh rantai audit log valid dan utuh (tamper-proof). Tidak ada baris yang terputus atau dimodifikasi.",
 	})
 }

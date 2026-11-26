@@ -67,22 +67,29 @@ Seluruh endpoint berikut telah terdaftar pada router `internal/app/app.go`:
 | POST | `/api/universities/applications` | Publik; data kampus, akun admin, dokumen bertanda tangan |
 | POST | `/api/auth/register` | Publik |
 | POST | `/api/auth/login` | Publik |
+| POST | `/api/auth/profile/history-lock` | JWT pengguna; atur PIN kunci riwayat |
 | PUT | `/api/auth/university` | JWT pelapor/saksi |
-| POST | `/api/reports/create` | Publik atau JWT; menyertakan `location_id` |
+| POST | `/api/reports/create` | Publik atau JWT; menyertakan `location_id` & multi `vault_keys` |
 | POST | `/api/reports/track` | Kode kasus + PIN |
-| GET | `/api/reports/my-reports` | JWT pengguna |
+| GET | `/api/reports/my-reports` | JWT pengguna (terproteksi HTTP 423 jika history lock aktif) |
+| POST | `/api/reports/my-reports/unlock` | JWT pengguna; buka kunci riwayat laporan dengan PIN |
 | DELETE | `/api/reports/delete` | Kode kasus + PIN |
-| POST | `/api/vault/upload` | Publik |
-| GET | `/api/chat/messages` | JWT pemilik laporan atau kode kasus + PIN; JWT Satgas |
-| POST | `/api/chat/send` | JWT pemilik laporan atau kode kasus + PIN; JWT Satgas |
+| POST | `/api/vault/upload` | Publik; dengan validasi MIME & ekstensi |
+| GET | `/api/chat/messages` | JWT pemilik laporan atau kode kasus + PIN; JWT Satgas (read receipts otomatis) |
+| POST | `/api/chat/send` | JWT pemilik laporan atau kode kasus + PIN; JWT Satgas (multi `vault_keys` & validasi MIME) |
+| POST | `/api/chat/read` | Kode kasus + PIN atau JWT; tandai pesan terbaca |
+| GET | `/api/chat/stream?case_code=&pin=` | Kode kasus + PIN atau JWT; streaming pesan chat SSE secara real-time |
 | GET | `/api/articles` | Publik |
 | GET | `/api/articles/{id}` | Publik |
 | GET | `/api/public/education` | Publik |
 | GET | `/api/public/heatmap?university_id=&k=5` | Publik; agregasi lokasi kejadian k-anonymity |
-| GET | `/api/satgas/reports` | JWT `satgas` atau `super_admin` |
+| GET | `/api/satgas/reports?page=&limit=&search=` | JWT `satgas` atau `super_admin`; filter, pencarian, & paginasi |
+| GET | `/api/satgas/reports/export?year=` | JWT `satgas` atau `super_admin`; ekspor CSV agregat kasus tanpa PII |
 | GET | `/api/satgas/reports/{case_code}` | JWT `satgas` atau `super_admin` |
-| POST | `/api/satgas/reports/update-status` | JWT `satgas` atau `super_admin` |
+| POST | `/api/satgas/reports/update-status` | JWT `satgas` atau `super_admin`; memicu notifikasi tersamar jika ada email |
 | POST | `/api/satgas/reports/notes` | JWT `satgas` atau `super_admin` |
+| GET | `/api/superadmin/audit/verify` | JWT `super_admin`; verifikasi keutuhan rantai hash audit log |
+| POST | `/api/internal/cron/purge-vault` | Header `X-Cron-Secret` atau JWT `super_admin`; pembersihan bukti kedaluwarsa |
 | GET | `/api/superadmin/users` | JWT `super_admin` |
 | POST | `/api/superadmin/users` | JWT `super_admin`; termasuk pembuatan akun admin |
 | POST | `/api/superadmin/users/toggle` | JWT `super_admin`; admin diganti melalui endpoint penetapan admin |
@@ -107,6 +114,8 @@ Seluruh endpoint berikut telah terdaftar pada router `internal/app/app.go`:
 | POST | `/api/superadmin/articles` | JWT `super_admin` |
 | PUT | `/api/superadmin/articles/{id}` | JWT `super_admin` |
 | DELETE | `/api/superadmin/articles/{id}` | JWT `super_admin` |
+| GET | `/api/admin/university` | JWT `admin`; profil universitas sendiri |
+| GET | `/api/admin/universities/{id}` | JWT `admin`; profil universitas sendiri berdasarkan ID |
 | GET | `/api/admin/satgas` | JWT `admin`; Satgas universitas sendiri |
 | POST | `/api/admin/satgas` | JWT `admin`; tambah Satgas universitas sendiri |
 | PUT | `/api/admin/satgas/{id}` | JWT `admin`; ubah Satgas universitas sendiri |
