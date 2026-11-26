@@ -362,7 +362,7 @@ func (h *AdminHandler) CreateUniversitySatgas(w http.ResponseWriter, r *http.Req
 		DisplayName  string `json:"display_name"`
 		Email        string `json:"email"`
 		Phone        string `json:"phone"`
-		Unit         string `json:"unit"`
+		LocationID   string `json:"location_id"`
 		UniversityID string `json:"university_id"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -374,13 +374,26 @@ func (h *AdminHandler) CreateUniversitySatgas(w http.ResponseWriter, r *http.Req
 	req.DisplayName = strings.TrimSpace(req.DisplayName)
 	req.Email = strings.TrimSpace(req.Email)
 	req.Phone = strings.TrimSpace(req.Phone)
-	req.Unit = strings.TrimSpace(req.Unit)
+	req.LocationID = strings.TrimSpace(req.LocationID)
 	if req.UniversityID != "" && req.UniversityID != admin.UniversityID {
 		writeAdminError(w, http.StatusForbidden, "Akun admin hanya dapat mengelola Satgas di universitasnya sendiri.")
 		return
 	}
 	if len(req.Username) < 3 || len(req.Password) < 6 {
 		writeAdminError(w, http.StatusBadRequest, "Username minimal 3 karakter dan kata sandi minimal 6 karakter.")
+		return
+	}
+	if req.LocationID == "" {
+		writeAdminError(w, http.StatusBadRequest, "Pilih lokasi penugasan Satgas dari lokasi yang tersedia di universitas ini.")
+		return
+	}
+	location, err := h.store.GetCampusLocationByID(req.LocationID)
+	if err != nil {
+		writeAdminError(w, http.StatusBadRequest, "Lokasi penugasan belum tersedia. Silakan pilih lokasi dari daftar universitas ini.")
+		return
+	}
+	if location.UniversityID != admin.UniversityID {
+		writeAdminError(w, http.StatusForbidden, "Lokasi penugasan hanya dapat dipilih dari universitas admin.")
 		return
 	}
 	if req.DisplayName == "" {
@@ -394,7 +407,7 @@ func (h *AdminHandler) CreateUniversitySatgas(w http.ResponseWriter, r *http.Req
 	user := &models.User{
 		ID: security.GenerateID("usr"), Username: req.Username, DisplayName: req.DisplayName,
 		Email: req.Email, Phone: req.Phone, PasswordHash: passwordHash, Role: models.RoleSatgas,
-		Unit: req.Unit, UniversityID: admin.UniversityID, IsActive: true,
+		LocationID: req.LocationID, UniversityID: admin.UniversityID, IsActive: true,
 	}
 	if err := h.store.CreateUser(user); err != nil {
 		if errors.Is(err, database.ErrUsernameAlreadyExists) {
@@ -429,7 +442,7 @@ func (h *AdminHandler) UpdateUniversitySatgas(w http.ResponseWriter, r *http.Req
 		DisplayName  string `json:"display_name"`
 		Email        string `json:"email"`
 		Phone        string `json:"phone"`
-		Unit         string `json:"unit"`
+		LocationID   string `json:"location_id"`
 		UniversityID string `json:"university_id"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -449,8 +462,17 @@ func (h *AdminHandler) UpdateUniversitySatgas(w http.ResponseWriter, r *http.Req
 	if value := strings.TrimSpace(req.Phone); value != "" {
 		existing.Phone = value
 	}
-	if value := strings.TrimSpace(req.Unit); value != "" {
-		existing.Unit = value
+	if value := strings.TrimSpace(req.LocationID); value != "" {
+		location, locationErr := h.store.GetCampusLocationByID(value)
+		if locationErr != nil {
+			writeAdminError(w, http.StatusBadRequest, "Lokasi penugasan belum tersedia. Silakan pilih lokasi dari daftar universitas ini.")
+			return
+		}
+		if location.UniversityID != admin.UniversityID {
+			writeAdminError(w, http.StatusForbidden, "Lokasi penugasan hanya dapat dipilih dari universitas admin.")
+			return
+		}
+		existing.LocationID = value
 	}
 	if err := h.store.UpdateSatgasForUniversity(existing, admin.UniversityID); err != nil {
 		writeAdminError(w, http.StatusNotFound, "Akun Satgas di universitas ini tidak ditemukan.")

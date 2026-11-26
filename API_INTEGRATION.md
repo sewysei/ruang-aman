@@ -817,11 +817,11 @@ Semua endpoint berikut memerlukan JWT role `admin`. Universitas ditentukan dari 
   "display_name": "Petugas Satgas",
   "email": "satgas@kampus.ac.id",
   "phone": "081234567890",
-  "unit": "Satgas PPKS"
+  "location_id": "loc_123"
 }
 ```
 
-- `PUT /api/admin/satgas/{id}`: memperbarui `display_name`, `email`, `phone`, atau `unit` milik Satgas kampus. `university_id` tidak dapat dipindahkan.
+- `PUT /api/admin/satgas/{id}`: memperbarui `display_name`, `email`, `phone`, atau `location_id` milik Satgas kampus. `location_id` harus merupakan lokasi milik universitas admin.
 - `POST /api/admin/satgas/{id}/toggle`: mengaktifkan atau menonaktifkan Satgas tanpa menghapus akun dan riwayatnya.
 
 ### Direktori Admin Universitas
@@ -864,7 +864,7 @@ DELETE /api/admin/locations/{id}
 
 - `GET /api/admin/locations`: melihat seluruh titik lokasi kejadian di universitas admin.
 - `POST /api/admin/locations`: membuat titik lokasi kejadian baru untuk universitas admin (`university_id` otomatis diambil dari akun admin).
-- `PUT /api/admin/locations/{id}`: mengubah nama, koordinat, atau deskripsi titik lokasi universitas admin.
+- `PUT /api/admin/locations/{id}`: mengubah nama, koordinat, radius, atau deskripsi titik lokasi universitas admin.
 - `DELETE /api/admin/locations/{id}`: menghapus titik lokasi kejadian milik universitas admin.
 
 Contoh body create/update lokasi kejadian:
@@ -874,11 +874,12 @@ Contoh body create/update lokasi kejadian:
   "name": "Area Parkir Timur Gedung B",
   "latitude": -6.891234,
   "longitude": 107.610567,
+  "radius": 1000,
   "description": "Area parkir dekat pos satpam motor"
 }
 ```
 
-Field `name` wajib diisi. Field `latitude` dan `longitude` bertipe numerik desimal.
+Field `name` dan `radius` wajib diisi. `radius` harus berupa angka minimal `0` dan lebih kecil dari radius universitas. Field `latitude` dan `longitude` bertipe numerik desimal.
 
 ## Direktori Super Admin
 

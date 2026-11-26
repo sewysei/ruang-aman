@@ -283,9 +283,13 @@ func (s *Store) migrate() error {
 			name VARCHAR(200) NOT NULL,
 			latitude DOUBLE PRECISION DEFAULT 0,
 			longitude DOUBLE PRECISION DEFAULT 0,
+			radius DOUBLE PRECISION DEFAULT 0,
 			description TEXT DEFAULT '',
 			created_at_iso VARCHAR(50) NOT NULL
 		);`,
+		`ALTER TABLE campus_locations ADD COLUMN IF NOT EXISTS radius DOUBLE PRECISION DEFAULT 0;`,
+		`ALTER TABLE users ADD COLUMN IF NOT EXISTS location_id VARCHAR(50);`,
+		`CREATE INDEX IF NOT EXISTS idx_users_location_id ON users (location_id);`,
 		`CREATE INDEX IF NOT EXISTS idx_campus_locations_university_id ON campus_locations (university_id);`,
 		`CREATE TABLE IF NOT EXISTS evidence_files (
 			id VARCHAR(50) PRIMARY KEY,
@@ -663,15 +667,16 @@ func (s *Store) GetUserByUsername(username string) (*models.User, error) {
 	}
 
 	u := &models.User{}
-	var email, phone, unit, universityID sql.NullString
-	err := s.db.QueryRow(`SELECT id, username, display_name, email, phone, password_hash, role, unit, university_id, is_active, disguised_notification, history_lock_pin_set, COALESCE(history_lock_pin_hash, ''), created_at_iso FROM users WHERE username = $1`, username).
-		Scan(&u.ID, &u.Username, &u.DisplayName, &email, &phone, &u.PasswordHash, &u.Role, &unit, &universityID, &u.IsActive, &u.DisguisedNotification, &u.HistoryLockPINSet, &u.HistoryLockPINHash, &u.CreatedAt)
+	var email, phone, unit, locationID, universityID sql.NullString
+	err := s.db.QueryRow(`SELECT id, username, display_name, email, phone, password_hash, role, unit, location_id, university_id, is_active, disguised_notification, history_lock_pin_set, COALESCE(history_lock_pin_hash, ''), created_at_iso FROM users WHERE username = $1`, username).
+		Scan(&u.ID, &u.Username, &u.DisplayName, &email, &phone, &u.PasswordHash, &u.Role, &unit, &locationID, &universityID, &u.IsActive, &u.DisguisedNotification, &u.HistoryLockPINSet, &u.HistoryLockPINHash, &u.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
 	u.Email = email.String
 	u.Phone = phone.String
 	u.Unit = unit.String
+	u.LocationID = locationID.String
 	u.UniversityID = universityID.String
 	return u, nil
 }
@@ -689,15 +694,16 @@ func (s *Store) GetUserByID(userID string) (*models.User, error) {
 	}
 
 	u := &models.User{}
-	var email, phone, unit, universityID sql.NullString
-	err := s.db.QueryRow(`SELECT id, username, display_name, email, phone, password_hash, role, unit, university_id, is_active, disguised_notification, history_lock_pin_set, COALESCE(history_lock_pin_hash, ''), created_at_iso FROM users WHERE id = $1`, userID).
-		Scan(&u.ID, &u.Username, &u.DisplayName, &email, &phone, &u.PasswordHash, &u.Role, &unit, &universityID, &u.IsActive, &u.DisguisedNotification, &u.HistoryLockPINSet, &u.HistoryLockPINHash, &u.CreatedAt)
+	var email, phone, unit, locationID, universityID sql.NullString
+	err := s.db.QueryRow(`SELECT id, username, display_name, email, phone, password_hash, role, unit, location_id, university_id, is_active, disguised_notification, history_lock_pin_set, COALESCE(history_lock_pin_hash, ''), created_at_iso FROM users WHERE id = $1`, userID).
+		Scan(&u.ID, &u.Username, &u.DisplayName, &email, &phone, &u.PasswordHash, &u.Role, &unit, &locationID, &universityID, &u.IsActive, &u.DisguisedNotification, &u.HistoryLockPINSet, &u.HistoryLockPINHash, &u.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
 	u.Email = email.String
 	u.Phone = phone.String
 	u.Unit = unit.String
+	u.LocationID = locationID.String
 	u.UniversityID = universityID.String
 	return u, nil
 }
@@ -1138,10 +1144,10 @@ func (s *Store) CreateUniversityApplication(application *models.UniversityApplic
 	}
 
 	_, err = tx.Exec(`INSERT INTO users (
-		id, username, display_name, email, phone, password_hash, role, unit, university_id, is_active, disguised_notification, history_lock_pin_set, created_at_iso
-	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+		id, username, display_name, email, phone, password_hash, role, unit, location_id, university_id, is_active, disguised_notification, history_lock_pin_set, created_at_iso
+	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
 		applicant.ID, applicant.Username, applicant.DisplayName, applicant.Email, applicant.Phone, applicant.PasswordHash,
-		applicant.Role, applicant.Unit, applicant.UniversityID, applicant.IsActive, applicant.DisguisedNotification,
+		applicant.Role, applicant.Unit, applicant.LocationID, applicant.UniversityID, applicant.IsActive, applicant.DisguisedNotification,
 		applicant.HistoryLockPINSet, applicant.CreatedAt)
 	if isUniqueConstraintError(err, "users_username_key") {
 		return ErrUsernameAlreadyExists
@@ -1505,9 +1511,9 @@ func (s *Store) CreateUser(u *models.User) error {
 	}
 
 	_, err := s.db.Exec(`INSERT INTO users (
-		id, username, display_name, email, phone, password_hash, role, unit, university_id, is_active, disguised_notification, history_lock_pin_set, created_at_iso
-	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
-		u.ID, u.Username, u.DisplayName, u.Email, u.Phone, u.PasswordHash, u.Role, u.Unit, u.UniversityID, u.IsActive, u.DisguisedNotification, u.HistoryLockPINSet, u.CreatedAt)
+		id, username, display_name, email, phone, password_hash, role, unit, location_id, university_id, is_active, disguised_notification, history_lock_pin_set, created_at_iso
+	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+		u.ID, u.Username, u.DisplayName, u.Email, u.Phone, u.PasswordHash, u.Role, u.Unit, u.LocationID, u.UniversityID, u.IsActive, u.DisguisedNotification, u.HistoryLockPINSet, u.CreatedAt)
 	if isUniqueConstraintError(err, "users_username_key") {
 		return ErrUsernameAlreadyExists
 	}
@@ -2286,7 +2292,7 @@ func (s *Store) GetCampusLocations(universityID string) ([]models.CampusLocation
 		return res, nil
 	}
 
-	query := `SELECT id, university_id, name, latitude, longitude, description, created_at_iso FROM campus_locations`
+	query := `SELECT id, university_id, name, latitude, longitude, COALESCE(radius, 0), description, created_at_iso FROM campus_locations`
 	var args []interface{}
 	if universityID != "" {
 		query += ` WHERE university_id = $1`
@@ -2304,7 +2310,7 @@ func (s *Store) GetCampusLocations(universityID string) ([]models.CampusLocation
 	for rows.Next() {
 		var loc models.CampusLocation
 		var desc sql.NullString
-		if err := rows.Scan(&loc.ID, &loc.UniversityID, &loc.Name, &loc.Latitude, &loc.Longitude, &desc, &loc.CreatedAtISO); err != nil {
+		if err := rows.Scan(&loc.ID, &loc.UniversityID, &loc.Name, &loc.Latitude, &loc.Longitude, &loc.Radius, &desc, &loc.CreatedAtISO); err != nil {
 			return nil, err
 		}
 		loc.Description = desc.String
@@ -2327,8 +2333,8 @@ func (s *Store) GetCampusLocationByID(id string) (*models.CampusLocation, error)
 
 	var loc models.CampusLocation
 	var desc sql.NullString
-	err := s.db.QueryRow(`SELECT id, university_id, name, latitude, longitude, description, created_at_iso FROM campus_locations WHERE id = $1`, id).
-		Scan(&loc.ID, &loc.UniversityID, &loc.Name, &loc.Latitude, &loc.Longitude, &desc, &loc.CreatedAtISO)
+	err := s.db.QueryRow(`SELECT id, university_id, name, latitude, longitude, COALESCE(radius, 0), description, created_at_iso FROM campus_locations WHERE id = $1`, id).
+		Scan(&loc.ID, &loc.UniversityID, &loc.Name, &loc.Latitude, &loc.Longitude, &loc.Radius, &desc, &loc.CreatedAtISO)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrCampusLocationNotFound
@@ -2356,9 +2362,9 @@ func (s *Store) CreateCampusLocation(loc *models.CampusLocation) error {
 		s.memory.Locations[loc.ID] = *loc
 		return nil
 	}
-	_, err := s.db.Exec(`INSERT INTO campus_locations (id, university_id, name, latitude, longitude, description, created_at_iso)
-		VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-		loc.ID, loc.UniversityID, loc.Name, loc.Latitude, loc.Longitude, loc.Description, loc.CreatedAtISO)
+	_, err := s.db.Exec(`INSERT INTO campus_locations (id, university_id, name, latitude, longitude, radius, description, created_at_iso)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+		loc.ID, loc.UniversityID, loc.Name, loc.Latitude, loc.Longitude, loc.Radius, loc.Description, loc.CreatedAtISO)
 	return err
 }
 
@@ -2377,8 +2383,8 @@ func (s *Store) UpdateCampusLocation(loc *models.CampusLocation) error {
 		s.memory.Locations[loc.ID] = *loc
 		return nil
 	}
-	result, err := s.db.Exec(`UPDATE campus_locations SET university_id=$1, name=$2, latitude=$3, longitude=$4, description=$5 WHERE id=$6`,
-		loc.UniversityID, loc.Name, loc.Latitude, loc.Longitude, loc.Description, loc.ID)
+	result, err := s.db.Exec(`UPDATE campus_locations SET university_id=$1, name=$2, latitude=$3, longitude=$4, radius=$5, description=$6 WHERE id=$7`,
+		loc.UniversityID, loc.Name, loc.Latitude, loc.Longitude, loc.Radius, loc.Description, loc.ID)
 	if err != nil {
 		return err
 	}
@@ -2408,8 +2414,8 @@ func (s *Store) UpdateCampusLocationForUniversity(loc *models.CampusLocation, un
 		s.memory.Locations[loc.ID] = *loc
 		return nil
 	}
-	result, err := s.db.Exec(`UPDATE campus_locations SET name=$1, latitude=$2, longitude=$3, description=$4 WHERE id=$5 AND university_id=$6`,
-		loc.Name, loc.Latitude, loc.Longitude, loc.Description, loc.ID, universityID)
+	result, err := s.db.Exec(`UPDATE campus_locations SET name=$1, latitude=$2, longitude=$3, radius=$4, description=$5 WHERE id=$6 AND university_id=$7`,
+		loc.Name, loc.Latitude, loc.Longitude, loc.Radius, loc.Description, loc.ID, universityID)
 	if err != nil {
 		return err
 	}
@@ -2854,7 +2860,7 @@ func (s *Store) GetAllUsers() ([]models.User, error) {
 		return res, nil
 	}
 
-	rows, err := s.db.Query(`SELECT id, username, display_name, email, phone, role, unit, university_id, is_active, created_at_iso FROM users ORDER BY created_at_iso DESC`)
+	rows, err := s.db.Query(`SELECT id, username, display_name, email, phone, role, unit, location_id, university_id, is_active, created_at_iso FROM users ORDER BY created_at_iso DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -2863,11 +2869,12 @@ func (s *Store) GetAllUsers() ([]models.User, error) {
 	var res []models.User
 	for rows.Next() {
 		var u models.User
-		var email, phone, unit, universityID sql.NullString
-		if err := rows.Scan(&u.ID, &u.Username, &u.DisplayName, &email, &phone, &u.Role, &unit, &universityID, &u.IsActive, &u.CreatedAt); err == nil {
+		var email, phone, unit, locationID, universityID sql.NullString
+		if err := rows.Scan(&u.ID, &u.Username, &u.DisplayName, &email, &phone, &u.Role, &unit, &locationID, &universityID, &u.IsActive, &u.CreatedAt); err == nil {
 			u.Email = email.String
 			u.Phone = phone.String
 			u.Unit = unit.String
+			u.LocationID = locationID.String
 			u.UniversityID = universityID.String
 			res = append(res, u)
 		}
@@ -2890,7 +2897,7 @@ func (s *Store) GetSatgasForUniversity(universityID string) ([]models.User, erro
 		return result, nil
 	}
 
-	rows, err := s.db.Query(`SELECT id, username, display_name, email, phone, role, unit, university_id, is_active, created_at_iso
+	rows, err := s.db.Query(`SELECT id, username, display_name, email, phone, role, unit, location_id, university_id, is_active, created_at_iso
 		FROM users WHERE role = $1 AND university_id = $2 ORDER BY created_at_iso DESC`,
 		models.RoleSatgas, universityID)
 	if err != nil {
@@ -2900,14 +2907,15 @@ func (s *Store) GetSatgasForUniversity(universityID string) ([]models.User, erro
 	var result []models.User
 	for rows.Next() {
 		var user models.User
-		var email, phone, unit, dbUniversityID sql.NullString
+		var email, phone, unit, locationID, dbUniversityID sql.NullString
 		if err := rows.Scan(&user.ID, &user.Username, &user.DisplayName, &email, &phone, &user.Role,
-			&unit, &dbUniversityID, &user.IsActive, &user.CreatedAt); err != nil {
+			&unit, &locationID, &dbUniversityID, &user.IsActive, &user.CreatedAt); err != nil {
 			return nil, err
 		}
 		user.Email = email.String
 		user.Phone = phone.String
 		user.Unit = unit.String
+		user.LocationID = locationID.String
 		user.UniversityID = dbUniversityID.String
 		result = append(result, user)
 	}
@@ -2924,15 +2932,16 @@ func (s *Store) UpdateSatgasForUniversity(user *models.User, universityID string
 				existing.Email = user.Email
 				existing.Phone = user.Phone
 				existing.Unit = user.Unit
+				existing.LocationID = user.LocationID
 				s.memory.Users[username] = existing
 				return nil
 			}
 		}
 		return sql.ErrNoRows
 	}
-	result, err := s.db.Exec(`UPDATE users SET display_name=$1, email=$2, phone=$3, unit=$4
-		WHERE id=$5 AND role=$6 AND university_id=$7`,
-		user.DisplayName, nullableString(user.Email), nullableString(user.Phone), nullableString(user.Unit),
+	result, err := s.db.Exec(`UPDATE users SET display_name=$1, email=$2, phone=$3, unit=$4, location_id=$5
+		WHERE id=$6 AND role=$7 AND university_id=$8`,
+		user.DisplayName, nullableString(user.Email), nullableString(user.Phone), nullableString(user.Unit), nullableString(user.LocationID),
 		user.ID, models.RoleSatgas, universityID)
 	if err != nil {
 		return err

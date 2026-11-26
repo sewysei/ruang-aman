@@ -33,6 +33,9 @@ func validateCampusLocation(loc *models.CampusLocation) string {
 	if loc.Name == "" {
 		return "Nama lokasi kejadian masih perlu dilengkapi."
 	}
+	if loc.Radius < 0 {
+		return "Radius lokasi kejadian tidak boleh kurang dari 0."
+	}
 	return ""
 }
 
@@ -107,8 +110,17 @@ func (h *LocationHandler) CreateUniversityLocation(w http.ResponseWriter, r *htt
 		return
 	}
 	loc.UniversityID = admin.UniversityID
+	university, err := h.store.GetUniversityByID(admin.UniversityID, true)
+	if err != nil {
+		writeLocationError(w, http.StatusForbidden, "Universitas admin belum tersedia atau belum aktif.")
+		return
+	}
 	if msg := validateCampusLocation(&loc); msg != "" {
 		writeLocationError(w, http.StatusBadRequest, msg)
+		return
+	}
+	if loc.Radius >= university.Radius {
+		writeLocationError(w, http.StatusBadRequest, "Radius lokasi kejadian harus lebih kecil dari radius universitas.")
 		return
 	}
 	if err := h.store.CreateCampusLocation(&loc); err != nil {
@@ -150,8 +162,17 @@ func (h *LocationHandler) UpdateUniversityLocation(w http.ResponseWriter, r *htt
 		return
 	}
 	loc.ID = id
+	university, err := h.store.GetUniversityByID(admin.UniversityID, true)
+	if err != nil {
+		writeLocationError(w, http.StatusForbidden, "Universitas admin belum tersedia atau belum aktif.")
+		return
+	}
 	if msg := validateCampusLocation(&loc); msg != "" {
 		writeLocationError(w, http.StatusBadRequest, msg)
+		return
+	}
+	if loc.Radius >= university.Radius {
+		writeLocationError(w, http.StatusBadRequest, "Radius lokasi kejadian harus lebih kecil dari radius universitas.")
 		return
 	}
 	if err := h.store.UpdateCampusLocationForUniversity(&loc, admin.UniversityID); err != nil {

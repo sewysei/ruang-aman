@@ -65,11 +65,11 @@ func TestCampusLocationCRUDAndHeatmap(t *testing.T) {
 	}
 
 	// Setup 2 universitas dan masing-masing admin
-	uniA := &models.University{Name: "Universitas Lokasi A", IsActive: true}
+	uniA := &models.University{Name: "Universitas Lokasi A", IsActive: true, Radius: 10000}
 	if err := application.Store.CreateUniversity(uniA); err != nil {
 		t.Fatalf("gagal membuat uniA: %v", err)
 	}
-	uniB := &models.University{Name: "Universitas Lokasi B", IsActive: true}
+	uniB := &models.University{Name: "Universitas Lokasi B", IsActive: true, Radius: 10000}
 	if err := application.Store.CreateUniversity(uniB); err != nil {
 		t.Fatalf("gagal membuat uniB: %v", err)
 	}
@@ -93,6 +93,7 @@ func TestCampusLocationCRUDAndHeatmap(t *testing.T) {
 		"name":        "Parkir Timur Gedung B",
 		"latitude":    -6.891234,
 		"longitude":   107.610567,
+		"radius":      1000,
 		"description": "Dekat pos satpam",
 	})
 	req = httptest.NewRequest(http.MethodPost, "/api/admin/locations", bytes.NewReader(createBody))
@@ -142,6 +143,7 @@ func TestCampusLocationCRUDAndHeatmap(t *testing.T) {
 		"name":      "Perpustakaan Pusat B",
 		"latitude":  -6.9001,
 		"longitude": 107.6112,
+		"radius":    500,
 	})
 	req = httptest.NewRequest(http.MethodPost, "/api/admin/locations", bytes.NewReader(adminBCreateBody))
 	req.Header.Set("Authorization", "Bearer "+adminBToken)

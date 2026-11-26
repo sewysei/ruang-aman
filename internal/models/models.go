@@ -33,6 +33,7 @@ type User struct {
 	PasswordHash          string `json:"-"`
 	Role                  string `json:"role"` // pelapor, saksi, satgas, admin, super_admin
 	Unit                  string `json:"unit,omitempty"`
+	LocationID            string `json:"location_id,omitempty"`
 	UniversityID          string `json:"university_id,omitempty"`
 	IsActive              bool   `json:"is_active"`
 	DisguisedNotification bool   `json:"disguised_notification"`
@@ -87,12 +88,12 @@ type UniversityApplication struct {
 	Longitude             float64 `json:"longitude"`
 	Radius                float64 `json:"radius"`
 	DocumentFileName      string  `json:"document_file_name,omitempty"`
-	DocumentMimeType      string `json:"document_mime_type,omitempty"`
-	DocumentSHA256        string `json:"document_sha256,omitempty"`
-	NotificationStatus    string `json:"notification_status"`
-	CreatedAt             string `json:"created_at"`
-	ReviewedAt            string `json:"reviewed_at,omitempty"`
-	AuthorizationDocument []byte `json:"-"`
+	DocumentMimeType      string  `json:"document_mime_type,omitempty"`
+	DocumentSHA256        string  `json:"document_sha256,omitempty"`
+	NotificationStatus    string  `json:"notification_status"`
+	CreatedAt             string  `json:"created_at"`
+	ReviewedAt            string  `json:"reviewed_at,omitempty"`
+	AuthorizationDocument []byte  `json:"-"`
 }
 
 type EvidenceFile struct {
@@ -249,6 +250,7 @@ type CampusLocation struct {
 	Name         string  `json:"name"`
 	Latitude     float64 `json:"latitude,omitempty"`
 	Longitude    float64 `json:"longitude,omitempty"`
+	Radius       float64 `json:"radius"`
 	Description  string  `json:"description,omitempty"`
 	CreatedAtISO string  `json:"created_at_iso,omitempty"`
 }

@@ -2433,7 +2433,7 @@
 						],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n  \"username\": \"satgas_kampus\",\n  \"password\": \"kata_sandi_awal\",\n  \"display_name\": \"Petugas Satgas\",\n  \"email\": \"satgas@kampus.ac.id\",\n  \"phone\": \"081234567890\",\n  \"unit\": \"Satgas PPKS\"\n}",
+							"raw": "{\n  \"username\": \"satgas_kampus\",\n  \"password\": \"kata_sandi_awal\",\n  \"display_name\": \"Petugas Satgas\",\n  \"email\": \"satgas@kampus.ac.id\",\n  \"phone\": \"081234567890\",\n  \"location_id\": \"{{locationId}}\"\n}",
 							"options": {
 								"raw": {
 									"language": "json"
@@ -2477,7 +2477,7 @@
 						],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n  \"display_name\": \"Petugas Satgas Diperbarui\",\n  \"email\": \"satgas_baru@kampus.ac.id\",\n  \"phone\": \"081234567891\",\n  \"unit\": \"Satgas PPKS Divisi Baru\"\n}",
+							"raw": "{\n  \"display_name\": \"Petugas Satgas Diperbarui\",\n  \"email\": \"satgas_baru@kampus.ac.id\",\n  \"phone\": \"081234567891\",\n  \"location_id\": \"{{locationId}}\"\n}",
 							"options": {
 								"raw": {
 									"language": "json"
@@ -2732,7 +2732,7 @@
 						],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n  \"name\": \"Area Parkir Timur Gedung B\",\n  \"latitude\": -6.891234,\n  \"longitude\": 107.610567,\n  \"description\": \"Area parkir dekat pos satpam motor\"\n}",
+							"raw": "{\n  \"name\": \"Area Parkir Timur Gedung B\",\n  \"latitude\": -6.891234,\n  \"longitude\": 107.610567,\n  \"radius\": 1000,\n  \"description\": \"Area parkir dekat pos satpam motor\"\n}",
 							"options": {
 								"raw": {
 									"language": "json"
@@ -2776,7 +2776,7 @@
 						],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n  \"name\": \"Area Parkir Timur Gedung B (Diperbarui)\",\n  \"latitude\": -6.89125,\n  \"longitude\": 107.61058,\n  \"description\": \"Area parkir dekat pos satpam motor\"\n}",
+							"raw": "{\n  \"name\": \"Area Parkir Timur Gedung B (Diperbarui)\",\n  \"latitude\": -6.89125,\n  \"longitude\": 107.61058,\n  \"radius\": 900,\n  \"description\": \"Area parkir dekat pos satpam motor\"\n}",
 							"options": {
 								"raw": {
 									"language": "json"

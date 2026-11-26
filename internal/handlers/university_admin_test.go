@@ -142,6 +142,14 @@ func TestUniversityAdminCreatesSatgasOnlyForOwnUniversity(t *testing.T) {
 	if err := store.CreateUser(admin); err != nil {
 		t.Fatal(err)
 	}
+	location := &models.CampusLocation{
+		UniversityID: universities[0].ID,
+		Name:         "Gedung Konseling",
+		Radius:       100,
+	}
+	if err := store.CreateCampusLocation(location); err != nil {
+		t.Fatal(err)
+	}
 	token, err := security.GenerateJWT(admin.ID, admin.Username, admin.DisplayName, admin.Role, cfg.JWTSecret, time.Hour)
 	if err != nil {
 		t.Fatal(err)
@@ -150,7 +158,7 @@ func TestUniversityAdminCreatesSatgasOnlyForOwnUniversity(t *testing.T) {
 		middleware.RequireRole(models.RoleAdmin)(http.HandlerFunc(NewAdminHandler(store).CreateUniversitySatgas)))
 
 	request := httptest.NewRequest(http.MethodPost, "/api/admin/satgas", strings.NewReader(
-		`{"username":"campus_satgas","password":"password123","display_name":"Campus Satgas"}`,
+		`{"username":"campus_satgas","password":"password123","display_name":"Campus Satgas","location_id":"`+location.ID+`"}`,
 	))
 	request.Header.Set("Authorization", "Bearer "+token)
 	response := httptest.NewRecorder()
@@ -164,8 +172,8 @@ func TestUniversityAdminCreatesSatgasOnlyForOwnUniversity(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
 		t.Fatal(err)
 	}
-	if result.Data.Role != models.RoleSatgas || result.Data.UniversityID != admin.UniversityID {
-		t.Fatalf("expected Satgas to inherit admin's university, got %+v", result.Data)
+	if result.Data.Role != models.RoleSatgas || result.Data.UniversityID != admin.UniversityID || result.Data.LocationID != location.ID {
+		t.Fatalf("expected Satgas to inherit admin's university and location, got %+v", result.Data)
 	}
 
 	crossUniversityRequest := httptest.NewRequest(http.MethodPost, "/api/admin/satgas", strings.NewReader(
