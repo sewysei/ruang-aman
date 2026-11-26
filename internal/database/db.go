@@ -361,6 +361,9 @@ func (s *Store) migrate() error {
 			is_emergency BOOLEAN DEFAULT FALSE
 		);`,
 		`ALTER TABLE help_directory ADD COLUMN IF NOT EXISTS university_id VARCHAR(50);`,
+		`ALTER TABLE help_directory ADD COLUMN IF NOT EXISTS service_days VARCHAR(100);`,
+		`ALTER TABLE help_directory ADD COLUMN IF NOT EXISTS service_start_time VARCHAR(10);`,
+		`ALTER TABLE help_directory ADD COLUMN IF NOT EXISTS service_end_time VARCHAR(10);`,
 		`DO $$ BEGIN
 			IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'help_directory_university_id_fkey') THEN
 				ALTER TABLE help_directory ADD CONSTRAINT help_directory_university_id_fkey
@@ -2090,7 +2093,7 @@ func (s *Store) getHelpDirectory(universityID, category, city string) ([]models.
 		return res, nil
 	}
 
-	query := `SELECT id, university_id, name, category, city_or_unit, phone, whatsapp, service_hour, description, is_emergency FROM help_directory WHERE 1=1`
+	query := `SELECT id, university_id, name, category, city_or_unit, phone, whatsapp, service_hour, service_days, service_start_time, service_end_time, description, is_emergency FROM help_directory WHERE 1=1`
 	var args []interface{}
 	idx := 1
 
@@ -2121,14 +2124,17 @@ func (s *Store) getHelpDirectory(universityID, category, city string) ([]models.
 	var res []models.HelpDirectoryItem
 	for rows.Next() {
 		var h models.HelpDirectoryItem
-		var universityID, cityUnit, wa, sh, desc sql.NullString
-		if err := rows.Scan(&h.ID, &universityID, &h.Name, &h.Category, &cityUnit, &h.Phone, &wa, &sh, &desc, &h.IsEmergency); err != nil {
+		var universityID, cityUnit, wa, sh, days, startTime, endTime, desc sql.NullString
+		if err := rows.Scan(&h.ID, &universityID, &h.Name, &h.Category, &cityUnit, &h.Phone, &wa, &sh, &days, &startTime, &endTime, &desc, &h.IsEmergency); err != nil {
 			return nil, err
 		}
 		h.UniversityID = universityID.String
 		h.CityOrUnit = cityUnit.String
 		h.Whatsapp = wa.String
 		h.ServiceHour = sh.String
+		h.ServiceDays = days.String
+		h.ServiceStartTime = startTime.String
+		h.ServiceEndTime = endTime.String
 		h.Description = desc.String
 		res = append(res, h)
 	}
@@ -2152,10 +2158,10 @@ func (s *Store) CreateHelpDirectoryItem(item *models.HelpDirectoryItem) error {
 		return nil
 	}
 	_, err := s.db.Exec(`INSERT INTO help_directory
-		(id, university_id, name, category, city_or_unit, phone, whatsapp, service_hour, description, is_emergency)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+		(id, university_id, name, category, city_or_unit, phone, whatsapp, service_hour, service_days, service_start_time, service_end_time, description, is_emergency)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
 		item.ID, item.UniversityID, item.Name, item.Category, item.CityOrUnit, item.Phone,
-		item.Whatsapp, item.ServiceHour, item.Description, item.IsEmergency)
+		item.Whatsapp, item.ServiceHour, item.ServiceDays, item.ServiceStartTime, item.ServiceEndTime, item.Description, item.IsEmergency)
 	return err
 }
 
@@ -2173,9 +2179,9 @@ func (s *Store) UpdateHelpDirectoryItem(item *models.HelpDirectoryItem) error {
 	}
 	result, err := s.db.Exec(`UPDATE help_directory SET
 		university_id=$1, name=$2, category=$3, city_or_unit=$4, phone=$5, whatsapp=$6,
-		service_hour=$7, description=$8, is_emergency=$9 WHERE id=$10`,
+		service_hour=$7, service_days=$8, service_start_time=$9, service_end_time=$10, description=$11, is_emergency=$12 WHERE id=$13`,
 		item.UniversityID, item.Name, item.Category, item.CityOrUnit, item.Phone, item.Whatsapp,
-		item.ServiceHour, item.Description, item.IsEmergency, item.ID)
+		item.ServiceHour, item.ServiceDays, item.ServiceStartTime, item.ServiceEndTime, item.Description, item.IsEmergency, item.ID)
 	if err != nil {
 		return err
 	}
@@ -2204,10 +2210,10 @@ func (s *Store) UpdateHelpDirectoryItemForUniversity(item *models.HelpDirectoryI
 	}
 	result, err := s.db.Exec(`UPDATE help_directory SET
 		name=$1, category=$2, city_or_unit=$3, phone=$4, whatsapp=$5,
-		service_hour=$6, description=$7, is_emergency=$8
-		WHERE id=$9 AND university_id=$10`,
+		service_hour=$6, service_days=$7, service_start_time=$8, service_end_time=$9, description=$10, is_emergency=$11
+		WHERE id=$12 AND university_id=$13`,
 		item.Name, item.Category, item.CityOrUnit, item.Phone, item.Whatsapp,
-		item.ServiceHour, item.Description, item.IsEmergency, item.ID, universityID)
+		item.ServiceHour, item.ServiceDays, item.ServiceStartTime, item.ServiceEndTime, item.Description, item.IsEmergency, item.ID, universityID)
 	if err != nil {
 		return err
 	}

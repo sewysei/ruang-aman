@@ -74,8 +74,12 @@ func New() (*App, error) {
 	mux.HandleFunc("GET /api/universities", universityHandler.GetUniversities)
 	mux.HandleFunc("GET /api/universities/applications/template", universityHandler.GetApplicationTemplate)
 	mux.HandleFunc("POST /api/universities/applications", universityHandler.CreateApplication)
-	mux.HandleFunc("/api/reports/create", reportHandler.CreateReport)                    // POST: Buat Laporan Baru (Tamu/Login)
-	mux.HandleFunc("/api/reports/track", reportHandler.TrackStatus)                      // POST: Cek Status Laporan via Kode Kasus + PIN
+	mux.HandleFunc("/api/reports/create", reportHandler.CreateReport)   // POST: Buat Laporan Baru (Tamu/Login)
+	mux.HandleFunc("POST /api/public/track", reportHandler.TrackStatus) // POST: Pelacakan publik dengan Kode Kasus + PIN
+	mux.HandleFunc("POST /api/user/track",
+		middleware.RequireRole("pelapor", "saksi")(reportHandler.TrackUserStatus))
+	mux.HandleFunc("GET /api/user/my-reports/info",
+		middleware.RequireRole("pelapor", "saksi")(reportHandler.GetMyReportsInfo))
 	mux.HandleFunc("/api/reports/my-reports", reportHandler.GetMyReports)                // GET: Riwayat Seluruh Laporan Milik Akun Login
 	mux.HandleFunc("POST /api/reports/my-reports/unlock", reportHandler.UnlockMyReports) // POST: Buka Kunci Riwayat dengan PIN
 	mux.HandleFunc("DELETE /api/reports/delete", reportHandler.DeleteReport)
@@ -161,6 +165,8 @@ func New() (*App, error) {
 		middleware.RequireRole("admin")(adminHandler.GetUniversityStats))
 	mux.HandleFunc("GET /api/admin/universities/{id}",
 		middleware.RequireRole("admin")(adminHandler.GetUniversity))
+	mux.HandleFunc("GET /api/admin/users",
+		middleware.RequireRole("admin")(adminHandler.GetUniversityUsers))
 	mux.HandleFunc("GET /api/admin/satgas",
 		middleware.RequireRole("admin")(adminHandler.GetUniversitySatgas))
 	mux.HandleFunc("POST /api/admin/satgas",

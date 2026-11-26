@@ -40,8 +40,10 @@ Content-Type: application/json
 | POST | `/api/auth/profile/history-lock` | JWT pengguna; atur / hapus PIN kunci riwayat |
 | PUT | `/api/auth/university` | JWT pelapor/saksi |
 | POST | `/api/reports/create` | Publik atau JWT; dukungan `location_id` & multi `vault_keys` |
-| POST | `/api/reports/track` | Kode kasus + PIN |
+| POST | `/api/public/track` | Publik; kode kasus + PIN |
+| POST | `/api/user/track` | JWT pelapor/saksi; tracking laporan milik akun tanpa PIN kasus |
 | GET | `/api/reports/my-reports` | JWT; daftar laporan akun (terproteksi HTTP 423 jika kunci riwayat aktif) |
+| GET | `/api/user/my-reports/info` | JWT pelapor/saksi; universitas dan status kunci riwayat |
 | POST | `/api/reports/my-reports/unlock` | JWT; buka kunci riwayat laporan via PIN |
 | DELETE | `/api/reports/delete` | Kode kasus + PIN |
 | POST | `/api/vault/upload` | Publik; validasi MIME whitelist & verifikasi magic bytes |
@@ -83,6 +85,7 @@ Content-Type: application/json
 | PUT | `/api/superadmin/articles/{id}` | JWT `super_admin` |
 | DELETE | `/api/superadmin/articles/{id}` | JWT `super_admin` |
 | GET | `/api/admin/university` | JWT `admin`; profil universitas sendiri |
+| GET | `/api/admin/users` | JWT `admin`; pengguna universitas sendiri |
 | GET | `/api/admin/stats` | JWT `admin`; statistik universitas sendiri |
 | GET | `/api/admin/universities/{id}` | JWT `admin`; profil universitas sendiri berdasarkan ID |
 | GET | `/api/admin/satgas` | JWT `admin`; Satgas universitas sendiri |
@@ -167,7 +170,9 @@ Response:
       "city_or_unit": "Kampus Utama",
       "phone": "021000000",
       "whatsapp": "628120000000",
-      "service_hour": "24 jam",
+      "service_days": "Senin-Jumat",
+      "service_start_time": "08:00",
+      "service_end_time": "16:00",
       "description": "Layanan pendampingan",
       "is_emergency": false
     }
@@ -451,7 +456,9 @@ Response `200`:
 
 `case_code` dan `pin` hanya dikembalikan saat laporan dibuat. Jangan mengirim PIN ke analytics atau menyimpannya di log.
 
-### `POST /api/reports/track`
+### `POST /api/public/track`
+
+Publik. Pelacakan menggunakan `case_code` dan PIN laporan.
 
 ```json
 {
@@ -473,7 +480,31 @@ Response `200`:
 }
 ```
 
-Kode salah memberi `401`, kasus tidak ditemukan memberi `404`, percobaan berlebih memberi `429`.
+PIN salah memberi `400`, kasus tidak ditemukan memberi `404`, percobaan berlebih memberi `429`.
+
+### `POST /api/user/track`
+
+Wajib JWT role `pelapor` atau `saksi`. Body hanya membutuhkan `case_code`; laporan harus dibuat saat login dengan akun yang sama.
+
+```json
+{
+  "case_code": "RA-AB12-CD34"
+}
+```
+
+### `GET /api/user/my-reports/info`
+
+Wajib JWT. Mengembalikan universitas akun serta status apakah riwayat laporan sedang terkunci, tanpa membuka isi laporan.
+
+```json
+{
+  "success": true,
+  "university_id": "uni_123",
+  "university": {},
+  "history_locked": false,
+  "history_lock_pin_set": false
+}
+```
 
 ### `GET /api/reports/my-reports`
 
@@ -843,7 +874,9 @@ Body create/update:
   "city_or_unit": "Kampus Utama",
   "phone": "021000000",
   "whatsapp": "628120000000",
-  "service_hour": "24 jam",
+  "service_days": "Senin-Jumat",
+  "service_start_time": "08:00",
+  "service_end_time": "16:00",
   "description": "Layanan pendampingan",
   "is_emergency": false
 }
@@ -949,7 +982,7 @@ updated_at_iso
 3. Jangan memaksa login sebelum pelaporan.
 4. Kirim laporan dengan `FormData` ke `/api/reports/create` menyertakan `university_id` dan `location_id`.
 5. Minta pengguna menyimpan `case_code` dan `pin` secara aman.
-6. Gunakan `/api/reports/track` untuk pelacakan status.
+6. Gunakan `/api/public/track` untuk pelacakan anonim atau `/api/user/track` untuk laporan milik akun login.
 7. Simpan JWT hanya untuk sesi akun yang benar-benar teridentifikasi.
 8. Jangan mengirim PIN, narasi, atau data chat ke analytics pihak ketiga.
 9. Gunakan `/api/vault/upload` untuk bukti pra-lapor, lalu kaitkan `vault_key` saat membuat laporan.

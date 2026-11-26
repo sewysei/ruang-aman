@@ -569,7 +569,7 @@
 							"raw": "{\n  \"case_code\": \"{{caseCode}}\",\n  \"pin\": \"{{pin}}\"\n}"
 						},
 						"url": {
-							"raw": "{{baseUrl}}/api/reports/track",
+							"raw": "{{baseUrl}}/api/public/track",
 							"host": [
 								"{{baseUrl}}"
 							],
@@ -1354,7 +1354,7 @@
 						],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n  \"university_id\": \"{{universityId}}\",\n  \"name\": \"Layanan Konseling Kampus\",\n  \"category\": \"Satgas PPKS\",\n  \"city_or_unit\": \"Gedung Utama Kampus\",\n  \"phone\": \"021123456\",\n  \"whatsapp\": \"081234567890\",\n  \"service_hour\": \"08.00-16.00\",\n  \"description\": \"Layanan pendampingan dan konseling yang aman.\",\n  \"is_emergency\": false\n}"
+							"raw": "{\n  \"university_id\": \"{{universityId}}\",\n  \"name\": \"Layanan Konseling Kampus\",\n  \"category\": \"Satgas PPKS\",\n  \"city_or_unit\": \"Gedung Utama Kampus\",\n  \"phone\": \"021123456\",\n  \"whatsapp\": \"081234567890\",\n  \"service_days\": \"Senin-Jumat\",\n  \"service_start_time\": \"08:00\",\n  \"service_end_time\": \"16:00\",\n  \"description\": \"Layanan pendampingan dan konseling yang aman.\",\n  \"is_emergency\": false\n}"
 						},
 						"url": {
 							"raw": "{{baseUrl}}/api/superadmin/directory",
@@ -1393,7 +1393,7 @@
 						],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n  \"university_id\": \"{{universityId}}\",\n  \"name\": \"Layanan Konseling Kampus Diperbarui\",\n  \"category\": \"Satgas PPKS\",\n  \"city_or_unit\": \"Gedung Utama Kampus\",\n  \"phone\": \"021123456\",\n  \"whatsapp\": \"081234567890\",\n  \"service_hour\": \"09.00-17.00\",\n  \"description\": \"Layanan pendampingan dan konseling yang sudah diperbarui.\",\n  \"is_emergency\": false\n}"
+							"raw": "{\n  \"university_id\": \"{{universityId}}\",\n  \"name\": \"Layanan Konseling Kampus Diperbarui\",\n  \"category\": \"Satgas PPKS\",\n  \"city_or_unit\": \"Gedung Utama Kampus\",\n  \"phone\": \"021123456\",\n  \"whatsapp\": \"081234567890\",\n  \"service_days\": \"Senin-Jumat\",\n  \"service_start_time\": \"09:00\",\n  \"service_end_time\": \"17:00\",\n  \"description\": \"Layanan pendampingan dan konseling yang sudah diperbarui.\",\n  \"is_emergency\": false\n}"
 						},
 						"url": {
 							"raw": "{{baseUrl}}/api/superadmin/directory/{{directoryId}}",

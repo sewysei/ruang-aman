@@ -337,13 +337,81 @@ func (h *ReportHandler) TrackStatus(w http.ResponseWriter, r *http.Request) {
 	// Kembalikan token sesi kasus sementara untuk pelapor anonim (opsional, bisa juga merender halaman langsung)
 	// Di sini kita kembalikan JSON data pelacakan
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]interface{}{
+	writeTrackStatusResponse(w, report)
+}
+
+func writeTrackStatusResponse(w http.ResponseWriter, report *models.Report) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
 		"success":        true,
 		"case_code":      report.CaseCode,
 		"status":         report.Status,
-		"priority_level": report.PriorityLevel, // opsional disembunyikan dari pelapor
+		"priority_level": report.PriorityLevel,
 		"status_history": report.StatusHistory,
 		"evidence_count": len(report.EvidenceFiles),
+	})
+}
+
+// TrackUserStatus melacak laporan milik akun login tanpa memerlukan PIN kasus.
+func (h *ReportHandler) TrackUserStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	claims := middleware.GetClaims(r)
+	if claims == nil {
+		return
+	}
+	var req struct {
+		CaseCode string `json:"case_code"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Format invalid", http.StatusBadRequest)
+		return
+	}
+	req.CaseCode = strings.ToUpper(strings.TrimSpace(req.CaseCode))
+	if !h.limiter.Allow(req.CaseCode) {
+		http.Error(w, "Terlalu banyak percobaan, coba lagi nanti.", http.StatusTooManyRequests)
+		return
+	}
+	report, err := h.store.GetReportByCaseCode(req.CaseCode)
+	if err != nil {
+		http.Error(w, "Laporan tidak ditemukan", http.StatusNotFound)
+		return
+	}
+	accountHash := security.HashAccountForProtectedReport(claims.UserID, h.cfg.AccountHashSalt)
+	if report.ReporterAccountHash == "" || report.ReporterAccountHash != accountHash {
+		http.Error(w, "Laporan tidak terhubung dengan akun ini.", http.StatusForbidden)
+		return
+	}
+	h.limiter.Reset(req.CaseCode)
+	writeTrackStatusResponse(w, report)
+}
+
+// GetMyReportsInfo mengembalikan metadata riwayat akun tanpa membuka isi laporan.
+func (h *ReportHandler) GetMyReportsInfo(w http.ResponseWriter, r *http.Request) {
+	claims := middleware.GetClaims(r)
+	if claims == nil {
+		return
+	}
+	user, err := h.store.GetUserByID(claims.UserID)
+	if err != nil || !user.IsActive {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": false, "message": "Akun Anda saat ini tidak aktif atau tidak ditemukan."})
+		return
+	}
+	var university interface{}
+	if user.UniversityID != "" {
+		university, _ = h.store.GetUniversityByID(user.UniversityID, false)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"success":              true,
+		"university":           university,
+		"university_id":        user.UniversityID,
+		"history_locked":       user.HistoryLockPINSet,
+		"history_lock_pin_set": user.HistoryLockPINSet,
 	})
 }
 

@@ -337,6 +337,27 @@ func (h *AdminHandler) GetUniversity(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// GetUniversityUsers mengembalikan akun yang terafiliasi pada universitas admin.
+func (h *AdminHandler) GetUniversityUsers(w http.ResponseWriter, r *http.Request) {
+	admin, ok := h.requireUniversityAdmin(w, r)
+	if !ok {
+		return
+	}
+	users, err := h.store.GetAllUsers()
+	if err != nil {
+		writeAdminError(w, http.StatusInternalServerError, "Daftar pengguna universitas belum dapat dimuat. Silakan coba kembali.")
+		return
+	}
+	filtered := make([]models.User, 0)
+	for _, user := range users {
+		if user.UniversityID == admin.UniversityID {
+			filtered = append(filtered, user)
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": filtered})
+}
+
 func (h *AdminHandler) GetUniversitySatgas(w http.ResponseWriter, r *http.Request) {
 	admin, ok := h.requireUniversityAdmin(w, r)
 	if !ok {
@@ -547,6 +568,9 @@ func validateDirectoryItem(item *models.HelpDirectoryItem) string {
 	item.Phone = strings.TrimSpace(item.Phone)
 	item.Whatsapp = strings.TrimSpace(item.Whatsapp)
 	item.ServiceHour = strings.TrimSpace(item.ServiceHour)
+	item.ServiceDays = strings.TrimSpace(item.ServiceDays)
+	item.ServiceStartTime = strings.TrimSpace(item.ServiceStartTime)
+	item.ServiceEndTime = strings.TrimSpace(item.ServiceEndTime)
 	item.Description = strings.TrimSpace(item.Description)
 	if item.Name == "" {
 		return "Nama layanan masih perlu dilengkapi."
@@ -557,8 +581,13 @@ func validateDirectoryItem(item *models.HelpDirectoryItem) string {
 	if item.Phone == "" && item.Whatsapp == "" {
 		return "Tambahkan nomor telepon atau WhatsApp agar layanan dapat dihubungi."
 	}
+	if (item.ServiceDays != "" || item.ServiceStartTime != "" || item.ServiceEndTime != "") &&
+		(item.ServiceDays == "" || item.ServiceStartTime == "" || item.ServiceEndTime == "") {
+		return "Hari, jam mulai, dan jam selesai layanan perlu diisi bersama-sama."
+	}
 	if len(item.Name) > 100 || len(item.Category) > 50 || len(item.CityOrUnit) > 100 ||
-		len(item.Phone) > 20 || len(item.Whatsapp) > 20 || len(item.ServiceHour) > 50 {
+		len(item.Phone) > 20 || len(item.Whatsapp) > 20 || len(item.ServiceHour) > 50 || len(item.ServiceDays) > 100 ||
+		len(item.ServiceStartTime) > 10 || len(item.ServiceEndTime) > 10 {
 		return "Beberapa informasi layanan terlalu panjang. Silakan periksa kembali batas karakter setiap isian."
 	}
 	return ""

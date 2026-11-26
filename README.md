@@ -54,8 +54,10 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 | POST | `/api/auth/profile/history-lock` | JWT pengguna; atur / hapus PIN kunci riwayat |
 | PUT | `/api/auth/university` | JWT pelapor/saksi |
 | POST | `/api/reports/create` | Publik atau JWT; dukungan `location_id` & multi `vault_keys` |
-| POST | `/api/reports/track` | Kode kasus + PIN |
+| POST | `/api/public/track` | Publik; kode kasus + PIN |
+| POST | `/api/user/track` | JWT pelapor/saksi; tracking laporan milik akun tanpa PIN kasus |
 | GET | `/api/reports/my-reports` | JWT pelapor (terproteksi HTTP 423 jika kunci riwayat aktif) |
+| GET | `/api/user/my-reports/info` | JWT pelapor/saksi; info universitas dan status kunci riwayat |
 | POST | `/api/reports/my-reports/unlock` | JWT pelapor; buka kunci riwayat laporan via PIN |
 | DELETE | `/api/reports/delete` | Kode kasus + PIN |
 | POST | `/api/vault/upload` | Publik; dengan validasi MIME & ekstensi |
@@ -97,6 +99,7 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 | PUT | `/api/superadmin/articles/{id}` | JWT `super_admin` |
 | DELETE | `/api/superadmin/articles/{id}` | JWT `super_admin` |
 | GET | `/api/admin/university` | JWT `admin`; profil universitas sendiri |
+| GET | `/api/admin/users` | JWT `admin`; pengguna yang terafiliasi pada universitas sendiri |
 | GET | `/api/admin/stats` | JWT `admin`; statistik universitas sendiri |
 | GET | `/api/admin/universities/{id}` | JWT `admin`; profil universitas sendiri berdasarkan ID |
 | GET | `/api/admin/satgas` | JWT `admin`; Satgas universitas sendiri |

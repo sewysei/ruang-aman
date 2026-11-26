@@ -211,16 +211,19 @@ type AuditLog struct {
 }
 
 type HelpDirectoryItem struct {
-	ID           string `json:"id"`
-	UniversityID string `json:"university_id"`
-	Name         string `json:"name"`
-	Category     string `json:"category"` // "Satgas PPKS", "Konselor & Psikolog", "Bantuan Hukum (LBH)", "Hotline Darurat"
-	CityOrUnit   string `json:"city_or_unit"`
-	Phone        string `json:"phone"`
-	Whatsapp     string `json:"whatsapp,omitempty"`
-	ServiceHour  string `json:"service_hour"`
-	Description  string `json:"description"`
-	IsEmergency  bool   `json:"is_emergency"`
+	ID               string `json:"id"`
+	UniversityID     string `json:"university_id"`
+	Name             string `json:"name"`
+	Category         string `json:"category"` // "Satgas PPKS", "Konselor & Psikolog", "Bantuan Hukum (LBH)", "Hotline Darurat"
+	CityOrUnit       string `json:"city_or_unit"`
+	Phone            string `json:"phone"`
+	Whatsapp         string `json:"whatsapp,omitempty"`
+	ServiceHour      string `json:"service_hour,omitempty"`
+	ServiceDays      string `json:"service_days,omitempty"`
+	ServiceStartTime string `json:"service_start_time,omitempty"`
+	ServiceEndTime   string `json:"service_end_time,omitempty"`
+	Description      string `json:"description"`
+	IsEmergency      bool   `json:"is_emergency"`
 }
 
 type Article struct {

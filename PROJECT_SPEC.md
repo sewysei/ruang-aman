@@ -30,7 +30,9 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 | Kunci Riwayat (PIN) | `POST /api/auth/profile/history-lock` | Baru | JWT login; mengatur / menghapus PIN kunci riwayat (4-6 digit). |
 | Pilih Universitas Akun | `PUT /api/auth/university` | Selesai | JWT pelapor/saksi; mengatur universitas untuk laporan berikutnya. |
 | Buat Laporan | `POST /api/reports/create` | Diperbarui | `multipart/form-data`; wajib memilih universitas dan lokasi kejadian (`location_id`); mendukung multi `vault_keys` & validasi MIME bukti. |
-| Pelacakan | `POST /api/reports/track` | Selesai | Membutuhkan kode kasus dan PIN; anti brute-force (memori & Upstash Redis). |
+| Pelacakan Publik | `POST /api/public/track` | Diperbarui | Kode kasus + PIN; anti brute-force (memori & Upstash Redis). |
+| Pelacakan User | `POST /api/user/track` | Baru | JWT pelapor/saksi; hanya laporan terhubung ke akun. |
+| Info Riwayat User | `GET /api/user/my-reports/info` | Baru | JWT; universitas akun dan status kunci riwayat. |
 | Riwayat Saya | `GET /api/reports/my-reports` | Diperbarui | JWT; daftar berdasarkan pengenal akun HMAC; terproteksi HTTP 423 jika history lock aktif. |
 | Buka Kunci Riwayat | `POST /api/reports/my-reports/unlock` | Baru | JWT; memverifikasi PIN Kunci Riwayat sebelum membuka daftar laporan akun. |
 | Hapus Laporan | `DELETE /api/reports/delete` | Selesai | Membutuhkan kode kasus dan PIN; menghapus laporan serta relasinya. |
@@ -62,6 +64,7 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 | Super Admin - Afiliasi Satgas | `PUT /api/superadmin/users/{id}/university` | Selesai | Menetapkan universitas aktif bagi akun Satgas lama; JWT `super_admin`. |
 | Super Admin - Migrasi Laporan Lama | `PUT /api/superadmin/reports/{case_code}/university` | Selesai | Menautkan laporan lama yang belum beruniversitas; laporan yang sudah tertaut tidak dapat dipindah lewat endpoint ini. |
 | Admin Universitas - Profil Universitas | `GET /api/admin/university`, `GET /api/admin/universities/{id}` | Baru | JWT `admin`; mendapatkan informasi universitas milik admin sendiri. |
+| Admin Universitas - Daftar Pengguna | `GET /api/admin/users` | Baru | JWT `admin`; pengguna yang terafiliasi pada universitas admin. |
 | Admin Universitas - Daftar Satgas | `GET /api/admin/satgas` | Selesai | JWT `admin`; hanya Satgas di universitas akun admin. |
 | Admin Universitas - Tambah Satgas | `POST /api/admin/satgas` | Selesai | JWT `admin`; membuat Satgas di universitas akun admin. |
 | Admin Universitas - Ubah Satgas | `PUT /api/admin/satgas/{id}` | Selesai | JWT `admin`; hanya akun Satgas di universitas admin. |

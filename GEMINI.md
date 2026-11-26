@@ -70,7 +70,9 @@ Seluruh endpoint berikut telah terdaftar pada router `internal/app/app.go`:
 | POST | `/api/auth/profile/history-lock` | JWT pengguna; atur PIN kunci riwayat |
 | PUT | `/api/auth/university` | JWT pelapor/saksi |
 | POST | `/api/reports/create` | Publik atau JWT; menyertakan `location_id` & multi `vault_keys` |
-| POST | `/api/reports/track` | Kode kasus + PIN |
+| POST | `/api/public/track` | Publik; kode kasus + PIN |
+| POST | `/api/user/track` | JWT pelapor/saksi; tracking laporan akun tanpa PIN kasus |
+| GET | `/api/user/my-reports/info` | JWT pelapor/saksi; info universitas dan status kunci riwayat |
 | GET | `/api/reports/my-reports` | JWT pengguna (terproteksi HTTP 423 jika history lock aktif) |
 | POST | `/api/reports/my-reports/unlock` | JWT pengguna; buka kunci riwayat laporan dengan PIN |
 | DELETE | `/api/reports/delete` | Kode kasus + PIN |
@@ -113,6 +115,7 @@ Seluruh endpoint berikut telah terdaftar pada router `internal/app/app.go`:
 | PUT | `/api/superadmin/articles/{id}` | JWT `super_admin` |
 | DELETE | `/api/superadmin/articles/{id}` | JWT `super_admin` |
 | GET | `/api/admin/university` | JWT `admin`; profil universitas sendiri |
+| GET | `/api/admin/users` | JWT `admin`; pengguna universitas sendiri |
 | GET | `/api/admin/universities/{id}` | JWT `admin`; profil universitas sendiri berdasarkan ID |
 | GET | `/api/admin/satgas` | JWT `admin`; Satgas universitas sendiri |
 | POST | `/api/admin/satgas` | JWT `admin`; tambah Satgas universitas sendiri |
