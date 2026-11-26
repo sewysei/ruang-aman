@@ -136,26 +136,46 @@ func TestCampusLocationCRUDAndHeatmap(t *testing.T) {
 		t.Fatalf("expected 404 when admin B deletes uni A location, got %d: %s", rec.Code, rec.Body.String())
 	}
 
-	// 4. SuperAdmin dapat membuat lokasi untuk uni B dan memfilter berdasarkan university_id
-	saCreateBody, _ := json.Marshal(map[string]interface{}{
-		"university_id": uniB.ID,
-		"name":          "Perpustakaan Pusat B",
-		"latitude":      -6.9001,
-		"longitude":     107.6112,
+	// 4. Admin B membuat lokasi untuk universitasnya. Super Admin hanya melihatnya
+	// melalui endpoint detail universitas.
+	adminBCreateBody, _ := json.Marshal(map[string]interface{}{
+		"name":      "Perpustakaan Pusat B",
+		"latitude":  -6.9001,
+		"longitude": 107.6112,
 	})
-	req = httptest.NewRequest(http.MethodPost, "/api/superadmin/locations", bytes.NewReader(saCreateBody))
-	req.Header.Set("Authorization", "Bearer "+superAdminToken)
+	req = httptest.NewRequest(http.MethodPost, "/api/admin/locations", bytes.NewReader(adminBCreateBody))
+	req.Header.Set("Authorization", "Bearer "+adminBToken)
 	req.Header.Set("Content-Type", "application/json")
 	rec = httptest.NewRecorder()
 	application.Handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusCreated {
-		t.Fatalf("expected 201 for superadmin create location, got %d: %s", rec.Code, rec.Body.String())
+		t.Fatalf("expected 201 for admin B create location, got %d: %s", rec.Code, rec.Body.String())
 	}
-	var saCreatedResp struct {
+	var adminBCreatedResp struct {
 		Data models.CampusLocation `json:"data"`
 	}
-	_ = json.Unmarshal(rec.Body.Bytes(), &saCreatedResp)
-	locB := saCreatedResp.Data
+	_ = json.Unmarshal(rec.Body.Bytes(), &adminBCreatedResp)
+	locB := adminBCreatedResp.Data
+
+	req = httptest.NewRequest(http.MethodGet, "/api/superadmin/universities/"+uniB.ID, nil)
+	req.Header.Set("Authorization", "Bearer "+superAdminToken)
+	rec = httptest.NewRecorder()
+	application.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for superadmin university detail, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var detailResp struct {
+		Data struct {
+			University models.University       `json:"university"`
+			Locations  []models.CampusLocation `json:"locations"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &detailResp); err != nil {
+		t.Fatalf("decode superadmin university detail: %v", err)
+	}
+	if detailResp.Data.University.ID != uniB.ID || len(detailResp.Data.Locations) != 1 || detailResp.Data.Locations[0].ID != locB.ID {
+		t.Fatalf("unexpected superadmin university detail: %+v", detailResp.Data)
+	}
 
 	// Public GET /api/locations?university_id=uniA hanya mengembalikan locA
 	req = httptest.NewRequest(http.MethodGet, "/api/locations?university_id="+uniA.ID, nil)

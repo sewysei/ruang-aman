@@ -79,6 +79,7 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 | POST | `/api/superadmin/users/toggle` | JWT `super_admin` |
 | GET | `/api/superadmin/stats` | JWT `super_admin` |
 | GET | `/api/superadmin/universities` | JWT `super_admin` |
+| GET | `/api/superadmin/universities/{id}` | JWT `super_admin`; detail profil, admin, dan lokasi universitas |
 | POST | `/api/superadmin/universities` | JWT `super_admin`; wajib `admin_user_id` |
 | PUT | `/api/superadmin/universities/{id}/admin` | JWT `super_admin`; menetapkan/mengganti admin |
 | GET | `/api/superadmin/university-applications` | JWT `super_admin` |
@@ -91,14 +92,12 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 | POST | `/api/superadmin/directory` | JWT `super_admin` |
 | PUT | `/api/superadmin/directory/{id}` | JWT `super_admin` |
 | DELETE | `/api/superadmin/directory/{id}` | JWT `super_admin` |
-| GET | `/api/superadmin/locations?university_id=` | JWT `super_admin`; filter opsional |
-| POST | `/api/superadmin/locations` | JWT `super_admin` |
-| PUT | `/api/superadmin/locations/{id}` | JWT `super_admin` |
-| DELETE | `/api/superadmin/locations/{id}` | JWT `super_admin` |
+
 | POST | `/api/superadmin/articles` | JWT `super_admin` |
 | PUT | `/api/superadmin/articles/{id}` | JWT `super_admin` |
 | DELETE | `/api/superadmin/articles/{id}` | JWT `super_admin` |
 | GET | `/api/admin/university` | JWT `admin`; profil universitas sendiri |
+| GET | `/api/admin/stats` | JWT `admin`; statistik universitas sendiri |
 | GET | `/api/admin/universities/{id}` | JWT `admin`; profil universitas sendiri berdasarkan ID |
 | GET | `/api/admin/satgas` | JWT `admin`; Satgas universitas sendiri |
 | POST | `/api/admin/satgas` | JWT `admin`; tambah Satgas di universitas sendiri |

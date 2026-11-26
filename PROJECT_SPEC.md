@@ -54,7 +54,7 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 | Super Admin - Buat Pengguna | `POST /api/superadmin/users` | Selesai | Tambah akun, termasuk admin universitas yang belum ditetapkan; JWT `super_admin`. |
 | Super Admin - Toggle Pengguna | `POST /api/superadmin/users/toggle` | Selesai | Aktif/nonaktif akun; admin universitas harus diganti melalui endpoint penetapan admin. |
 | Super Admin - Statistik | `GET /api/superadmin/stats` | Selesai | Statistik agregat tanpa data pribadi. |
-| Super Admin - Universitas | `GET /api/superadmin/universities`, `POST /api/superadmin/universities` | Diperbarui | Daftar dan tambah universitas; pembuatan wajib menyertakan `admin_user_id`; JWT `super_admin`. |
+| Super Admin - Universitas | `GET /api/superadmin/universities`, `GET/POST /api/superadmin/universities/{id}` | Diperbarui | Daftar, detail profil + admin + lokasi, dan tambah universitas; pembuatan wajib menyertakan `admin_user_id`; JWT `super_admin`. |
 | Super Admin - Tetapkan Admin Universitas | `PUT /api/superadmin/universities/{id}/admin` | Selesai | JWT `super_admin`; menetapkan atau mengganti admin aktif universitas. |
 | Super Admin - Pengajuan Universitas | `GET /api/superadmin/university-applications`, `POST /api/superadmin/university-applications/{id}/review` | Diperbarui | Persetujuan mengaktifkan pemohon sebagai admin universitas. |
 | Super Admin - Dokumen Pengajuan | `GET /api/superadmin/university-applications/{id}/document` | Selesai | Unduh dokumen bertanda tangan; JWT `super_admin`. |
@@ -70,7 +70,7 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 | Admin Universitas - Kelola Lokasi Kejadian | `GET/POST /api/admin/locations`, `PUT/DELETE /api/admin/locations/{id}` | Baru | JWT `admin`; CRUD lokasi kejadian kampus untuk universitasnya sendiri. |
 | Super Admin - Lihat Direktori | `GET /api/superadmin/directory?university_id=` | Selesai | JWT `super_admin`; filter universitas opsional, tanpa filter menampilkan semua. |
 | Super Admin - Kelola Direktori | `POST /api/superadmin/directory`, `PUT/DELETE /api/superadmin/directory/{id}` | Selesai | JWT `super_admin`; dapat mengelola direktori semua universitas. |
-| Super Admin - Kelola Lokasi Kejadian | `GET/POST /api/superadmin/locations`, `PUT/DELETE /api/superadmin/locations/{id}` | Baru | JWT `super_admin`; CRUD lokasi kejadian seluruh universitas (`university_id` wajib pada body). |
+| Super Admin - Detail Lokasi Universitas | `GET /api/superadmin/universities/{id}` | Diperbarui | JWT `super_admin`; profil universitas, admin terafiliasi, dan lokasi kejadian yang dikelola admin universitas. Tidak ada CRUD lokasi langsung oleh Super Admin. |
 | Super Admin - Buat Artikel | `POST /api/superadmin/articles` | Selesai | JWT `super_admin`. |
 | Super Admin - Ubah/Hapus Artikel | `PUT/DELETE /api/superadmin/articles/{id}` | Selesai | JWT `super_admin`. |
 | Berkas Lokal | `GET /uploads/{file}` | Selesai | Fallback HTTP untuk berkas yang tersimpan lokal. |

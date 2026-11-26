@@ -260,15 +260,34 @@ func (h *AdminHandler) ToggleUser(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "is_active": isActive})
 }
 
-// GetStats mengambil laporan analitik universitas agregat
+// GetStats mengambil statistik global untuk Super Admin.
 func (h *AdminHandler) GetStats(w http.ResponseWriter, r *http.Request) {
 	stats, err := h.store.GetAdminStats()
 	if err != nil {
-		http.Error(w, "Gagal mengambil statistik", http.StatusInternalServerError)
+		writeAdminError(w, http.StatusInternalServerError, "Statistik belum dapat dimuat. Silakan coba kembali.")
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": stats})
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": stats})
+}
+
+// GetUniversityStats mengambil statistik yang dibatasi pada universitas admin.
+func (h *AdminHandler) GetUniversityStats(w http.ResponseWriter, r *http.Request) {
+	admin, ok := h.requireUniversityAdmin(w, r)
+	if !ok {
+		return
+	}
+	stats, err := h.store.GetUniversityStats(admin.UniversityID)
+	if err != nil {
+		writeAdminError(w, http.StatusInternalServerError, "Statistik universitas belum dapat dimuat. Silakan coba kembali.")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"success":       true,
+		"university_id": admin.UniversityID,
+		"data":          stats,
+	})
 }
 
 func (h *AdminHandler) requireUniversityAdmin(w http.ResponseWriter, r *http.Request) (*models.User, bool) {

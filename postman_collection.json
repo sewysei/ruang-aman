@@ -1805,6 +1805,24 @@
 									"description": "Opsional: ID kota/kabupaten dari GET /api/cities?province_id=... Harus sesuai dengan province_id."
 								},
 								{
+									"key": "latitude",
+									"value": "-6.891234",
+									"type": "text",
+									"description": "Opsional, numerik: lintang kampus antara -90 dan 90."
+								},
+								{
+									"key": "longitude",
+									"value": "107.610567",
+									"type": "text",
+									"description": "Opsional, numerik: bujur kampus antara -180 dan 180."
+								},
+								{
+									"key": "radius",
+									"value": "1000",
+									"type": "text",
+									"description": "Opsional, numerik: radius jangkauan kampus minimal 0 meter."
+								},
+								{
 									"key": "admin_username",
 									"value": "admin_universitas_contoh",
 									"type": "text",

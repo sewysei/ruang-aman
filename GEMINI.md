@@ -95,6 +95,7 @@ Seluruh endpoint berikut telah terdaftar pada router `internal/app/app.go`:
 | POST | `/api/superadmin/users/toggle` | JWT `super_admin`; admin diganti melalui endpoint penetapan admin |
 | GET | `/api/superadmin/stats` | JWT `super_admin` |
 | GET | `/api/superadmin/universities` | JWT `super_admin` |
+| GET | `/api/superadmin/universities/{id}` | JWT `super_admin`; detail profil, admin, dan lokasi universitas |
 | POST | `/api/superadmin/universities` | JWT `super_admin`; wajib `admin_user_id` |
 | PUT | `/api/superadmin/universities/{id}/admin` | JWT `super_admin`; menetapkan/mengganti admin |
 | GET | `/api/superadmin/university-applications` | JWT `super_admin` |
@@ -107,10 +108,7 @@ Seluruh endpoint berikut telah terdaftar pada router `internal/app/app.go`:
 | POST | `/api/superadmin/directory` | JWT `super_admin` |
 | PUT | `/api/superadmin/directory/{id}` | JWT `super_admin` |
 | DELETE | `/api/superadmin/directory/{id}` | JWT `super_admin` |
-| GET | `/api/superadmin/locations?university_id=` | JWT `super_admin`; filter opsional |
-| POST | `/api/superadmin/locations` | JWT `super_admin` |
-| PUT | `/api/superadmin/locations/{id}` | JWT `super_admin` |
-| DELETE | `/api/superadmin/locations/{id}` | JWT `super_admin` |
+
 | POST | `/api/superadmin/articles` | JWT `super_admin` |
 | PUT | `/api/superadmin/articles/{id}` | JWT `super_admin` |
 | DELETE | `/api/superadmin/articles/{id}` | JWT `super_admin` |
@@ -143,7 +141,7 @@ Fitur-fitur baru atau perubahan route harus diperbarui pada `PROJECT_SPEC.md`, `
 - Admin tidak otomatis memiliki akses penanganan laporan milik role `satgas`.
 - Semua endpoint admin universitas mengambil cakupan dari identitas JWT yang tervalidasi, bukan input bebas.
 - Direktori bantuan dan master lokasi kejadian dipisahkan per universitas; setiap entri memiliki `university_id` dan query publik wajib memilih universitas. Data lama tanpa universitas tidak ditampilkan publik dan dapat ditautkan oleh Super Admin.
-- Master lokasi kejadian kampus dikelola oleh Admin Universitas (`/api/admin/locations`) dan Super Admin (`/api/superadmin/locations`). Pelapor memilih lokasi kejadian ini (`location_id`) saat membuat laporan, yang menjadi dasar kalkulasi titik pada endpoint peta panas publik (`/api/public/heatmap`) dengan penerapan k-anonymity.
+- Master lokasi kejadian kampus dikelola oleh Admin Universitas melalui `/api/admin/locations`. Super Admin melihat profil dan lokasi universitas melalui `/api/superadmin/universities/{id}`. Pelapor memilih lokasi kejadian ini (`location_id`) saat membuat laporan, yang menjadi dasar kalkulasi titik pada endpoint peta panas publik (`/api/public/heatmap`) dengan penerapan k-anonymity.
 - Persetujuan pengajuan universitas mengaktifkan pemohon sebagai `admin`; universitas lama yang belum memiliki admin harus ditetapkan oleh Super Admin.
 
 ## 4. Aturan Pengembangan Backend

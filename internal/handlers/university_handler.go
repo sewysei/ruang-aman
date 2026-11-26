@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/mail"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"ruangaman/internal/config"
@@ -114,6 +115,49 @@ func (h *UniversityHandler) CreateApplication(w http.ResponseWriter, r *http.Req
 		writeUniversityResponse(w, locationStatus, map[string]interface{}{"success": false, "message": locationMessage})
 		return
 	}
+
+	var latitude, longitude, radius float64
+	latStr := strings.TrimSpace(r.FormValue("latitude"))
+	lonStr := strings.TrimSpace(r.FormValue("longitude"))
+	radiusStr := strings.TrimSpace(r.FormValue("radius"))
+
+	if latStr != "" {
+		val, err := strconv.ParseFloat(latStr, 64)
+		if err != nil || val < -90 || val > 90 {
+			writeUniversityResponse(w, http.StatusBadRequest, map[string]interface{}{
+				"success": false, "message": "Latitude harus berupa angka valid antara -90 dan 90.",
+			})
+			return
+		}
+		latitude = val
+	}
+	if lonStr != "" {
+		val, err := strconv.ParseFloat(lonStr, 64)
+		if err != nil || val < -180 || val > 180 {
+			writeUniversityResponse(w, http.StatusBadRequest, map[string]interface{}{
+				"success": false, "message": "Longitude harus berupa angka valid antara -180 dan 180.",
+			})
+			return
+		}
+		longitude = val
+	}
+	if (latStr != "" && lonStr == "") || (latStr == "" && lonStr != "") {
+		writeUniversityResponse(w, http.StatusBadRequest, map[string]interface{}{
+			"success": false, "message": "Latitude dan longitude harus diisi bersamaan.",
+		})
+		return
+	}
+	if radiusStr != "" {
+		val, err := strconv.ParseFloat(radiusStr, 64)
+		if err != nil || val < 0 {
+			writeUniversityResponse(w, http.StatusBadRequest, map[string]interface{}{
+				"success": false, "message": "Radius harus berupa angka valid (minimal 0).",
+			})
+			return
+		}
+		radius = val
+	}
+
 	username := strings.ToLower(strings.TrimSpace(r.FormValue("admin_username")))
 	password := r.FormValue("admin_password")
 	adminName := strings.TrimSpace(r.FormValue("admin_name"))
@@ -237,6 +281,9 @@ func (h *UniversityHandler) CreateApplication(w http.ResponseWriter, r *http.Req
 		ContactPhone: adminPhone, Reason: reason, DocumentFileName: filename,
 		DocumentMimeType: contentType, AuthorizationDocument: document,
 		DocumentSHA256: hex.EncodeToString(documentHash[:]),
+		Latitude:       latitude,
+		Longitude:      longitude,
+		Radius:         radius,
 	}
 	if err := h.store.CreateUniversityApplication(application, applicant); err != nil {
 		if errors.Is(err, database.ErrUniversityApplicationPending) {
@@ -301,14 +348,66 @@ func (h *UniversityHandler) GetAdminUniversities(w http.ResponseWriter, r *http.
 	writeUniversityResponse(w, http.StatusOK, map[string]interface{}{"success": true, "data": universities})
 }
 
+// GetSuperAdminUniversityDetail mengembalikan profil universitas beserta lokasi
+// kejadian yang dikelola admin universitas tersebut.
+func (h *UniversityHandler) GetSuperAdminUniversityDetail(w http.ResponseWriter, r *http.Request) {
+	universityID := strings.TrimSpace(r.PathValue("id"))
+	if universityID == "" {
+		writeUniversityResponse(w, http.StatusBadRequest, map[string]interface{}{
+			"success": false, "message": "ID universitas masih diperlukan.",
+		})
+		return
+	}
+
+	university, err := h.store.GetUniversityByID(universityID, false)
+	if err != nil {
+		writeUniversityResponse(w, http.StatusNotFound, map[string]interface{}{
+			"success": false, "message": "Universitas yang dipilih tidak ditemukan.",
+		})
+		return
+	}
+	locations, err := h.store.GetCampusLocations(universityID)
+	if err != nil {
+		writeUniversityResponse(w, http.StatusInternalServerError, map[string]interface{}{
+			"success": false, "message": "Lokasi kejadian universitas belum dapat dimuat. Silakan coba kembali.",
+		})
+		return
+	}
+	users, err := h.store.GetAllUsers()
+	if err != nil {
+		writeUniversityResponse(w, http.StatusInternalServerError, map[string]interface{}{
+			"success": false, "message": "Data pengelola universitas belum dapat dimuat. Silakan coba kembali.",
+		})
+		return
+	}
+	admins := make([]models.User, 0, 1)
+	for _, user := range users {
+		if user.UniversityID == universityID && user.Role == models.RoleAdmin {
+			admins = append(admins, user)
+		}
+	}
+
+	writeUniversityResponse(w, http.StatusOK, map[string]interface{}{
+		"success": true,
+		"data": map[string]interface{}{
+			"university": university,
+			"admins":     admins,
+			"locations":  locations,
+		},
+	})
+}
+
 func (h *UniversityHandler) CreateUniversity(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Name        string `json:"name"`
-		CityID      string `json:"city_id"`
-		ProvinceID  string `json:"province_id"`
-		City        string `json:"city"`
-		Province    string `json:"province"`
-		AdminUserID string `json:"admin_user_id"`
+		Name        string  `json:"name"`
+		CityID      string  `json:"city_id"`
+		ProvinceID  string  `json:"province_id"`
+		City        string  `json:"city"`
+		Province    string  `json:"province"`
+		AdminUserID string  `json:"admin_user_id"`
+		Latitude    float64 `json:"latitude"`
+		Longitude   float64 `json:"longitude"`
+		Radius      float64 `json:"radius"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeUniversityResponse(w, http.StatusBadRequest, map[string]interface{}{
@@ -319,6 +418,7 @@ func (h *UniversityHandler) CreateUniversity(w http.ResponseWriter, r *http.Requ
 	university := models.University{
 		Name: strings.TrimSpace(req.Name), CityID: strings.TrimSpace(req.CityID),
 		ProvinceID: strings.TrimSpace(req.ProvinceID),
+		Latitude:   req.Latitude, Longitude: req.Longitude, Radius: req.Radius,
 	}
 	if university.CityID == "" && university.ProvinceID == "" &&
 		(strings.TrimSpace(req.City) != "" || strings.TrimSpace(req.Province) != "") {

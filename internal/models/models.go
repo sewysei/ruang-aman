@@ -55,32 +55,38 @@ type AdministrativeCity struct {
 
 // EvidenceFile menyimpan URL foto/berkas yang diunggah ke Cloudinary beserta bukti integritas SHA-256
 type University struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	CityID     string `json:"city_id,omitempty"`
-	ProvinceID string `json:"province_id,omitempty"`
-	City       string `json:"city,omitempty"`
-	Province   string `json:"province,omitempty"`
-	IsActive   bool   `json:"is_active"`
-	CreatedAt  string `json:"created_at"`
+	ID         string  `json:"id"`
+	Name       string  `json:"name"`
+	CityID     string  `json:"city_id,omitempty"`
+	ProvinceID string  `json:"province_id,omitempty"`
+	City       string  `json:"city,omitempty"`
+	Province   string  `json:"province,omitempty"`
+	Latitude   float64 `json:"latitude"`
+	Longitude  float64 `json:"longitude"`
+	Radius     float64 `json:"radius"`
+	IsActive   bool    `json:"is_active"`
+	CreatedAt  string  `json:"created_at"`
 }
 
 type UniversityApplication struct {
-	ID                    string `json:"id"`
-	ApplicantUserID       string `json:"applicant_user_id"`
-	UniversityName        string `json:"university_name"`
-	CityID                string `json:"city_id,omitempty"`
-	ProvinceID            string `json:"province_id,omitempty"`
-	City                  string `json:"city,omitempty"`
-	Province              string `json:"province,omitempty"`
-	ContactName           string `json:"contact_name"`
-	ContactEmail          string `json:"contact_email,omitempty"`
-	ContactPhone          string `json:"contact_phone,omitempty"`
-	Reason                string `json:"reason"`
-	Status                string `json:"status"`
-	ReviewNote            string `json:"review_note,omitempty"`
-	UniversityID          string `json:"university_id,omitempty"`
-	DocumentFileName      string `json:"document_file_name,omitempty"`
+	ID                    string  `json:"id"`
+	ApplicantUserID       string  `json:"applicant_user_id"`
+	UniversityName        string  `json:"university_name"`
+	CityID                string  `json:"city_id,omitempty"`
+	ProvinceID            string  `json:"province_id,omitempty"`
+	City                  string  `json:"city,omitempty"`
+	Province              string  `json:"province,omitempty"`
+	ContactName           string  `json:"contact_name"`
+	ContactEmail          string  `json:"contact_email,omitempty"`
+	ContactPhone          string  `json:"contact_phone,omitempty"`
+	Reason                string  `json:"reason"`
+	Status                string  `json:"status"`
+	ReviewNote            string  `json:"review_note,omitempty"`
+	UniversityID          string  `json:"university_id,omitempty"`
+	Latitude              float64 `json:"latitude"`
+	Longitude             float64 `json:"longitude"`
+	Radius                float64 `json:"radius"`
+	DocumentFileName      string  `json:"document_file_name,omitempty"`
 	DocumentMimeType      string `json:"document_mime_type,omitempty"`
 	DocumentSHA256        string `json:"document_sha256,omitempty"`
 	NotificationStatus    string `json:"notification_status"`

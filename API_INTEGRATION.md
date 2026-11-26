@@ -65,6 +65,7 @@ Content-Type: application/json
 | POST | `/api/superadmin/users/toggle` | JWT `super_admin` |
 | GET | `/api/superadmin/stats` | JWT `super_admin` |
 | GET | `/api/superadmin/universities` | JWT `super_admin` |
+| GET | `/api/superadmin/universities/{id}` | JWT `super_admin`; detail profil, admin, dan lokasi universitas |
 | POST | `/api/superadmin/universities` | JWT `super_admin`; `admin_user_id` wajib |
 | PUT | `/api/superadmin/universities/{id}/admin` | JWT `super_admin`; menetapkan/mengganti admin |
 | GET | `/api/superadmin/university-applications` | JWT `super_admin` |
@@ -77,14 +78,12 @@ Content-Type: application/json
 | POST | `/api/superadmin/directory` | JWT `super_admin` |
 | PUT | `/api/superadmin/directory/{id}` | JWT `super_admin` |
 | DELETE | `/api/superadmin/directory/{id}` | JWT `super_admin` |
-| GET | `/api/superadmin/locations?university_id=` | JWT `super_admin`; filter opsional |
-| POST | `/api/superadmin/locations` | JWT `super_admin` |
-| PUT | `/api/superadmin/locations/{id}` | JWT `super_admin` |
-| DELETE | `/api/superadmin/locations/{id}` | JWT `super_admin` |
+
 | POST | `/api/superadmin/articles` | JWT `super_admin` |
 | PUT | `/api/superadmin/articles/{id}` | JWT `super_admin` |
 | DELETE | `/api/superadmin/articles/{id}` | JWT `super_admin` |
 | GET | `/api/admin/university` | JWT `admin`; profil universitas sendiri |
+| GET | `/api/admin/stats` | JWT `admin`; statistik universitas sendiri |
 | GET | `/api/admin/universities/{id}` | JWT `admin`; profil universitas sendiri berdasarkan ID |
 | GET | `/api/admin/satgas` | JWT `admin`; Satgas universitas sendiri |
 | POST | `/api/admin/satgas` | JWT `admin`; tambah Satgas universitas sendiri |
@@ -308,6 +307,9 @@ Endpoint publik. Unduh template DOCX, isi informasi institusi, minta tanda tanga
 | `admin_name` | text | Ya | Nama pemegang akun |
 | `admin_email` | text | Ya | Email akun dan tujuan notifikasi status |
 | `admin_phone` | text | Tidak | Nomor kontak |
+| `latitude` | number | Tidak | Titik koordinat lintang kampus (-90 s/d 90) |
+| `longitude` | number | Tidak | Titik koordinat bujur kampus (-180 s/d 180) |
+| `radius` | number | Tidak | Radius area jangkauan kampus (angka positif/meter) |
 | `reason` | text | Ya | Alasan pengajuan |
 | `authorization_document` | file | Ya | Dokumen bertanda tangan; PDF/JPEG/PNG, maksimal 10 MB |
 
@@ -882,14 +884,9 @@ Field `name` wajib diisi. Field `latitude` dan `longitude` bertipe numerik desim
 
 `GET /api/superadmin/directory` mendukung filter `university_id` opsional. Tanpa filter, Super Admin melihat seluruh entri. `POST`, `PUT`, dan `DELETE` menggunakan `/api/superadmin/directory` dan `/api/superadmin/directory/{id}`; buat atau ubah entri dengan menyertakan `university_id` aktif pada body.
 
-## Master Lokasi Kejadian Super Admin
+## Detail Universitas Super Admin
 
-Super Admin dapat melihat dan mengelola titik lokasi kejadian untuk seluruh universitas.
-
-- `GET /api/superadmin/locations?university_id=`: melihat daftar lokasi kejadian (filter `university_id` opsional).
-- `POST /api/superadmin/locations`: membuat titik lokasi kejadian baru (`university_id` universitas aktif wajib disertakan pada body JSON).
-- `PUT /api/superadmin/locations/{id}`: mengubah titik lokasi kejadian.
-- `DELETE /api/superadmin/locations/{id}`: menghapus titik lokasi kejadian.
+`GET /api/superadmin/universities/{id}` mengembalikan profil lengkap universitas, akun admin yang terafiliasi, dan seluruh lokasi kejadian yang ditambahkan admin universitas tersebut. Super Admin tidak memiliki route CRUD lokasi; pengelolaan lokasi dilakukan melalui `/api/admin/locations`.
 
 ## Bentuk Data Bersama
 

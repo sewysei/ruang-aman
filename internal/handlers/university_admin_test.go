@@ -1,7 +1,9 @@
 package handlers
 
 import (
+	"bytes"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -364,5 +366,100 @@ func TestAdminGetUniversityProfile(t *testing.T) {
 	secured.ServeHTTP(recUnauth, reqUnauth)
 	if recUnauth.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401 Unauthorized, got %d", recUnauth.Code)
+	}
+}
+
+func TestCreateApplicationWithCoordinatesAndRadius(t *testing.T) {
+	cfg := &config.Config{JWTSecret: "test-secret-univ-app"}
+	store, err := database.NewStore(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	handler := NewUniversityHandler(store, cfg)
+
+	createReq := func(lat, lon, radius string) *http.Request {
+		var b bytes.Buffer
+		w := multipart.NewWriter(&b)
+		w.WriteField("university_name", "Universitas Geospasial")
+		w.WriteField("admin_username", "admin_geo")
+		w.WriteField("admin_password", "rahasia123")
+		w.WriteField("admin_name", "Admin Geo")
+		w.WriteField("admin_email", "admin.geo@kampus.ac.id")
+		w.WriteField("reason", "Pengajuan universitas dengan koordinat")
+		if lat != "" {
+			w.WriteField("latitude", lat)
+		}
+		if lon != "" {
+			w.WriteField("longitude", lon)
+		}
+		if radius != "" {
+			w.WriteField("radius", radius)
+		}
+		part, _ := w.CreateFormFile("authorization_document", "doc.pdf")
+		part.Write([]byte("%PDF-1.4\n%dummy pdf content\n%%EOF"))
+		w.Close()
+
+		req := httptest.NewRequest(http.MethodPost, "/api/universities/applications", &b)
+		req.Header.Set("Content-Type", w.FormDataContentType())
+		return req
+	}
+
+	// 1. Invalid latitude (bukan angka)
+	req := createReq("invalid_lat", "106.8456", "5000")
+	rec := httptest.NewRecorder()
+	handler.CreateApplication(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 Bad Request for invalid latitude, got %d", rec.Code)
+	}
+
+	// 2. Invalid longitude (di luar range)
+	req = createReq("-6.2088", "250", "5000")
+	rec = httptest.NewRecorder()
+	handler.CreateApplication(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 Bad Request for out of range longitude, got %d", rec.Code)
+	}
+
+	// 3. Invalid radius (angka negatif)
+	req = createReq("-6.2088", "106.8456", "-100")
+	rec = httptest.NewRecorder()
+	handler.CreateApplication(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 Bad Request for negative radius, got %d", rec.Code)
+	}
+
+	// 4. Valid latitude, longitude, and radius (all numbers)
+	req = createReq("-6.2088", "106.8456", "5000")
+	rec = httptest.NewRecorder()
+	handler.CreateApplication(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 Created for valid application, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	var res struct {
+		Success bool                         `json:"success"`
+		Data    models.UniversityApplication `json:"data"`
+	}
+	if err := json.NewDecoder(rec.Body).Decode(&res); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+	if res.Data.Latitude != -6.2088 || res.Data.Longitude != 106.8456 || res.Data.Radius != 5000 {
+		t.Fatalf("expected coordinates (-6.2088, 106.8456, 5000), got (%f, %f, %f)",
+			res.Data.Latitude, res.Data.Longitude, res.Data.Radius)
+	}
+
+	// 5. Test ReviewApplication (approve) mewariskan latitude, longitude, dan radius ke University
+	app, err := store.ReviewUniversityApplication(res.Data.ID, "approve", "Disetujui otomatis")
+	if err != nil {
+		t.Fatalf("failed to review application: %v", err)
+	}
+	uni, err := store.GetUniversityByID(app.UniversityID, true)
+	if err != nil {
+		t.Fatalf("failed to get created university: %v", err)
+	}
+	if uni.Latitude != -6.2088 || uni.Longitude != 106.8456 || uni.Radius != 5000 {
+		t.Fatalf("expected university coordinates (-6.2088, 106.8456, 5000), got (%f, %f, %f)",
+			uni.Latitude, uni.Longitude, uni.Radius)
 	}
 }

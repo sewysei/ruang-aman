@@ -234,6 +234,12 @@ func (s *Store) migrate() error {
 		`ALTER TABLE university_applications ADD COLUMN IF NOT EXISTS document_sha256 VARCHAR(64);`,
 		`ALTER TABLE university_applications ADD COLUMN IF NOT EXISTS authorization_document BYTEA;`,
 		`ALTER TABLE university_applications ADD COLUMN IF NOT EXISTS notification_status VARCHAR(20) NOT NULL DEFAULT 'not_sent';`,
+		`ALTER TABLE universities ADD COLUMN IF NOT EXISTS latitude DOUBLE PRECISION DEFAULT 0;`,
+		`ALTER TABLE universities ADD COLUMN IF NOT EXISTS longitude DOUBLE PRECISION DEFAULT 0;`,
+		`ALTER TABLE universities ADD COLUMN IF NOT EXISTS radius DOUBLE PRECISION DEFAULT 0;`,
+		`ALTER TABLE university_applications ADD COLUMN IF NOT EXISTS latitude DOUBLE PRECISION DEFAULT 0;`,
+		`ALTER TABLE university_applications ADD COLUMN IF NOT EXISTS longitude DOUBLE PRECISION DEFAULT 0;`,
+		`ALTER TABLE university_applications ADD COLUMN IF NOT EXISTS radius DOUBLE PRECISION DEFAULT 0;`,
 		`CREATE UNIQUE INDEX IF NOT EXISTS idx_university_applications_pending_user ON university_applications (applicant_user_id) WHERE status = 'pending';`,
 		`CREATE TABLE IF NOT EXISTS reports (
 			id VARCHAR(50) PRIMARY KEY,
@@ -713,7 +719,8 @@ func (s *Store) ListUniversities(activeOnly bool) ([]models.University, error) {
 		return result, nil
 	}
 
-	query := `SELECT u.id, u.name, u.city_id, u.province_id, c.name, p.name, u.is_active, u.created_at_iso
+	query := `SELECT u.id, u.name, u.city_id, u.province_id, c.name, p.name, u.is_active, u.created_at_iso,
+		COALESCE(u.latitude, 0), COALESCE(u.longitude, 0), COALESCE(u.radius, 0)
 		FROM universities u
 		LEFT JOIN cities c ON c.id = u.city_id AND c.province_id = u.province_id
 		LEFT JOIN provinces p ON p.id = u.province_id`
@@ -731,7 +738,8 @@ func (s *Store) ListUniversities(activeOnly bool) ([]models.University, error) {
 		var university models.University
 		var cityID, provinceID, city, province sql.NullString
 		if err := rows.Scan(&university.ID, &university.Name, &cityID, &provinceID, &city, &province,
-			&university.IsActive, &university.CreatedAt); err != nil {
+			&university.IsActive, &university.CreatedAt,
+			&university.Latitude, &university.Longitude, &university.Radius); err != nil {
 			return nil, err
 		}
 		university.CityID = cityID.String
@@ -756,7 +764,8 @@ func (s *Store) GetUniversityByID(id string, activeOnly bool) (*models.Universit
 
 	university := &models.University{}
 	var cityID, provinceID, city, province sql.NullString
-	query := `SELECT u.id, u.name, u.city_id, u.province_id, c.name, p.name, u.is_active, u.created_at_iso
+	query := `SELECT u.id, u.name, u.city_id, u.province_id, c.name, p.name, u.is_active, u.created_at_iso,
+		COALESCE(u.latitude, 0), COALESCE(u.longitude, 0), COALESCE(u.radius, 0)
 		FROM universities u
 		LEFT JOIN cities c ON c.id = u.city_id AND c.province_id = u.province_id
 		LEFT JOIN provinces p ON p.id = u.province_id
@@ -767,6 +776,7 @@ func (s *Store) GetUniversityByID(id string, activeOnly bool) (*models.Universit
 	err := s.db.QueryRow(query, id).Scan(
 		&university.ID, &university.Name, &cityID, &provinceID, &city, &province,
 		&university.IsActive, &university.CreatedAt,
+		&university.Latitude, &university.Longitude, &university.Radius,
 	)
 	if err != nil {
 		return nil, err
@@ -810,10 +820,10 @@ func (s *Store) CreateUniversity(university *models.University) error {
 		s.memory.Universities[university.ID] = *university
 		return nil
 	}
-	_, err := s.db.Exec(`INSERT INTO universities (id, name, city_id, province_id, is_active, created_at_iso)
-		VALUES ($1,$2,$3,$4,$5,$6)`,
+	_, err := s.db.Exec(`INSERT INTO universities (id, name, city_id, province_id, is_active, created_at_iso, latitude, longitude, radius)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
 		university.ID, university.Name, nullableString(university.CityID), nullableString(university.ProvinceID),
-		university.IsActive, university.CreatedAt)
+		university.IsActive, university.CreatedAt, university.Latitude, university.Longitude, university.Radius)
 	if isUniqueConstraintError(err, "idx_universities_name_lower") {
 		return ErrUniversityAlreadyExists
 	}
@@ -888,10 +898,10 @@ func (s *Store) CreateUniversityWithAdmin(university *models.University, adminUs
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(`INSERT INTO universities (id, name, city_id, province_id, is_active, created_at_iso)
-		VALUES ($1,$2,$3,$4,$5,$6)`,
+	_, err = tx.Exec(`INSERT INTO universities (id, name, city_id, province_id, is_active, created_at_iso, latitude, longitude, radius)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
 		university.ID, university.Name, nullableString(university.CityID), nullableString(university.ProvinceID),
-		university.IsActive, university.CreatedAt)
+		university.IsActive, university.CreatedAt, university.Latitude, university.Longitude, university.Radius)
 	if isUniqueConstraintError(err, "idx_universities_name_lower") {
 		return ErrUniversityAlreadyExists
 	}
@@ -1143,13 +1153,14 @@ func (s *Store) CreateUniversityApplication(application *models.UniversityApplic
 	_, err = tx.Exec(`INSERT INTO university_applications (
 		id, applicant_user_id, university_name, city, province, city_id, province_id, contact_name, contact_email, contact_phone,
 		reason, status, review_note, university_id, document_file_name, document_mime_type, document_sha256,
-		authorization_document, notification_status, created_at_iso, reviewed_at_iso
-	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
+		authorization_document, notification_status, created_at_iso, reviewed_at_iso, latitude, longitude, radius
+	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)`,
 		application.ID, application.ApplicantUserID, application.UniversityName, application.City, application.Province,
 		nullableString(application.CityID), nullableString(application.ProvinceID),
 		application.ContactName, application.ContactEmail, application.ContactPhone, application.Reason, application.Status,
 		application.ReviewNote, application.UniversityID, application.DocumentFileName, application.DocumentMimeType,
-		application.DocumentSHA256, application.AuthorizationDocument, application.NotificationStatus, application.CreatedAt, application.ReviewedAt)
+		application.DocumentSHA256, application.AuthorizationDocument, application.NotificationStatus, application.CreatedAt, application.ReviewedAt,
+		application.Latitude, application.Longitude, application.Radius)
 	if isUniqueConstraintError(err, "idx_university_applications_pending_user") {
 		return ErrUniversityApplicationPending
 	}
@@ -1173,7 +1184,8 @@ func (s *Store) GetUniversityApplications() ([]models.UniversityApplication, err
 	rows, err := s.db.Query(`SELECT id, applicant_user_id, university_name, city, province, city_id, province_id,
 		contact_name, contact_email, contact_phone,
 		reason, status, review_note, university_id, document_file_name, document_mime_type, document_sha256,
-		notification_status, created_at_iso, reviewed_at_iso
+		notification_status, created_at_iso, reviewed_at_iso,
+		COALESCE(latitude, 0), COALESCE(longitude, 0), COALESCE(radius, 0)
 		FROM university_applications ORDER BY created_at_iso DESC`)
 	if err != nil {
 		return nil, err
@@ -1186,7 +1198,8 @@ func (s *Store) GetUniversityApplications() ([]models.UniversityApplication, err
 		if err := rows.Scan(&application.ID, &application.ApplicantUserID, &application.UniversityName, &city, &province,
 			&cityID, &provinceID,
 			&application.ContactName, &email, &phone, &application.Reason, &application.Status, &note, &universityID,
-			&fileName, &mimeType, &documentHash, &application.NotificationStatus, &application.CreatedAt, &reviewedAt); err != nil {
+			&fileName, &mimeType, &documentHash, &application.NotificationStatus, &application.CreatedAt, &reviewedAt,
+			&application.Latitude, &application.Longitude, &application.Radius); err != nil {
 			return nil, err
 		}
 		application.City = city.String
@@ -1222,12 +1235,14 @@ func (s *Store) GetUniversityApplication(id string) (*models.UniversityApplicati
 	err := s.db.QueryRow(`SELECT id, applicant_user_id, university_name, city, province, city_id, province_id,
 		contact_name, contact_email, contact_phone,
 		reason, status, review_note, university_id, document_file_name, document_mime_type, document_sha256,
-		notification_status, created_at_iso, reviewed_at_iso
+		notification_status, created_at_iso, reviewed_at_iso,
+		COALESCE(latitude, 0), COALESCE(longitude, 0), COALESCE(radius, 0)
 		FROM university_applications WHERE id = $1`, id).Scan(
 		&application.ID, &application.ApplicantUserID, &application.UniversityName, &city, &province,
 		&cityID, &provinceID,
 		&application.ContactName, &email, &phone, &application.Reason, &application.Status, &note, &universityID,
 		&fileName, &mimeType, &documentHash, &application.NotificationStatus, &application.CreatedAt, &reviewedAt,
+		&application.Latitude, &application.Longitude, &application.Radius,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrUniversityApplicationNotFound
@@ -1351,6 +1366,7 @@ func (s *Store) ReviewUniversityApplication(id, decision, reviewNote string) (*m
 				ID: security.GenerateID("uni"), Name: application.UniversityName,
 				CityID: application.CityID, ProvinceID: application.ProvinceID,
 				City: application.City, Province: application.Province,
+				Latitude: application.Latitude, Longitude: application.Longitude, Radius: application.Radius,
 				IsActive: true, CreatedAt: now,
 			}
 			s.memory.Universities[university.ID] = university
@@ -1381,12 +1397,14 @@ func (s *Store) ReviewUniversityApplication(id, decision, reviewNote string) (*m
 	err = tx.QueryRow(`SELECT id, applicant_user_id, university_name, city, province, city_id, province_id,
 		contact_name, contact_email, contact_phone,
 		reason, status, review_note, university_id, document_file_name, document_mime_type, document_sha256,
-		notification_status, created_at_iso, reviewed_at_iso FROM university_applications
+		notification_status, created_at_iso, reviewed_at_iso,
+		COALESCE(latitude, 0), COALESCE(longitude, 0), COALESCE(radius, 0) FROM university_applications
 		WHERE id = $1 FOR UPDATE`, id).
 		Scan(&application.ID, &application.ApplicantUserID, &application.UniversityName, &city, &province,
 			&cityID, &provinceID,
 			&application.ContactName, &email, &phone, &application.Reason, &application.Status, &note, &universityID,
-			&fileName, &mimeType, &documentHash, &application.NotificationStatus, &application.CreatedAt, &reviewedAt)
+			&fileName, &mimeType, &documentHash, &application.NotificationStatus, &application.CreatedAt, &reviewedAt,
+			&application.Latitude, &application.Longitude, &application.Radius)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrUniversityApplicationNotFound
@@ -1401,12 +1419,13 @@ func (s *Store) ReviewUniversityApplication(id, decision, reviewNote string) (*m
 			ID: security.GenerateID("uni"), Name: application.UniversityName,
 			CityID: cityID.String, ProvinceID: provinceID.String,
 			City: city.String, Province: province.String,
+			Latitude: application.Latitude, Longitude: application.Longitude, Radius: application.Radius,
 			IsActive: true, CreatedAt: now,
 		}
-		_, err = tx.Exec(`INSERT INTO universities (id, name, city_id, province_id, is_active, created_at_iso)
-			VALUES ($1,$2,$3,$4,$5,$6)`,
+		_, err = tx.Exec(`INSERT INTO universities (id, name, city_id, province_id, is_active, created_at_iso, latitude, longitude, radius)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
 			newUniversity.ID, newUniversity.Name, nullableString(newUniversity.CityID), nullableString(newUniversity.ProvinceID),
-			newUniversity.IsActive, newUniversity.CreatedAt)
+			newUniversity.IsActive, newUniversity.CreatedAt, newUniversity.Latitude, newUniversity.Longitude, newUniversity.Radius)
 		if err != nil {
 			if isUniqueConstraintError(err, "idx_universities_name_lower") {
 				return nil, ErrUniversityAlreadyExists
@@ -2509,8 +2528,8 @@ func (s *Store) GetAllReports(status, priority, category, universityID string) (
 		idx++
 	}
 
-	query += ` ORDER BY 
-		CASE 
+	query += ` ORDER BY
+		CASE
 			WHEN priority_level = 'Darurat / Kritis' THEN 1
 			WHEN priority_level = 'Tinggi' THEN 2
 			WHEN priority_level = 'Sedang' THEN 3
@@ -2641,8 +2660,8 @@ func (s *Store) GetReportsPaginated(status, priority, category, universityID, se
 		contact_name, contact_channel, incident_category, incident_time_range, time_of_day_band, campus_area, location_detail,
 		perpetrator_relation, description, immediate_threat, power_imbalance, repeat_abuse, vulnerable_victim,
 		risk_score, priority_level, status, verification_status, external_consent, consent_scope, created_at_iso, updated_at_iso
-		FROM reports` + whereClause + ` ORDER BY 
-		CASE 
+		FROM reports` + whereClause + ` ORDER BY
+		CASE
 			WHEN priority_level = 'Darurat / Kritis' THEN 1
 			WHEN priority_level = 'Tinggi' THEN 2
 			WHEN priority_level = 'Sedang' THEN 3
@@ -2984,8 +3003,17 @@ func (s *Store) ToggleUserActive(userID string) (bool, error) {
 	return newStatus, err
 }
 
-// GetAdminStats menghitung statistik metrik agregat kampus tanpa memuat data pribadi (Zero PII)
+// GetAdminStats menghitung statistik global untuk Super Admin tanpa memuat data pribadi (Zero PII).
 func (s *Store) GetAdminStats() (map[string]interface{}, error) {
+	return s.getStatsByUniversity("")
+}
+
+// GetUniversityStats menghitung statistik hanya untuk universitas tertentu.
+func (s *Store) GetUniversityStats(universityID string) (map[string]interface{}, error) {
+	return s.getStatsByUniversity(universityID)
+}
+
+func (s *Store) getStatsByUniversity(universityID string) (map[string]interface{}, error) {
 	stats := map[string]interface{}{
 		"total_reports":          0,
 		"status_distribution":    map[string]int{},
@@ -2998,7 +3026,12 @@ func (s *Store) GetAdminStats() (map[string]interface{}, error) {
 	if s.db == nil {
 		s.mu.RLock()
 		defer s.mu.RUnlock()
-		total := len(s.memory.Reports)
+		total := 0
+		for _, report := range s.memory.Reports {
+			if universityID == "" || report.UniversityID == universityID {
+				total++
+			}
+		}
 		stats["total_reports"] = total
 		stMap := make(map[string]int)
 		prMap := make(map[string]int)
@@ -3006,6 +3039,9 @@ func (s *Store) GetAdminStats() (map[string]interface{}, error) {
 		threatCount := 0
 
 		for _, r := range s.memory.Reports {
+			if universityID != "" && r.UniversityID != universityID {
+				continue
+			}
 			stMap[r.Status]++
 			prMap[r.PriorityLevel]++
 			catMap[r.IncidentCategory]++
@@ -3020,7 +3056,13 @@ func (s *Store) GetAdminStats() (map[string]interface{}, error) {
 
 		satgasCount := 0
 		for _, u := range s.memory.Users {
-			if u.Role == models.RoleSatgas || u.Role == models.RoleSuperAdmin {
+			if universityID == "" {
+				if u.Role == models.RoleSatgas || u.Role == models.RoleSuperAdmin {
+					satgasCount++
+				}
+				continue
+			}
+			if u.Role == models.RoleSatgas && u.IsActive && u.UniversityID == universityID {
 				satgasCount++
 			}
 		}
@@ -3029,20 +3071,24 @@ func (s *Store) GetAdminStats() (map[string]interface{}, error) {
 	}
 
 	var total int
-	_ = s.db.QueryRow(`SELECT COUNT(*) FROM reports`).Scan(&total)
+	_ = s.db.QueryRow(`SELECT COUNT(*) FROM reports WHERE ($1 = '' OR university_id = $1)`, universityID).Scan(&total)
 	stats["total_reports"] = total
 
 	var threatCount int
-	_ = s.db.QueryRow(`SELECT COUNT(*) FROM reports WHERE immediate_threat = true`).Scan(&threatCount)
+	_ = s.db.QueryRow(`SELECT COUNT(*) FROM reports WHERE immediate_threat = true AND ($1 = '' OR university_id = $1)`, universityID).Scan(&threatCount)
 	stats["immediate_threat_count"] = threatCount
 
 	var satgasCount int
-	_ = s.db.QueryRow(`SELECT COUNT(*) FROM users WHERE role IN ('satgas', 'super_admin') AND is_active = true`).Scan(&satgasCount)
+	if universityID == "" {
+		_ = s.db.QueryRow(`SELECT COUNT(*) FROM users WHERE role IN ('satgas', 'super_admin') AND is_active = true`).Scan(&satgasCount)
+	} else {
+		_ = s.db.QueryRow(`SELECT COUNT(*) FROM users WHERE role = 'satgas' AND university_id = $1 AND is_active = true`, universityID).Scan(&satgasCount)
+	}
 	stats["total_satgas_users"] = satgasCount
 
 	// Status distribution
 	stMap := make(map[string]int)
-	if rows, err := s.db.Query(`SELECT status, COUNT(*) FROM reports GROUP BY status`); err == nil {
+	if rows, err := s.db.Query(`SELECT status, COUNT(*) FROM reports WHERE ($1 = '' OR university_id = $1) GROUP BY status`, universityID); err == nil {
 		defer rows.Close()
 		for rows.Next() {
 			var st string
@@ -3056,7 +3102,7 @@ func (s *Store) GetAdminStats() (map[string]interface{}, error) {
 
 	// Priority distribution
 	prMap := make(map[string]int)
-	if rows, err := s.db.Query(`SELECT priority_level, COUNT(*) FROM reports GROUP BY priority_level`); err == nil {
+	if rows, err := s.db.Query(`SELECT priority_level, COUNT(*) FROM reports WHERE ($1 = '' OR university_id = $1) GROUP BY priority_level`, universityID); err == nil {
 		defer rows.Close()
 		for rows.Next() {
 			var pr string
@@ -3070,7 +3116,7 @@ func (s *Store) GetAdminStats() (map[string]interface{}, error) {
 
 	// Category distribution
 	catMap := make(map[string]int)
-	if rows, err := s.db.Query(`SELECT incident_category, COUNT(*) FROM reports GROUP BY incident_category`); err == nil {
+	if rows, err := s.db.Query(`SELECT incident_category, COUNT(*) FROM reports WHERE ($1 = '' OR university_id = $1) GROUP BY incident_category`, universityID); err == nil {
 		defer rows.Close()
 		for rows.Next() {
 			var cat string

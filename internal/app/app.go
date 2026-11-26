@@ -120,6 +120,8 @@ func New() (*App, error) {
 		middleware.RequireRole("super_admin")(adminHandler.GetStats))
 	mux.HandleFunc("GET /api/superadmin/universities",
 		middleware.RequireRole("super_admin")(universityHandler.GetAdminUniversities))
+	mux.HandleFunc("GET /api/superadmin/universities/{id}",
+		middleware.RequireRole("super_admin")(universityHandler.GetSuperAdminUniversityDetail))
 	mux.HandleFunc("POST /api/superadmin/universities",
 		middleware.RequireRole("super_admin")(universityHandler.CreateUniversity))
 	mux.HandleFunc("PUT /api/superadmin/universities/{id}/admin",
@@ -144,14 +146,7 @@ func New() (*App, error) {
 		middleware.RequireRole("super_admin")(adminHandler.UpdateDirectoryItem))
 	mux.HandleFunc("DELETE /api/superadmin/directory/{id}",
 		middleware.RequireRole("super_admin")(adminHandler.DeleteDirectoryItem))
-	mux.HandleFunc("GET /api/superadmin/locations",
-		middleware.RequireRole("super_admin")(locationHandler.GetSuperAdminLocations))
-	mux.HandleFunc("POST /api/superadmin/locations",
-		middleware.RequireRole("super_admin")(locationHandler.CreateSuperAdminLocation))
-	mux.HandleFunc("PUT /api/superadmin/locations/{id}",
-		middleware.RequireRole("super_admin")(locationHandler.UpdateSuperAdminLocation))
-	mux.HandleFunc("DELETE /api/superadmin/locations/{id}",
-		middleware.RequireRole("super_admin")(locationHandler.DeleteSuperAdminLocation))
+
 	mux.HandleFunc("POST /api/superadmin/articles",
 		middleware.RequireRole("super_admin")(articleHandler.CreateArticle))
 	mux.HandleFunc("PUT /api/superadmin/articles/{id}",
@@ -162,6 +157,8 @@ func New() (*App, error) {
 	// Panel Admin Universitas: setiap operasi dibatasi pada university_id akun admin.
 	mux.HandleFunc("GET /api/admin/university",
 		middleware.RequireRole("admin")(adminHandler.GetUniversity))
+	mux.HandleFunc("GET /api/admin/stats",
+		middleware.RequireRole("admin")(adminHandler.GetUniversityStats))
 	mux.HandleFunc("GET /api/admin/universities/{id}",
 		middleware.RequireRole("admin")(adminHandler.GetUniversity))
 	mux.HandleFunc("GET /api/admin/satgas",
