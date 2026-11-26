@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strings"
 
@@ -534,6 +535,10 @@ func validateDirectoryItem(item *models.HelpDirectoryItem) string {
 	if item.Phone == "" && item.Whatsapp == "" {
 		return "Tambahkan nomor telepon atau WhatsApp agar layanan dapat dihubungi."
 	}
+	if len(item.Name) > 100 || len(item.Category) > 50 || len(item.CityOrUnit) > 100 ||
+		len(item.Phone) > 20 || len(item.Whatsapp) > 20 || len(item.ServiceHour) > 50 {
+		return "Beberapa informasi layanan terlalu panjang. Silakan periksa kembali batas karakter setiap isian."
+	}
 	return ""
 }
 
@@ -685,6 +690,7 @@ func (h *AdminHandler) CreateUniversityDirectoryItem(w http.ResponseWriter, r *h
 		return
 	}
 	if err := h.store.CreateHelpDirectoryItem(&item); err != nil {
+		log.Printf("create university directory item failed for university %s: %v", admin.UniversityID, err)
 		writeDirectoryError(w, http.StatusInternalServerError, "Layanan belum dapat ditambahkan. Silakan coba kembali.")
 		return
 	}
