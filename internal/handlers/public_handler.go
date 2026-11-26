@@ -65,6 +65,19 @@ func (h *PublicHandler) GetHeatmap(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	universityID := strings.TrimSpace(r.URL.Query().Get("university_id"))
+	if universityID != "" {
+		if _, err := h.store.GetUniversityByID(universityID, true); err != nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusNotFound)
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
+				"success": false,
+				"message": "Universitas yang dipilih belum tersedia.",
+			})
+			return
+		}
+	}
+
 	kThreshold := 5
 	if raw := strings.TrimSpace(r.URL.Query().Get("k")); raw != "" {
 		if parsed, err := strconv.Atoi(raw); err == nil && parsed > 0 {
@@ -72,7 +85,7 @@ func (h *PublicHandler) GetHeatmap(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	data, err := h.store.GetHeatmapData(kThreshold)
+	data, err := h.store.GetHeatmapData(kThreshold, universityID)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusInternalServerError)

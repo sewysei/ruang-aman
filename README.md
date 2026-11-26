@@ -43,6 +43,7 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 |---|---|---|
 | GET | `/` | Publik, health check |
 | GET | `/api/directory?university_id=&category=&city=` | Publik; `university_id` wajib |
+| GET | `/api/locations?university_id=` | Publik; lokasi kejadian kampus (`university_id` wajib) |
 | GET | `/api/provinces` | Publik; 38 provinsi |
 | GET | `/api/cities?province_id=` | Publik; 514 kabupaten/kota, filter provinsi opsional |
 | GET | `/api/universities` | Publik; universitas aktif |
@@ -61,7 +62,7 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 | GET | `/api/articles?category=` | Publik |
 | GET | `/api/articles/{id}` | Publik |
 | GET | `/api/public/education?category=` | Publik |
-| GET | `/api/public/heatmap?k=5` | Publik |
+| GET | `/api/public/heatmap?university_id=&k=5` | Publik; agregasi lokasi kejadian k-anonymity |
 | GET | `/api/satgas/reports?status=&priority=&category=` | JWT `satgas` atau `super_admin` |
 | GET | `/api/satgas/reports/{case_code}` | JWT `satgas` atau `super_admin` |
 | POST | `/api/satgas/reports/update-status` | JWT `satgas` atau `super_admin` |
@@ -83,6 +84,10 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 | POST | `/api/superadmin/directory` | JWT `super_admin` |
 | PUT | `/api/superadmin/directory/{id}` | JWT `super_admin` |
 | DELETE | `/api/superadmin/directory/{id}` | JWT `super_admin` |
+| GET | `/api/superadmin/locations?university_id=` | JWT `super_admin`; filter opsional |
+| POST | `/api/superadmin/locations` | JWT `super_admin` |
+| PUT | `/api/superadmin/locations/{id}` | JWT `super_admin` |
+| DELETE | `/api/superadmin/locations/{id}` | JWT `super_admin` |
 | POST | `/api/superadmin/articles` | JWT `super_admin` |
 | PUT | `/api/superadmin/articles/{id}` | JWT `super_admin` |
 | DELETE | `/api/superadmin/articles/{id}` | JWT `super_admin` |
@@ -93,6 +98,10 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 | POST | `/api/admin/directory` | JWT `admin`; tambah direktori universitas sendiri |
 | PUT | `/api/admin/directory/{id}` | JWT `admin`; ubah direktori universitas sendiri |
 | DELETE | `/api/admin/directory/{id}` | JWT `admin`; hapus direktori universitas sendiri |
+| GET | `/api/admin/locations` | JWT `admin`; lokasi kejadian universitas sendiri |
+| POST | `/api/admin/locations` | JWT `admin`; tambah lokasi kejadian universitas sendiri |
+| PUT | `/api/admin/locations/{id}` | JWT `admin`; ubah lokasi kejadian universitas sendiri |
+| DELETE | `/api/admin/locations/{id}` | JWT `admin`; hapus lokasi kejadian universitas sendiri |
 | GET | `/uploads/{file}` | Berkas penyimpanan lokal |
 
 ## Prinsip Implementasi
@@ -107,8 +116,9 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 - Setiap laporan terhubung ke universitas. Satgas wajib berafiliasi dengan universitas dan hanya menangani laporan dari universitas tersebut.
 - Master wilayah berisi 38 provinsi dan 514 kabupaten/kota; universitas menyimpan `province_id` dan `city_id` yang saling sesuai.
 - Akun pelapor/saksi dapat memilih universitas. Pengajuan universitas publik sekaligus mendaftarkan akun admin kampus dan mengunggah dokumen bertanda tangan; akun tidak dapat digunakan sebelum disetujui Super Admin.
-- Persetujuan mengaktifkan pemohon sebagai admin universitas dan mengirim email status; akun tersebut dapat mengelola Satgas dan direktori di kampusnya.
-- Setiap entri direktori bantuan memiliki `university_id`; endpoint publik mewajibkan parameter `university_id` sehingga daftar antaruniversitas tidak tercampur.
+- Persetujuan mengaktifkan pemohon sebagai admin universitas dan mengirim email status; akun tersebut dapat mengelola Satgas, direktori, dan lokasi kejadian di kampusnya.
+- Setiap entri direktori bantuan dan master lokasi kejadian memiliki `university_id`; endpoint publik mewajibkan parameter `university_id` sehingga data antaruniversitas tidak tercampur.
+- Admin universitas mengelola master lokasi kejadian kampusnya (`/api/admin/locations`). Pelapor memilih lokasi kejadian terdaftar saat membuat laporan, dan peta panas publik (`/api/public/heatmap`) mengagregasikan frekuensi laporan per titik lokasi kejadian kampus dengan menerapkan ambang privasi k-anonymity.
 - Super Admin melihat semua universitas dan dapat menetapkan/mengganti satu admin aktif per universitas. Universitas lama yang belum memiliki admin harus ditetapkan melalui endpoint Super Admin.
 - Notifikasi email menggunakan SMTP; atur `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`, dan `SMTP_FROM_NAME` pada environment deployment.
 - Respons dan validasi memakai bahasa empatik, non-victim-blaming, dan tidak memaksa.
@@ -127,7 +137,7 @@ Authorization: Bearer <jwt>
 
 - `satgas` dan `super_admin`: dapat mengakses endpoint `/api/satgas/*`.
 - `super_admin`: dapat mengakses endpoint `/api/superadmin/*`.
-- `admin` universitas: hanya dapat mengelola Satgas dan direktori bantuan universitas sendiri melalui `/api/admin/*`; tidak dapat mengakses `/api/superadmin/*`.
+- `admin` universitas: hanya dapat mengelola Satgas, direktori bantuan, dan master lokasi kejadian universitas sendiri melalui `/api/admin/*`; tidak dapat mengakses `/api/superadmin/*`.
 - JWT dipublikasikan saat register/login dengan masa berlaku 48 jam.
 - CORS mengizinkan `GET, POST, PUT, DELETE, OPTIONS`.
 

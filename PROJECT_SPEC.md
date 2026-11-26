@@ -19,6 +19,7 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 |---|---|---|---|
 | Health Check | `GET /` | Selesai | Status server dan versi. |
 | Direktori Bantuan | `GET /api/directory?university_id=&category=&city=` | Diperbarui | `university_id` wajib; hanya entri universitas aktif yang dipilih dikembalikan. |
+| Lokasi Kejadian Kampus | `GET /api/locations?university_id=` | Baru | Publik; daftar lokasi kejadian resmi untuk universitas terpilih (`university_id` wajib). |
 | Master Provinsi | `GET /api/provinces` | Baru | Publik; 38 provinsi dengan kode wilayah sebagai ID. |
 | Master Kabupaten/Kota | `GET /api/cities?province_id=` | Baru | Publik; 514 kabupaten/kota; filter provinsi opsional. |
 | Universitas | `GET /api/universities` | Selesai | Publik; hanya universitas aktif yang telah disetujui. |
@@ -27,7 +28,7 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 | Registrasi | `POST /api/auth/register` | Selesai | Opsional; menghasilkan JWT. |
 | Login | `POST /api/auth/login` | Selesai | Mendukung role pelapor, saksi, satgas, admin, super_admin. |
 | Pilih Universitas Akun | `PUT /api/auth/university` | Selesai | JWT pelapor/saksi; mengatur universitas untuk laporan berikutnya. |
-| Buat Laporan | `POST /api/reports/create` | Selesai | `multipart/form-data`; wajib memilih universitas; akun terafiliasi otomatis memakai universitas akunnya. |
+| Buat Laporan | `POST /api/reports/create` | Diperbarui | `multipart/form-data`; wajib memilih universitas dan memilih lokasi kejadian terdaftar (`location_id`); akun terafiliasi otomatis memakai universitas akunnya. |
 | Pelacakan | `POST /api/reports/track` | Selesai | Membutuhkan kode kasus dan PIN; anti brute-force. |
 | Riwayat Saya | `GET /api/reports/my-reports` | Selesai | JWT; daftar berdasarkan pengenal akun HMAC. |
 | Hapus Laporan | `DELETE /api/reports/delete` | Selesai | Membutuhkan kode kasus dan PIN; menghapus laporan serta relasinya. |
@@ -37,7 +38,7 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 | Artikel Publik | `GET /api/articles?category=` | Selesai | Daftar artikel, filter kategori opsional. |
 | Detail Artikel | `GET /api/articles/{id}` | Selesai | Detail artikel publik. |
 | Edukasi Publik | `GET /api/public/education?category=` | Selesai | Mengembalikan daftar artikel edukasi. |
-| Peta Panas | `GET /api/public/heatmap?k=5` | Selesai | Hanya area yang memenuhi ambang k-anonymity ditampilkan. |
+| Peta Panas | `GET /api/public/heatmap?university_id=&k=5` | Diperbarui | Peta panas dihitung per titik lokasi kejadian kampus pilihan pelapor; filter `university_id` opsional; hanya area memenuhi ambang k-anonymity ditampilkan. |
 | Satgas - Daftar | `GET /api/satgas/reports?status=&priority=&category=` | Selesai | JWT `satgas` atau `super_admin`. |
 | Satgas - Detail | `GET /api/satgas/reports/{case_code}` | Selesai | JWT `satgas` atau `super_admin`. |
 | Satgas - Status | `POST /api/satgas/reports/update-status` | Selesai | Perbarui status dan catatan publik. |
@@ -58,8 +59,10 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 | Admin Universitas - Ubah Satgas | `PUT /api/admin/satgas/{id}` | Selesai | JWT `admin`; hanya akun Satgas di universitas admin. |
 | Admin Universitas - Aktif/nonaktif Satgas | `POST /api/admin/satgas/{id}/toggle` | Selesai | JWT `admin`; menonaktifkan akun mempertahankan riwayat penanganan. |
 | Admin Universitas - Kelola Direktori | `POST /api/admin/directory`, `PUT/DELETE /api/admin/directory/{id}` | Selesai | JWT `admin`; hanya direktori universitas pada JWT. |
+| Admin Universitas - Kelola Lokasi Kejadian | `GET/POST /api/admin/locations`, `PUT/DELETE /api/admin/locations/{id}` | Baru | JWT `admin`; CRUD lokasi kejadian kampus untuk universitasnya sendiri. |
 | Super Admin - Lihat Direktori | `GET /api/superadmin/directory?university_id=` | Selesai | JWT `super_admin`; filter universitas opsional, tanpa filter menampilkan semua. |
 | Super Admin - Kelola Direktori | `POST /api/superadmin/directory`, `PUT/DELETE /api/superadmin/directory/{id}` | Selesai | JWT `super_admin`; dapat mengelola direktori semua universitas. |
+| Super Admin - Kelola Lokasi Kejadian | `GET/POST /api/superadmin/locations`, `PUT/DELETE /api/superadmin/locations/{id}` | Baru | JWT `super_admin`; CRUD lokasi kejadian seluruh universitas (`university_id` wajib pada body). |
 | Super Admin - Buat Artikel | `POST /api/superadmin/articles` | Selesai | JWT `super_admin`. |
 | Super Admin - Ubah/Hapus Artikel | `PUT/DELETE /api/superadmin/articles/{id}` | Selesai | JWT `super_admin`. |
 | Berkas Lokal | `GET /uploads/{file}` | Selesai | Fallback HTTP untuk berkas yang tersimpan lokal. |
@@ -67,11 +70,11 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 ### Namespace Endpoint Role
 
 - Endpoint Super Admin berada pada prefix `/api/superadmin/*`; admin universitas menggunakan `/api/admin/*`.
-- Setiap entri direktori bantuan memiliki `university_id`; daftar publik wajib memilih universitas. Admin hanya mengelola direktori universitas pada JWT, sedangkan Super Admin dapat mengelola lintas universitas. Data direktori lama tanpa universitas tidak ditampilkan kepada publik dan harus ditautkan oleh Super Admin.
+- Setiap entri direktori bantuan dan master lokasi kejadian memiliki `university_id`; daftar publik wajib memilih universitas. Admin hanya mengelola data universitas pada JWT, sedangkan Super Admin dapat mengelola lintas universitas. Data direktori lama tanpa universitas tidak ditampilkan kepada publik dan harus ditautkan oleh Super Admin.
 
 ## Spesifikasi Teknis
 
-### Format dan Privasi
+### Format, Lokasi Kejadian, dan Privasi
 
 - Kode kasus menggunakan format `RA-XXXX-XXXX`.
 - PIN dibuat acak, hanya dikembalikan saat laporan dibuat, dan disimpan sebagai hash.
@@ -79,14 +82,19 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 - Berkas mendukung penyimpanan Cloudinary dan fallback penyimpanan lokal/in-memory.
 - Mode lapor anonim tidak boleh mencatat IP, User-Agent, atau sidik jari browser.
 - Chat tidak boleh mengirim data kasus ke analitik pihak ketiga.
+- Master lokasi kejadian kampus mencakup `id`, `university_id`, `name`, `latitude`, `longitude`, dan `description`. Pelapor dapat memilih lokasi kejadian terdaftar (`location_id`) pada laporan.
+- Peta Panas (`/api/public/heatmap`) dihitung per titik lokasi kejadian kampus:
+  - Mengagregasikan total laporan untuk setiap lokasi yang dipilih pelapor pada `university_id` (opsional filter universitas).
+  - Menerapkan privasi k-anonymity (ambang batas $k$, default 5). Lokasi dengan frekuensi laporan $< k$ disamarkan ke dalam `masked_areas_count` dan `masked_reports_total`.
+  - Lokasi yang memenuhi ambang menampilkan `campus_area`, koordinat dengan penyesuaian offset acak (`lat_offset`, `lng_offset`) agar tidak mengekspos titik persis, tingkat risiko (`risk_level`), dan distribusi waktu kejadian.
 
 ### RBAC
 
 - `pelapor`: akses riwayat akun dan laporan teridentifikasi milik akun.
 - `saksi`: dapat membuat laporan dengan relasi saksi.
 - `satgas`: wajib memiliki `university_id`; hanya dapat melihat dan menangani laporan dari universitas afiliasinya.
-- `admin`: tepat satu akun admin aktif untuk setiap universitas aktif; hanya mengelola akun Satgas dan direktori pada universitasnya. Admin tidak dapat mengakses data universitas lain atau endpoint `/api/superadmin/*`.
-- `super_admin`: dapat melihat semua universitas, mengakses `/api/satgas/*` lintas universitas, dan seluruh `/api/superadmin/*`; dapat menetapkan atau mengganti admin universitas.
+- `admin`: tepat satu akun admin aktif untuk setiap universitas aktif; hanya mengelola akun Satgas, direktori, dan master lokasi kejadian pada universitasnya. Admin tidak dapat mengakses data universitas lain atau endpoint `/api/superadmin/*`.
+- `super_admin`: dapat melihat semua universitas, mengakses `/api/satgas/*` lintas universitas, dan seluruh `/api/superadmin/*`; dapat menetapkan atau mengganti admin universitas serta mengelola direktori dan lokasi kejadian seluruh kampus.
 - Setiap universitas baru dibuat bersama admin aktif atau melalui persetujuan pengajuan. Universitas lama yang belum memiliki admin harus ditetapkan melalui endpoint Super Admin.
 - Admin universitas tidak otomatis memperoleh akses penanganan laporan sebagai Satgas. Pengurangan Satgas dilakukan dengan menonaktifkan akun agar jejak audit dan riwayat penanganan tetap utuh.
 - Tamu memilih universitas pada saat membuat laporan. Akun pelapor/saksi dapat memilih universitas; bila telah terafiliasi, laporan otomatis menggunakan universitas akun.

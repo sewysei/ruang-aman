@@ -213,3 +213,80 @@ func TestUniversityAdminAssignmentKeepsOneActiveAdmin(t *testing.T) {
 			firstStored, secondStored)
 	}
 }
+
+func TestUniversityApplicationDocumentDownload(t *testing.T) {
+	cfg := &config.Config{JWTSecret: "test-doc-secret"}
+	store, err := database.NewStore(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	superAdmin := &models.User{
+		Username: "doc_superadmin", DisplayName: "Super Admin",
+		Role: models.RoleSuperAdmin, IsActive: true,
+	}
+	if err := store.CreateUser(superAdmin); err != nil {
+		t.Fatal(err)
+	}
+	token, err := security.GenerateJWT(superAdmin.ID, superAdmin.Username, superAdmin.DisplayName, superAdmin.Role, cfg.JWTSecret, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pdfContent := []byte("%PDF-1.4 test document content")
+	app := &models.UniversityApplication{
+		ID:                    "una_test_doc_1",
+		UniversityName:        "Test Univ Document",
+		DocumentFileName:      "surat-rekomendasi.pdf",
+		DocumentMimeType:      "application/pdf",
+		AuthorizationDocument: pdfContent,
+		Status:                "pending",
+	}
+	applicant := &models.User{
+		Username: "applicant_doc", DisplayName: "Applicant",
+		Role: models.RoleAdmin, IsActive: false,
+	}
+	if err := store.CreateUniversityApplication(app, applicant); err != nil {
+		t.Fatal(err)
+	}
+
+	handler := NewUniversityHandler(store, cfg)
+	secured := middleware.OptionalAuthMiddleware(cfg.JWTSecret,
+		middleware.RequireRole(models.RoleSuperAdmin)(http.HandlerFunc(handler.GetApplicationDocument)))
+
+	// 1. Download via Bearer Header
+	reqHeader := httptest.NewRequest(http.MethodGet, "/api/superadmin/university-applications/"+app.ID+"/document", nil)
+	reqHeader.SetPathValue("id", app.ID)
+	reqHeader.Header.Set("Authorization", "Bearer "+token)
+	resHeader := httptest.NewRecorder()
+	secured.ServeHTTP(resHeader, reqHeader)
+	if resHeader.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d: %s", resHeader.Code, resHeader.Body.String())
+	}
+	if resHeader.Header().Get("Content-Type") != "application/pdf" {
+		t.Fatalf("expected Content-Type application/pdf, got %s", resHeader.Header().Get("Content-Type"))
+	}
+	if string(resHeader.Body.Bytes()) != string(pdfContent) {
+		t.Fatalf("expected body %s, got %s", string(pdfContent), resHeader.Body.String())
+	}
+
+	// 2. Download via Query Parameter (?token=)
+	reqQuery := httptest.NewRequest(http.MethodGet, "/api/superadmin/university-applications/"+app.ID+"/document?token="+token, nil)
+	reqQuery.SetPathValue("id", app.ID)
+	resQuery := httptest.NewRecorder()
+	secured.ServeHTTP(resQuery, reqQuery)
+	if resQuery.Code != http.StatusOK {
+		t.Fatalf("expected status 200 for query token, got %d: %s", resQuery.Code, resQuery.Body.String())
+	}
+	if string(resQuery.Body.Bytes()) != string(pdfContent) {
+		t.Fatalf("expected body %s, got %s", string(pdfContent), resQuery.Body.String())
+	}
+
+	// 3. Download without Token (returns 401 Unauthorized JSON)
+	reqNoAuth := httptest.NewRequest(http.MethodGet, "/api/superadmin/university-applications/"+app.ID+"/document", nil)
+	reqNoAuth.SetPathValue("id", app.ID)
+	resNoAuth := httptest.NewRecorder()
+	secured.ServeHTTP(resNoAuth, reqNoAuth)
+	if resNoAuth.Code != http.StatusUnauthorized {
+		t.Fatalf("expected status 401 for unauthenticated request, got %d", resNoAuth.Code)
+	}
+}

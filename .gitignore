@@ -64,6 +64,7 @@ pnpm-debug.log*
 *.sln
 *.sw?
 new_api.md
+upgrade.md
 
 # ==========================================
 # Sistem Operasi (OS Generated)

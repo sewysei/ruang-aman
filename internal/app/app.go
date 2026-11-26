@@ -44,6 +44,7 @@ func New() (*App, error) {
 	articleHandler := handlers.NewArticleHandler(store)
 	regionHandler := handlers.NewRegionHandler(store)
 	universityHandler := handlers.NewUniversityHandler(store, cfg)
+	locationHandler := handlers.NewLocationHandler(store)
 
 	mux := http.NewServeMux()
 
@@ -52,6 +53,7 @@ func New() (*App, error) {
 
 	// 2. API Endpoints
 	mux.HandleFunc("/api/directory", publicHandler.GetDirectory) // GET: Direktori Kontak Bantuan
+	mux.HandleFunc("GET /api/locations", locationHandler.GetPublicLocations)
 	mux.HandleFunc("GET /api/provinces", regionHandler.GetProvinces)
 	mux.HandleFunc("GET /api/cities", regionHandler.GetCities)
 	mux.HandleFunc("GET /api/universities", universityHandler.GetUniversities)
@@ -118,6 +120,14 @@ func New() (*App, error) {
 		middleware.RequireRole("super_admin")(adminHandler.UpdateDirectoryItem))
 	mux.HandleFunc("DELETE /api/superadmin/directory/{id}",
 		middleware.RequireRole("super_admin")(adminHandler.DeleteDirectoryItem))
+	mux.HandleFunc("GET /api/superadmin/locations",
+		middleware.RequireRole("super_admin")(locationHandler.GetSuperAdminLocations))
+	mux.HandleFunc("POST /api/superadmin/locations",
+		middleware.RequireRole("super_admin")(locationHandler.CreateSuperAdminLocation))
+	mux.HandleFunc("PUT /api/superadmin/locations/{id}",
+		middleware.RequireRole("super_admin")(locationHandler.UpdateSuperAdminLocation))
+	mux.HandleFunc("DELETE /api/superadmin/locations/{id}",
+		middleware.RequireRole("super_admin")(locationHandler.DeleteSuperAdminLocation))
 	mux.HandleFunc("POST /api/superadmin/articles",
 		middleware.RequireRole("super_admin")(articleHandler.CreateArticle))
 	mux.HandleFunc("PUT /api/superadmin/articles/{id}",
@@ -140,6 +150,14 @@ func New() (*App, error) {
 		middleware.RequireRole("admin")(adminHandler.UpdateUniversityDirectoryItem))
 	mux.HandleFunc("DELETE /api/admin/directory/{id}",
 		middleware.RequireRole("admin")(adminHandler.DeleteUniversityDirectoryItem))
+	mux.HandleFunc("GET /api/admin/locations",
+		middleware.RequireRole("admin")(locationHandler.GetUniversityLocations))
+	mux.HandleFunc("POST /api/admin/locations",
+		middleware.RequireRole("admin")(locationHandler.CreateUniversityLocation))
+	mux.HandleFunc("PUT /api/admin/locations/{id}",
+		middleware.RequireRole("admin")(locationHandler.UpdateUniversityLocation))
+	mux.HandleFunc("DELETE /api/admin/locations/{id}",
+		middleware.RequireRole("admin")(locationHandler.DeleteUniversityLocation))
 
 	// Fallback baca berkas upload jika disimpan di lokal
 	mux.Handle("/uploads/", http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads"))))

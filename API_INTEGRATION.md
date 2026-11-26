@@ -29,6 +29,7 @@ Content-Type: application/json
 |---|---|---|
 | GET | `/` | Publik |
 | GET | `/api/directory?university_id=&category=&city=` | Publik; `university_id` wajib |
+| GET | `/api/locations?university_id=` | Publik; lokasi kejadian kampus (`university_id` wajib) |
 | GET | `/api/provinces` | Publik; semua provinsi |
 | GET | `/api/cities?province_id=` | Publik; kabupaten/kota, dapat difilter berdasarkan provinsi |
 | GET | `/api/universities` | Publik; daftar universitas aktif |
@@ -37,7 +38,7 @@ Content-Type: application/json
 | POST | `/api/auth/register` | Publik |
 | POST | `/api/auth/login` | Publik |
 | PUT | `/api/auth/university` | JWT pelapor/saksi |
-| POST | `/api/reports/create` | Publik atau JWT |
+| POST | `/api/reports/create` | Publik atau JWT; menyertakan `location_id` |
 | POST | `/api/reports/track` | Kode kasus + PIN |
 | GET | `/api/reports/my-reports` | JWT |
 | DELETE | `/api/reports/delete` | Kode kasus + PIN |
@@ -47,7 +48,7 @@ Content-Type: application/json
 | GET | `/api/articles?category=` | Publik |
 | GET | `/api/articles/{id}` | Publik |
 | GET | `/api/public/education?category=` | Publik |
-| GET | `/api/public/heatmap?k=5` | Publik |
+| GET | `/api/public/heatmap?university_id=&k=5` | Publik; agregasi per lokasi kejadian k-anonymity |
 | GET | `/api/satgas/reports?status=&priority=&category=` | JWT `satgas` atau `super_admin` |
 | GET | `/api/satgas/reports/{case_code}` | JWT `satgas` atau `super_admin` |
 | POST | `/api/satgas/reports/update-status` | JWT `satgas` atau `super_admin` |
@@ -69,6 +70,10 @@ Content-Type: application/json
 | POST | `/api/superadmin/directory` | JWT `super_admin` |
 | PUT | `/api/superadmin/directory/{id}` | JWT `super_admin` |
 | DELETE | `/api/superadmin/directory/{id}` | JWT `super_admin` |
+| GET | `/api/superadmin/locations?university_id=` | JWT `super_admin`; filter opsional |
+| POST | `/api/superadmin/locations` | JWT `super_admin` |
+| PUT | `/api/superadmin/locations/{id}` | JWT `super_admin` |
+| DELETE | `/api/superadmin/locations/{id}` | JWT `super_admin` |
 | POST | `/api/superadmin/articles` | JWT `super_admin` |
 | PUT | `/api/superadmin/articles/{id}` | JWT `super_admin` |
 | DELETE | `/api/superadmin/articles/{id}` | JWT `super_admin` |
@@ -79,14 +84,19 @@ Content-Type: application/json
 | POST | `/api/admin/directory` | JWT `admin`; tambah direktori universitas sendiri |
 | PUT | `/api/admin/directory/{id}` | JWT `admin`; ubah direktori universitas sendiri |
 | DELETE | `/api/admin/directory/{id}` | JWT `admin`; hapus direktori universitas sendiri |
+| GET | `/api/admin/locations` | JWT `admin`; lokasi kejadian universitas sendiri |
+| POST | `/api/admin/locations` | JWT `admin`; tambah lokasi kejadian universitas sendiri |
+| PUT | `/api/admin/locations/{id}` | JWT `admin`; ubah lokasi kejadian universitas sendiri |
+| DELETE | `/api/admin/locations/{id}` | JWT `admin`; hapus lokasi kejadian universitas sendiri |
 | GET | `/uploads/{file}` | Publik untuk fallback lokal |
 
 ## Role dan Afiliasi Universitas
 
-- `super_admin` mengelola semua universitas melalui `/api/superadmin/*` dan dapat menetapkan atau mengganti admin aktif.
-- `admin` terikat pada satu `university_id` dan hanya dapat mengelola Satgas serta direktori bantuan di universitas tersebut melalui `/api/admin/*`. Cakupan diambil dari akun yang tervalidasi; ID universitas lain ditolak.
+- `super_admin` mengelola semua universitas melalui `/api/superadmin/*` dan dapat menetapkan atau mengganti admin aktif serta mengelola lokasi kejadian seluruh kampus.
+- `admin` terikat pada satu `university_id` dan hanya dapat mengelola Satgas, direktori bantuan, serta master lokasi kejadian di universitas tersebut melalui `/api/admin/*`. Cakupan diambil dari akun yang tervalidasi; ID universitas lain ditolak.
 - Setiap universitas baru dibuat bersama akun admin aktif. Persetujuan pengajuan universitas mengaktifkan pemohon sebagai admin. Universitas lama yang belum mempunyai admin perlu ditetapkan oleh Super Admin.
 - Admin kampus dapat menonaktifkan Satgas untuk mengurangi akses tanpa menghapus akun atau riwayat penanganan. Role `admin` tidak memberikan akses penanganan laporan seperti role `satgas`.
+- Master lokasi kejadian kampus dikelola per universitas oleh admin kampus. Saat melapor, pelapor memilih titik lokasi resmi (`location_id`) yang menjadi acuan akurat pembentukan peta panas agregat (heatmap).
 
 ## Format Status dan Error
 
@@ -162,6 +172,39 @@ Response hanya berisi layanan dari universitas aktif yang dipilih. Entri direkto
 Admin universitas mengelola direktori sendiri melalui `POST /api/admin/directory`, `PUT /api/admin/directory/{id}`, dan `DELETE /api/admin/directory/{id}`. Backend mengambil `university_id` dari akun admin dan menolak perubahan lintas universitas.
 
 Super Admin dapat melihat direktori lintas kampus melalui `GET /api/superadmin/directory` (filter `university_id` opsional) dan mengelola entri melalui `POST/PUT/DELETE /api/superadmin/directory`. Pembuatan atau perubahan entri oleh Super Admin harus menyertakan `university_id`.
+
+## Master Lokasi Kejadian Kampus
+
+Admin setiap universitas dapat mengelola titik-titik lokasi kejadian kampus (misalnya gedung perkuliahan, area parkir, perpustakaan, asrama, kantin) untuk universitasnya masing-masing. Pelapor memilih lokasi kejadian dari daftar resmi ini saat membuat laporan, yang nantinya menjadi acuan penghitungan titik pada peta panas (heatmap).
+
+### `GET /api/locations`
+
+Endpoint publik untuk mendapatkan daftar lokasi kejadian resmi pada universitas yang dipilih. Parameter `university_id` wajib disertakan.
+
+```text
+GET /api/locations?university_id=uni_123
+```
+
+Response:
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "loc_123",
+      "university_id": "uni_123",
+      "name": "Area Parkir Timur Gedung B",
+      "latitude": -6.891234,
+      "longitude": 107.610567,
+      "description": "Area parkir dekat pos satpam motor",
+      "created_at_iso": "2026-11-20T05:00:00Z"
+    }
+  ]
+}
+```
+
+Frontend formulir pelaporan menggunakan data ini sebagai opsi dropdown / pilihan lokasi kejadian agar data lokasi konsisten dan terstandarisasi.
 
 ## Wilayah Administratif Indonesia
 
@@ -269,7 +312,7 @@ Jika lokasi disertakan, kirim `province_id` dan `city_id` bersama-sama. Keduanya
 - `PUT /api/superadmin/universities/{id}/admin`: menetapkan/mengganti admin, dengan body `{"user_id":"usr_123"}`. Akun harus memiliki role `admin`; admin lama dinonaktifkan saat penggantian.
 - `GET /api/superadmin/university-applications`: daftar permohonan.
 - `POST /api/superadmin/university-applications/{id}/review`: body `{"decision":"approve"}` atau `{"decision":"reject","review_note":"..."}`.
-- `GET /api/superadmin/university-applications/{id}/document`: mengunduh dokumen bertanda tangan; hanya Super Admin.
+- `GET /api/superadmin/university-applications/{id}/document`: mengunduh dokumen bertanda tangan; hanya Super Admin. Dapat diakses dengan header `Authorization: Bearer <jwt>` atau query parameter `?token=<jwt>`. Jika menggunakan `fetch`/`axios` di frontend, pastikan mengecek status response dan menggunakan tipe data `blob`.
 - `POST /api/superadmin/university-applications/{id}/notify`: mengirim ulang email keputusan jika notifikasi otomatis sebelumnya gagal.
 - `PUT /api/superadmin/users/{id}/university`: menetapkan universitas aktif bagi akun Satgas lama, dengan body `{"university_id":"uni_123"}`.
 - `PUT /api/superadmin/reports/{case_code}/university`: menautkan laporan lama yang belum memiliki universitas, dengan body `{"university_id":"uni_123"}`. Endpoint ini menolak laporan yang sudah tertaut agar tidak memindahkan penanganan kasus.
@@ -349,7 +392,7 @@ Response `200`:
 }
 ```
 
-Role yang tersedia saat ini: `pelapor`, `saksi`, `satgas`, `super_admin`. Role `admin` universitas adalah rancangan dan belum didukung backend.
+Role yang tersedia: `pelapor`, `saksi`, `satgas`, `admin`, `super_admin`.
 
 ## Pelaporan
 
@@ -361,14 +404,15 @@ Gunakan `multipart/form-data`. Login bersifat opsional. Field `university_id` di
 |---|---|---|
 | `reporter_type` | text | `korban` atau `saksi`; default `korban` |
 | `university_id` | text | ID universitas aktif; wajib untuk tamu atau akun tanpa afiliasi |
+| `location_id` | text | ID lokasi kejadian kampus (dari `GET /api/locations`). Digunakan sebagai acuan agregasi peta panas (heatmap). |
 | `witness_relation` | text | Relasi saksi, opsional |
 | `privacy_mode` | text | `anonim`, `anonim_terlindung`, atau `teridentifikasi` |
 | `contact_name` | text | Opsional |
 | `contact_channel` | text | Opsional |
 | `incident_category` | text | Wajib |
 | `incident_time_range` | text | Waktu/rentang kejadian |
-| `campus_area` | text | Area kampus |
-| `location_detail` | text | Detail lokasi, opsional |
+| `campus_area` | text | Area kampus (otomatis terisi bila `location_id` dipilih, atau diisi manual jika belum terdaftar) |
+| `location_detail` | text | Detail spesifik lokasi, opsional |
 | `perpetrator_relation` | text | Relasi dengan pelaku |
 | `description` | text | Narasi kejadian |
 | `immediate_threat` | text | `true` atau `false` |
@@ -569,9 +613,21 @@ Menghapus artikel publik. Mengembalikan `success: true`.
 
 ## Peta Panas
 
-### `GET /api/public/heatmap?k=5`
+### `GET /api/public/heatmap`
 
-Parameter `k` opsional dan harus positif. Default threshold adalah 5.
+Data peta panas dihitung berdasarkan frekuensi laporan pada titik lokasi kejadian yang dipilih oleh pelapor (`location_id`) pada saat melapor.
+
+Query parameters:
+- `university_id` (opsional, disarankan): memfilter titik peta panas untuk universitas tertentu. Jika dikosongkan, menampilkan agregasi umum seluruh universitas.
+- `k` (opsional): ambang batas k-anonymity (harus bilangan bulat positif, default `5`).
+
+Contoh request:
+
+```text
+GET /api/public/heatmap?university_id=uni_123&k=5
+```
+
+Response:
 
 ```json
 {
@@ -581,23 +637,26 @@ Parameter `k` opsional dan harus positif. Default threshold adalah 5.
     "total_reports": 10,
     "visible_areas": [
       {
-        "campus_area": "Gedung B",
-        "report_count": 5,
+        "campus_area": "Area Parkir Timur Gedung B",
+        "report_count": 6,
         "meets_k_anonymity": true,
         "time_distribution": {
-          "Malam": 3
+          "Malam": 4,
+          "Sore": 2
         },
         "risk_level": "Tinggi",
-        "lat_offset": 0.001,
-        "lng_offset": -0.001
+        "lat_offset": 0.0012,
+        "lng_offset": -0.0008
       }
     ],
     "masked_areas_count": 1,
-    "masked_reports_total": 2,
-    "privacy_notice": "Lokasi hanya ditampilkan ketika memenuhi ambang k-anonymity."
+    "masked_reports_total": 4,
+    "privacy_notice": "Sesuai prinsip privasi k-anonymity, hanya area kampus dengan minimal 5 laporan yang ditampilkan secara agregat. Laporan di area lainnya disamarkan ke dalam agregat umum untuk mencegah identifikasi korban."
   }
 }
 ```
+
+Titik koordinat pada `visible_areas` diberi penyesuaian acak mikro (`lat_offset`, `lng_offset`) agar tidak mengekspos koordinat persis kejadian demi perlindungan keamanan korban, sementara visualisasi peta panas tetap informatif. Area dengan jumlah laporan di bawah ambang $k$ tidak menampilkan nama atau koordinat secara individual, melainkan diagregasikan ke `masked_areas_count` dan `masked_reports_total`.
 
 ## Endpoint Satgas
 
@@ -775,9 +834,47 @@ Body create/update:
 
 Admin dapat melihat daftar publik melalui `GET /api/directory?university_id=<university_id>`; hasilnya hanya memuat direktori kampusnya. Untuk perubahan, backend mengikat `university_id` ke akun admin.
 
+### Master Lokasi Kejadian Admin Universitas
+
+Admin universitas memiliki kontrol penuh untuk melakukan CRUD titik lokasi kejadian resmi pada kampusnya. Titik ini akan muncul pada dropdown pilihan lokasi saat korban/saksi melapor dan menjadi dasar penghitungan agregat peta panas (heatmap).
+
+```http
+GET    /api/admin/locations
+POST   /api/admin/locations
+PUT    /api/admin/locations/{id}
+DELETE /api/admin/locations/{id}
+```
+
+- `GET /api/admin/locations`: melihat seluruh titik lokasi kejadian di universitas admin.
+- `POST /api/admin/locations`: membuat titik lokasi kejadian baru untuk universitas admin (`university_id` otomatis diambil dari akun admin).
+- `PUT /api/admin/locations/{id}`: mengubah nama, koordinat, atau deskripsi titik lokasi universitas admin.
+- `DELETE /api/admin/locations/{id}`: menghapus titik lokasi kejadian milik universitas admin.
+
+Contoh body create/update lokasi kejadian:
+
+```json
+{
+  "name": "Area Parkir Timur Gedung B",
+  "latitude": -6.891234,
+  "longitude": 107.610567,
+  "description": "Area parkir dekat pos satpam motor"
+}
+```
+
+Field `name` wajib diisi. Field `latitude` dan `longitude` bertipe numerik desimal.
+
 ## Direktori Super Admin
 
 `GET /api/superadmin/directory` mendukung filter `university_id` opsional. Tanpa filter, Super Admin melihat seluruh entri. `POST`, `PUT`, dan `DELETE` menggunakan `/api/superadmin/directory` dan `/api/superadmin/directory/{id}`; buat atau ubah entri dengan menyertakan `university_id` aktif pada body.
+
+## Master Lokasi Kejadian Super Admin
+
+Super Admin dapat melihat dan mengelola titik lokasi kejadian untuk seluruh universitas.
+
+- `GET /api/superadmin/locations?university_id=`: melihat daftar lokasi kejadian (filter `university_id` opsional).
+- `POST /api/superadmin/locations`: membuat titik lokasi kejadian baru (`university_id` universitas aktif wajib disertakan pada body JSON).
+- `PUT /api/superadmin/locations/{id}`: mengubah titik lokasi kejadian.
+- `DELETE /api/superadmin/locations/{id}`: menghapus titik lokasi kejadian.
 
 ## Bentuk Data Bersama
 
@@ -786,7 +883,7 @@ Admin dapat melihat daftar publik melalui `GET /api/directory?university_id=<uni
 Field yang mungkin dikembalikan:
 
 ```text
-id, case_code, university_id, reporter_type, witness_relation, privacy_mode,
+id, case_code, university_id, location_id, reporter_type, witness_relation, privacy_mode,
 contact_name, contact_channel, incident_category, incident_time_range,
 time_of_day_band, campus_area, location_detail, perpetrator_relation,
 description, chronology_narrative, support_needs, immediate_threat,
@@ -797,6 +894,20 @@ updated_at_iso
 ```
 
 `pin_hash` dan `reporter_account_hash` tidak pernah dikembalikan.
+
+### CampusLocation
+
+```json
+{
+  "id": "loc_123",
+  "university_id": "uni_123",
+  "name": "Area Parkir Timur Gedung B",
+  "latitude": -6.891234,
+  "longitude": 107.610567,
+  "description": "Area parkir dekat pos satpam motor",
+  "created_at_iso": "2026-11-20T05:00:00Z"
+}
+```
 
 ### EvidenceFile
 
@@ -820,11 +931,13 @@ updated_at_iso
 
 ## Alur Integrasi Disarankan
 
-1. Tampilkan direktori bantuan melalui `/api/directory`.
-2. Jangan memaksa login sebelum pelaporan.
-3. Kirim laporan dengan `FormData` ke `/api/reports/create`.
-4. Minta pengguna menyimpan `case_code` dan `pin` secara aman.
-5. Gunakan `/api/reports/track` untuk pelacakan status.
-6. Simpan JWT hanya untuk sesi akun yang benar-benar teridentifikasi.
-7. Jangan mengirim PIN, narasi, atau data chat ke analytics pihak ketiga.
-8. Gunakan `/api/vault/upload` untuk bukti pra-lapor, lalu kaitkan `vault_key` saat membuat laporan.
+1. Tampilkan direktori bantuan melalui `/api/directory?university_id=...`.
+2. Muat daftar lokasi kejadian kampus resmi melalui `/api/locations?university_id=...` untuk opsi lokasi pada form pelaporan.
+3. Jangan memaksa login sebelum pelaporan.
+4. Kirim laporan dengan `FormData` ke `/api/reports/create` menyertakan `university_id` dan `location_id`.
+5. Minta pengguna menyimpan `case_code` dan `pin` secara aman.
+6. Gunakan `/api/reports/track` untuk pelacakan status.
+7. Simpan JWT hanya untuk sesi akun yang benar-benar teridentifikasi.
+8. Jangan mengirim PIN, narasi, atau data chat ke analytics pihak ketiga.
+9. Gunakan `/api/vault/upload` untuk bukti pra-lapor, lalu kaitkan `vault_key` saat membuat laporan.
+10. Tampilkan agregat titik rawan kampus melalui `/api/public/heatmap?university_id=...` yang dihitung berdasarkan akumulasi laporan per lokasi kejadian berprinsip k-anonymity.

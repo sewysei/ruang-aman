@@ -43,6 +43,7 @@ var (
 	ErrUserNotEligibleForUniversityAdmin     = errors.New("akun tidak dapat ditetapkan sebagai admin universitas")
 	ErrReportNotFound                        = errors.New("laporan tidak ditemukan")
 	ErrReportUniversityAlreadySet            = errors.New("universitas laporan sudah ditetapkan")
+	ErrCampusLocationNotFound                = errors.New("lokasi kejadian tidak ditemukan")
 )
 
 func isUniqueConstraintError(err error, constraint string) bool {
@@ -60,6 +61,7 @@ type inMemoryFallback struct {
 	Applications  map[string]models.UniversityApplication
 	AuditLogs     []models.AuditLog
 	Directory     []models.HelpDirectoryItem
+	Locations     map[string]models.CampusLocation
 	Articles      map[string]models.Article
 	InternalNotes map[string][]models.InternalNote
 	ChatMessages  map[string][]models.ChatMessage
@@ -78,6 +80,7 @@ func NewStore(cfg *config.Config) (*Store, error) {
 			Applications:  make(map[string]models.UniversityApplication),
 			AuditLogs:     make([]models.AuditLog, 0),
 			Directory:     make([]models.HelpDirectoryItem, 0),
+			Locations:     make(map[string]models.CampusLocation),
 			Articles:      make(map[string]models.Article),
 			InternalNotes: make(map[string][]models.InternalNote),
 			ChatMessages:  make(map[string][]models.ChatMessage),
@@ -264,6 +267,18 @@ func (s *Store) migrate() error {
 			updated_at_iso VARCHAR(50) NOT NULL
 		);`,
 		`ALTER TABLE reports ADD COLUMN IF NOT EXISTS university_id VARCHAR(50);`,
+		`ALTER TABLE reports ADD COLUMN IF NOT EXISTS location_id VARCHAR(50);`,
+		`CREATE INDEX IF NOT EXISTS idx_reports_location_id ON reports (location_id);`,
+		`CREATE TABLE IF NOT EXISTS campus_locations (
+			id VARCHAR(50) PRIMARY KEY,
+			university_id VARCHAR(50) NOT NULL REFERENCES universities(id) ON DELETE CASCADE,
+			name VARCHAR(200) NOT NULL,
+			latitude DOUBLE PRECISION DEFAULT 0,
+			longitude DOUBLE PRECISION DEFAULT 0,
+			description TEXT DEFAULT '',
+			created_at_iso VARCHAR(50) NOT NULL
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_campus_locations_university_id ON campus_locations (university_id);`,
 		`CREATE TABLE IF NOT EXISTS evidence_files (
 			id VARCHAR(50) PRIMARY KEY,
 			case_code VARCHAR(20),
@@ -1490,12 +1505,12 @@ func (s *Store) CreateReport(r *models.Report) error {
 	}
 
 	_, err = tx.Exec(`INSERT INTO reports (
-		id, case_code, university_id, pin_hash, reporter_type, witness_relation, privacy_mode, reporter_account_hash,
+		id, case_code, university_id, location_id, pin_hash, reporter_type, witness_relation, privacy_mode, reporter_account_hash,
 		contact_name, contact_channel, incident_category, incident_time_range, time_of_day_band, campus_area, location_detail,
 		perpetrator_relation, description, chronology_narrative, support_needs, immediate_threat, power_imbalance,
 		repeat_abuse, vulnerable_victim, risk_score, priority_level, status, verification_status, external_consent, consent_scope, created_at_iso, updated_at_iso
-	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31)`,
-		r.ID, r.CaseCode, r.UniversityID, r.PINHash, r.ReporterType, r.WitnessRelation, r.PrivacyMode, r.ReporterAccountHash,
+	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32)`,
+		r.ID, r.CaseCode, r.UniversityID, r.LocationID, r.PINHash, r.ReporterType, r.WitnessRelation, r.PrivacyMode, r.ReporterAccountHash,
 		r.ContactName, r.ContactChannel, r.IncidentCategory, r.IncidentTimeRange, r.TimeOfDayBand, r.CampusArea, r.LocationDetail,
 		r.PerpetratorRelation, r.Description, r.ChronologyNarrative, needsJSON, r.ImmediateThreat, r.PowerImbalance,
 		r.RepeatAbuse, r.VulnerableVictim, r.RiskScore, r.PriorityLevel, r.Status, r.VerificationStatus, r.ExternalConsent, r.ConsentScope, r.CreatedAtISO, r.UpdatedAtISO)
@@ -1555,13 +1570,13 @@ func (s *Store) GetReportByCaseCode(caseCode string) (*models.Report, error) {
 
 	var r models.Report
 	var needsBytes []byte
-	var witnessRel, acctHash, contactName, contactChan, timeBand, campusArea, locDetail, perpRel, chronNarrative, verStatus, consentScope sql.NullString
-	err := s.db.QueryRow(`SELECT id, case_code, university_id, pin_hash, reporter_type, witness_relation, privacy_mode, reporter_account_hash,
+	var locationID, witnessRel, acctHash, contactName, contactChan, timeBand, campusArea, locDetail, perpRel, chronNarrative, verStatus, consentScope sql.NullString
+	err := s.db.QueryRow(`SELECT id, case_code, university_id, location_id, pin_hash, reporter_type, witness_relation, privacy_mode, reporter_account_hash,
 		contact_name, contact_channel, incident_category, incident_time_range, time_of_day_band, campus_area, location_detail,
 		perpetrator_relation, description, chronology_narrative, support_needs, immediate_threat, power_imbalance,
 		repeat_abuse, vulnerable_victim, risk_score, priority_level, status, verification_status, external_consent, consent_scope, created_at_iso, updated_at_iso
 		FROM reports WHERE case_code = $1`, caseCode).
-		Scan(&r.ID, &r.CaseCode, &r.UniversityID, &r.PINHash, &r.ReporterType, &witnessRel, &r.PrivacyMode, &acctHash,
+		Scan(&r.ID, &r.CaseCode, &r.UniversityID, &locationID, &r.PINHash, &r.ReporterType, &witnessRel, &r.PrivacyMode, &acctHash,
 			&contactName, &contactChan, &r.IncidentCategory, &r.IncidentTimeRange, &timeBand, &campusArea, &locDetail,
 			&perpRel, &r.Description, &chronNarrative, &needsBytes, &r.ImmediateThreat, &r.PowerImbalance,
 			&r.RepeatAbuse, &r.VulnerableVictim, &r.RiskScore, &r.PriorityLevel, &r.Status, &verStatus, &r.ExternalConsent, &consentScope, &r.CreatedAtISO, &r.UpdatedAtISO)
@@ -1569,6 +1584,7 @@ func (s *Store) GetReportByCaseCode(caseCode string) (*models.Report, error) {
 	if err != nil {
 		return nil, err
 	}
+	r.LocationID = locationID.String
 	r.WitnessRelation = witnessRel.String
 	r.ReporterAccountHash = acctHash.String
 	r.ContactName = contactName.String
@@ -1636,7 +1652,7 @@ func (s *Store) GetReportsByAccountHash(accountHash string) ([]models.Report, er
 		return res, nil
 	}
 
-	rows, err := s.db.Query(`SELECT id, case_code, university_id, incident_category, campus_area, status, created_at_iso FROM reports WHERE reporter_account_hash = $1 ORDER BY created_at_iso DESC`, accountHash)
+	rows, err := s.db.Query(`SELECT id, case_code, university_id, location_id, incident_category, campus_area, status, created_at_iso FROM reports WHERE reporter_account_hash = $1 ORDER BY created_at_iso DESC`, accountHash)
 	if err != nil {
 		return nil, err
 	}
@@ -1645,11 +1661,12 @@ func (s *Store) GetReportsByAccountHash(accountHash string) ([]models.Report, er
 	var res []models.Report
 	for rows.Next() {
 		var r models.Report
-		var universityID, campusArea sql.NullString
-		if err := rows.Scan(&r.ID, &r.CaseCode, &universityID, &r.IncidentCategory, &campusArea, &r.Status, &r.CreatedAtISO); err != nil {
+		var universityID, locationID, campusArea sql.NullString
+		if err := rows.Scan(&r.ID, &r.CaseCode, &universityID, &locationID, &r.IncidentCategory, &campusArea, &r.Status, &r.CreatedAtISO); err != nil {
 			return nil, err
 		}
 		r.UniversityID = universityID.String
+		r.LocationID = locationID.String
 		r.CampusArea = campusArea.String
 		res = append(res, r)
 	}
@@ -1974,6 +1991,213 @@ func (s *Store) DeleteHelpDirectoryItemForUniversity(id, universityID string) er
 	return nil
 }
 
+// GetCampusLocations mengembalikan daftar lokasi kejadian kampus (opsional difilter berdasarkan university_id).
+func (s *Store) GetCampusLocations(universityID string) ([]models.CampusLocation, error) {
+	if s.db == nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		res := make([]models.CampusLocation, 0)
+		for _, loc := range s.memory.Locations {
+			if universityID != "" && loc.UniversityID != universityID {
+				continue
+			}
+			res = append(res, loc)
+		}
+		sort.Slice(res, func(i, j int) bool {
+			return strings.ToLower(res[i].Name) < strings.ToLower(res[j].Name)
+		})
+		return res, nil
+	}
+
+	query := `SELECT id, university_id, name, latitude, longitude, description, created_at_iso FROM campus_locations`
+	var args []interface{}
+	if universityID != "" {
+		query += ` WHERE university_id = $1`
+		args = append(args, universityID)
+	}
+	query += ` ORDER BY name ASC`
+
+	rows, err := s.db.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	res := make([]models.CampusLocation, 0)
+	for rows.Next() {
+		var loc models.CampusLocation
+		var desc sql.NullString
+		if err := rows.Scan(&loc.ID, &loc.UniversityID, &loc.Name, &loc.Latitude, &loc.Longitude, &desc, &loc.CreatedAtISO); err != nil {
+			return nil, err
+		}
+		loc.Description = desc.String
+		res = append(res, loc)
+	}
+	return res, rows.Err()
+}
+
+// GetCampusLocationByID mengambil satu lokasi kejadian berdasarkan ID.
+func (s *Store) GetCampusLocationByID(id string) (*models.CampusLocation, error) {
+	if s.db == nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		loc, ok := s.memory.Locations[id]
+		if !ok {
+			return nil, ErrCampusLocationNotFound
+		}
+		return &loc, nil
+	}
+
+	var loc models.CampusLocation
+	var desc sql.NullString
+	err := s.db.QueryRow(`SELECT id, university_id, name, latitude, longitude, description, created_at_iso FROM campus_locations WHERE id = $1`, id).
+		Scan(&loc.ID, &loc.UniversityID, &loc.Name, &loc.Latitude, &loc.Longitude, &desc, &loc.CreatedAtISO)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrCampusLocationNotFound
+		}
+		return nil, err
+	}
+	loc.Description = desc.String
+	return &loc, nil
+}
+
+// CreateCampusLocation menambahkan titik lokasi kejadian kampus baru.
+func (s *Store) CreateCampusLocation(loc *models.CampusLocation) error {
+	if loc.UniversityID == "" {
+		return ErrUniversityNotFound
+	}
+	if loc.ID == "" {
+		loc.ID = security.GenerateID("loc")
+	}
+	if loc.CreatedAtISO == "" {
+		loc.CreatedAtISO = time.Now().UTC().Format(time.RFC3339)
+	}
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.memory.Locations[loc.ID] = *loc
+		return nil
+	}
+	_, err := s.db.Exec(`INSERT INTO campus_locations (id, university_id, name, latitude, longitude, description, created_at_iso)
+		VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+		loc.ID, loc.UniversityID, loc.Name, loc.Latitude, loc.Longitude, loc.Description, loc.CreatedAtISO)
+	return err
+}
+
+// UpdateCampusLocation memperbarui lokasi kejadian kampus (Super Admin).
+func (s *Store) UpdateCampusLocation(loc *models.CampusLocation) error {
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		existing, ok := s.memory.Locations[loc.ID]
+		if !ok {
+			return ErrCampusLocationNotFound
+		}
+		if loc.CreatedAtISO == "" {
+			loc.CreatedAtISO = existing.CreatedAtISO
+		}
+		s.memory.Locations[loc.ID] = *loc
+		return nil
+	}
+	result, err := s.db.Exec(`UPDATE campus_locations SET university_id=$1, name=$2, latitude=$3, longitude=$4, description=$5 WHERE id=$6`,
+		loc.UniversityID, loc.Name, loc.Latitude, loc.Longitude, loc.Description, loc.ID)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return ErrCampusLocationNotFound
+	}
+	return nil
+}
+
+// UpdateCampusLocationForUniversity memperbarui lokasi kejadian milik universitas tertentu (Admin Universitas).
+func (s *Store) UpdateCampusLocationForUniversity(loc *models.CampusLocation, universityID string) error {
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		existing, ok := s.memory.Locations[loc.ID]
+		if !ok || existing.UniversityID != universityID {
+			return ErrCampusLocationNotFound
+		}
+		loc.UniversityID = universityID
+		if loc.CreatedAtISO == "" {
+			loc.CreatedAtISO = existing.CreatedAtISO
+		}
+		s.memory.Locations[loc.ID] = *loc
+		return nil
+	}
+	result, err := s.db.Exec(`UPDATE campus_locations SET name=$1, latitude=$2, longitude=$3, description=$4 WHERE id=$5 AND university_id=$6`,
+		loc.Name, loc.Latitude, loc.Longitude, loc.Description, loc.ID, universityID)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return ErrCampusLocationNotFound
+	}
+	loc.UniversityID = universityID
+	return nil
+}
+
+// DeleteCampusLocation menghapus lokasi kejadian kampus (Super Admin).
+func (s *Store) DeleteCampusLocation(id string) error {
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if _, ok := s.memory.Locations[id]; !ok {
+			return ErrCampusLocationNotFound
+		}
+		delete(s.memory.Locations, id)
+		return nil
+	}
+	result, err := s.db.Exec(`DELETE FROM campus_locations WHERE id=$1`, id)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return ErrCampusLocationNotFound
+	}
+	return nil
+}
+
+// DeleteCampusLocationForUniversity menghapus lokasi kejadian milik universitas tertentu (Admin Universitas).
+func (s *Store) DeleteCampusLocationForUniversity(id, universityID string) error {
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		existing, ok := s.memory.Locations[id]
+		if !ok || existing.UniversityID != universityID {
+			return ErrCampusLocationNotFound
+		}
+		delete(s.memory.Locations, id)
+		return nil
+	}
+	result, err := s.db.Exec(`DELETE FROM campus_locations WHERE id=$1 AND university_id=$2`, id, universityID)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return ErrCampusLocationNotFound
+	}
+	return nil
+}
+
 // GetAllReports mengembalikan seluruh laporan untuk Admin Satgas / Super Admin dengan filter opsional
 func (s *Store) GetAllReports(status, priority, category, universityID string) ([]models.Report, error) {
 	if s.db == nil {
@@ -1998,7 +2222,7 @@ func (s *Store) GetAllReports(status, priority, category, universityID string) (
 		return res, nil
 	}
 
-	query := `SELECT id, case_code, university_id, reporter_type, witness_relation, privacy_mode,
+	query := `SELECT id, case_code, university_id, location_id, reporter_type, witness_relation, privacy_mode,
 		contact_name, contact_channel, incident_category, incident_time_range, time_of_day_band, campus_area, location_detail,
 		perpetrator_relation, description, immediate_threat, power_imbalance, repeat_abuse, vulnerable_victim,
 		risk_score, priority_level, status, verification_status, external_consent, consent_scope, created_at_iso, updated_at_iso
@@ -2044,12 +2268,13 @@ func (s *Store) GetAllReports(status, priority, category, universityID string) (
 	var res []models.Report
 	for rows.Next() {
 		var r models.Report
-		var contactName, contactChannel, witnessRel, timeBand, locDetail, perpRel, verStatus, consentScope sql.NullString
-		err := rows.Scan(&r.ID, &r.CaseCode, &r.UniversityID, &r.ReporterType, &witnessRel, &r.PrivacyMode,
+		var locationID, contactName, contactChannel, witnessRel, timeBand, locDetail, perpRel, verStatus, consentScope sql.NullString
+		err := rows.Scan(&r.ID, &r.CaseCode, &r.UniversityID, &locationID, &r.ReporterType, &witnessRel, &r.PrivacyMode,
 			&contactName, &contactChannel, &r.IncidentCategory, &r.IncidentTimeRange, &timeBand, &r.CampusArea, &locDetail,
 			&perpRel, &r.Description, &r.ImmediateThreat, &r.PowerImbalance, &r.RepeatAbuse, &r.VulnerableVictim,
 			&r.RiskScore, &r.PriorityLevel, &r.Status, &verStatus, &r.ExternalConsent, &consentScope, &r.CreatedAtISO, &r.UpdatedAtISO)
 		if err == nil {
+			r.LocationID = locationID.String
 			r.WitnessRelation = witnessRel.String
 			r.ContactName = contactName.String
 			r.ContactChannel = contactChannel.String
@@ -2504,8 +2729,29 @@ func (s *Store) DeleteReport(caseCode string) error {
 	return tx.Commit()
 }
 
-// GetHeatmapData mengagregasi data lokasi rawan dengan ambang batas privasi k-anonymity
-func (s *Store) GetHeatmapData(kThreshold int) (*models.HeatmapResponse, error) {
+type heatmapGroup struct {
+	locationID string
+	areaName   string
+	latitude   float64
+	longitude  float64
+	count      int
+	timeDist   map[string]int
+}
+
+// computeMicroOffset menghasilkan penyesuaian koordinat mikro deterministik agar titik persis tidak terekspos.
+func computeMicroOffset(key string) (float64, float64) {
+	var h1, h2 uint32 = 2166136261, 16777619
+	for i := 0; i < len(key); i++ {
+		h1 = (h1 ^ uint32(key[i])) * 16777619
+		h2 = (h2 + uint32(key[i])) * 2654435761
+	}
+	latOff := float64(int(h1%31)-15) * 0.0001 // [-0.0015, +0.0015]
+	lngOff := float64(int(h2%31)-15) * 0.0001
+	return latOff, lngOff
+}
+
+// GetHeatmapData mengagregasi data lokasi rawan dengan ambang batas privasi k-anonymity berdasarkan location_id dan fallback campus_area.
+func (s *Store) GetHeatmapData(kThreshold int, universityID string) (*models.HeatmapResponse, error) {
 	if kThreshold <= 0 {
 		kThreshold = 5
 	}
@@ -2516,59 +2762,137 @@ func (s *Store) GetHeatmapData(kThreshold int) (*models.HeatmapResponse, error) 
 		PrivacyNotice:       fmt.Sprintf("Sesuai prinsip privasi k-anonymity, hanya area kampus dengan minimal %d laporan yang ditampilkan secara agregat. Laporan di area lainnya disamarkan ke dalam agregat umum untuk mencegah identifikasi korban.", kThreshold),
 	}
 
+	groups := make(map[string]*heatmapGroup)
+
 	if s.db == nil {
 		s.mu.RLock()
 		defer s.mu.RUnlock()
-		areaCount := make(map[string]int)
 		for _, r := range s.memory.Reports {
-			area := strings.TrimSpace(r.CampusArea)
-			if area == "" {
-				area = "Area Kampus Umum"
+			if universityID != "" && r.UniversityID != universityID {
+				continue
 			}
-			areaCount[area]++
+			var key, areaName, locID string
+			var lat, lng float64
+			if r.LocationID != "" {
+				if loc, ok := s.memory.Locations[r.LocationID]; ok {
+					key = "loc:" + loc.ID
+					locID = loc.ID
+					areaName = loc.Name
+					lat = loc.Latitude
+					lng = loc.Longitude
+				}
+			}
+			if key == "" {
+				areaName = strings.TrimSpace(r.CampusArea)
+				if areaName == "" {
+					areaName = "Area Kampus Umum"
+				}
+				key = "area:" + strings.ToLower(areaName)
+			}
+			g, exists := groups[key]
+			if !exists {
+				g = &heatmapGroup{
+					locationID: locID,
+					areaName:   areaName,
+					latitude:   lat,
+					longitude:  lng,
+					timeDist:   make(map[string]int),
+				}
+				groups[key] = g
+			}
+			g.count++
+			if band := strings.TrimSpace(r.TimeOfDayBand); band != "" {
+				g.timeDist[band]++
+			}
 			resp.TotalReports++
 		}
-
-		for area, count := range areaCount {
-			if count >= kThreshold {
-				resp.VisibleAreas = append(resp.VisibleAreas, models.HeatmapPoint{
-					CampusArea:      area,
-					ReportCount:     count,
-					MeetsKAnonymity: true,
-					RiskLevel:       computeAreaRiskLevel(count),
-				})
-			} else {
-				resp.MaskedAreasCount++
-				resp.MaskedReportsTotal += count
-			}
+	} else {
+		query := `SELECT
+			COALESCE(r.location_id, ''),
+			COALESCE(NULLIF(TRIM(cl.name), ''), NULLIF(TRIM(r.campus_area), ''), 'Area Kampus Umum') AS area_name,
+			COALESCE(cl.latitude, 0),
+			COALESCE(cl.longitude, 0),
+			COALESCE(NULLIF(TRIM(r.time_of_day_band), ''), ''),
+			COUNT(*) AS cnt
+		FROM reports r
+		LEFT JOIN campus_locations cl ON r.location_id = cl.id`
+		var args []interface{}
+		if universityID != "" {
+			query += ` WHERE r.university_id = $1`
+			args = append(args, universityID)
 		}
-		return resp, nil
-	}
+		query += ` GROUP BY COALESCE(r.location_id, ''), area_name, COALESCE(cl.latitude, 0), COALESCE(cl.longitude, 0), COALESCE(NULLIF(TRIM(r.time_of_day_band), ''), '')`
 
-	rows, err := s.db.Query(`SELECT COALESCE(NULLIF(TRIM(campus_area), ''), 'Area Kampus Umum') as area, COUNT(*) as cnt FROM reports GROUP BY area ORDER BY cnt DESC`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
+		rows, err := s.db.Query(query, args...)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
 
-	for rows.Next() {
-		var area string
-		var count int
-		if err := rows.Scan(&area, &count); err == nil {
+		for rows.Next() {
+			var locID, areaName, band string
+			var lat, lng float64
+			var count int
+			if err := rows.Scan(&locID, &areaName, &lat, &lng, &band, &count); err != nil {
+				return nil, err
+			}
+			key := "area:" + strings.ToLower(areaName)
+			if locID != "" {
+				key = "loc:" + locID
+			}
+			g, exists := groups[key]
+			if !exists {
+				g = &heatmapGroup{
+					locationID: locID,
+					areaName:   areaName,
+					latitude:   lat,
+					longitude:  lng,
+					timeDist:   make(map[string]int),
+				}
+				groups[key] = g
+			}
+			g.count += count
+			if band != "" {
+				g.timeDist[band] += count
+			}
 			resp.TotalReports += count
-			if count >= kThreshold {
-				resp.VisibleAreas = append(resp.VisibleAreas, models.HeatmapPoint{
-					CampusArea:      area,
-					ReportCount:     count,
-					MeetsKAnonymity: true,
-					RiskLevel:       computeAreaRiskLevel(count),
-				})
-			} else {
-				resp.MaskedAreasCount++
-				resp.MaskedReportsTotal += count
-			}
+		}
+		if err := rows.Err(); err != nil {
+			return nil, err
 		}
 	}
+
+	for key, g := range groups {
+		if g.count >= kThreshold {
+			latOff, lngOff := computeMicroOffset(key)
+			var timeDist map[string]int
+			if len(g.timeDist) > 0 {
+				timeDist = g.timeDist
+			}
+			resp.VisibleAreas = append(resp.VisibleAreas, models.HeatmapPoint{
+				LocationID:       g.locationID,
+				CampusArea:       g.areaName,
+				ReportCount:      g.count,
+				MeetsKAnonymity:  true,
+				TimeDistribution: timeDist,
+				RiskLevel:        computeAreaRiskLevel(g.count),
+				Latitude:         g.latitude,
+				Longitude:        g.longitude,
+				LatitudeOffset:   latOff,
+				LongitudeOffset:  lngOff,
+			})
+		} else {
+			resp.MaskedAreasCount++
+			resp.MaskedReportsTotal += g.count
+		}
+	}
+
+	sort.Slice(resp.VisibleAreas, func(i, j int) bool {
+		if resp.VisibleAreas[i].ReportCount != resp.VisibleAreas[j].ReportCount {
+			return resp.VisibleAreas[i].ReportCount > resp.VisibleAreas[j].ReportCount
+		}
+		return strings.ToLower(resp.VisibleAreas[i].CampusArea) < strings.ToLower(resp.VisibleAreas[j].CampusArea)
+	})
 
 	return resp, nil
 }

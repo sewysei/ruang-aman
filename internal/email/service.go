@@ -41,7 +41,7 @@ func (s *Service) SendApplicationStatus(recipient, name, university, status, rev
 		body += "\nCatatan dari peninjau: " + strings.TrimSpace(reviewNote) + "\n"
 	}
 	if status == "approved" {
-		body += "\nAkun admin kampus Anda kini dapat digunakan untuk login sebagai Satgas.\n"
+		body += "\nAkun admin kampus Anda kini dapat digunakan untuk login sebagai Admin.\n"
 	} else {
 		body += "\nAkun admin kampus tetap tidak aktif. Anda dapat menghubungi pengelola Ruang Aman jika memerlukan informasi lebih lanjut.\n"
 	}

@@ -130,6 +130,32 @@
 					"response": []
 				},
 				{
+					"name": "Daftar Lokasi Kejadian Kampus",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/locations?university_id={{universityId}}",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"locations"
+							],
+							"query": [
+								{
+									"key": "university_id",
+									"value": "{{universityId}}",
+									"description": "Wajib: ID universitas aktif."
+								}
+							]
+						},
+						"description": "Mengambil daftar titik lokasi kejadian resmi pada universitas yang dipilih untuk dropdown form pelaporan."
+					},
+					"response": []
+				},
+				{
 					"name": "Daftar Provinsi",
 					"request": {
 						"method": "GET",
@@ -822,7 +848,7 @@
 						"method": "GET",
 						"header": [],
 						"url": {
-							"raw": "{{baseUrl}}/api/public/heatmap?k=5",
+							"raw": "{{baseUrl}}/api/public/heatmap?university_id={{universityId}}&k=5",
 							"host": [
 								"{{baseUrl}}"
 							],
@@ -832,6 +858,11 @@
 								"heatmap"
 							],
 							"query": [
+								{
+									"key": "university_id",
+									"value": "{{universityId}}",
+									"description": "Opsional: filter titik peta panas berdasarkan universitas."
+								},
 								{
 									"key": "k",
 									"value": "5",
@@ -1408,6 +1439,177 @@
 							]
 						},
 						"description": "Menghapus layanan bantuan berdasarkan directoryId (Wajib JWT Super Admin)."
+					},
+					"response": []
+				},
+				{
+					"name": "Daftar Lokasi Kejadian (Super Admin)",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/superadmin/locations?university_id=",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"superadmin",
+								"locations"
+							],
+							"query": [
+								{
+									"key": "university_id",
+									"value": "",
+									"description": "Opsional: filter universitas tertentu."
+								}
+							]
+						},
+						"description": "Melihat daftar titik lokasi kejadian lintas universitas (Wajib JWT Super Admin)."
+					},
+					"response": []
+				},
+				{
+					"name": "Tambah Lokasi Kejadian (Super Admin)",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"if (pm.response.code === 201) {",
+									"  const body = pm.response.json();",
+									"  if (body.data && body.data.id) pm.collectionVariables.set('locationId', body.data.id);",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"university_id\": \"{{universityId}}\",\n  \"name\": \"Area Parkir Timur Gedung B\",\n  \"latitude\": -6.891234,\n  \"longitude\": 107.610567,\n  \"description\": \"Area parkir dekat pos satpam motor\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/superadmin/locations",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"superadmin",
+								"locations"
+							]
+						},
+						"description": "Menambahkan titik lokasi kejadian baru untuk universitas aktif (Wajib JWT Super Admin)."
+					},
+					"response": []
+				},
+				{
+					"name": "Perbarui Lokasi Kejadian (Super Admin)",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"university_id\": \"{{universityId}}\",\n  \"name\": \"Area Parkir Timur Gedung B (Diperbarui)\",\n  \"latitude\": -6.89125,\n  \"longitude\": 107.61058,\n  \"description\": \"Area parkir dekat pos satpam motor\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/superadmin/locations/{{locationId}}",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"superadmin",
+								"locations",
+								"{{locationId}}"
+							]
+						},
+						"description": "Memperbarui titik lokasi kejadian (Wajib JWT Super Admin)."
+					},
+					"response": []
+				},
+				{
+					"name": "Hapus Lokasi Kejadian (Super Admin)",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "DELETE",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/superadmin/locations/{{locationId}}",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"superadmin",
+								"locations",
+								"{{locationId}}"
+							]
+						},
+						"description": "Menghapus titik lokasi kejadian (Wajib JWT Super Admin)."
 					},
 					"response": []
 				},
@@ -2443,6 +2645,170 @@
 							]
 						},
 						"description": "JWT admin. Menghapus entri direktori bantuan hanya jika entri milik universitas admin."
+					},
+					"response": []
+				},
+				{
+					"name": "Daftar Lokasi Kejadian (Admin Universitas)",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/admin/locations",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"admin",
+								"locations"
+							]
+						},
+						"description": "JWT admin. Melihat seluruh titik lokasi kejadian milik universitas admin."
+					},
+					"response": []
+				},
+				{
+					"name": "Tambah Lokasi Kejadian (Admin Universitas)",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"if (pm.response.code === 201) {",
+									"  const body = pm.response.json();",
+									"  if (body.data && body.data.id) pm.collectionVariables.set('locationId', body.data.id);",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"name\": \"Area Parkir Timur Gedung B\",\n  \"latitude\": -6.891234,\n  \"longitude\": 107.610567,\n  \"description\": \"Area parkir dekat pos satpam motor\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/admin/locations",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"admin",
+								"locations"
+							]
+						},
+						"description": "JWT admin. Menambahkan titik lokasi kejadian baru untuk universitas admin (university_id otomatis dari akun admin)."
+					},
+					"response": []
+				},
+				{
+					"name": "Perbarui Lokasi Kejadian (Admin Universitas)",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"name\": \"Area Parkir Timur Gedung B (Diperbarui)\",\n  \"latitude\": -6.89125,\n  \"longitude\": 107.61058,\n  \"description\": \"Area parkir dekat pos satpam motor\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/admin/locations/{{locationId}}",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"admin",
+								"locations",
+								"{{locationId}}"
+							]
+						},
+						"description": "JWT admin. Memperbarui titik lokasi kejadian milik universitas admin."
+					},
+					"response": []
+				},
+				{
+					"name": "Hapus Lokasi Kejadian (Admin Universitas)",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "DELETE",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/admin/locations/{{locationId}}",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"admin",
+								"locations",
+								"{{locationId}}"
+							]
+						},
+						"description": "JWT admin. Menghapus titik lokasi kejadian milik universitas admin."
 					},
 					"response": []
 				}

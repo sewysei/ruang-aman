@@ -75,6 +75,24 @@ func (h *ReportHandler) CreateReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	locationID := strings.TrimSpace(r.FormValue("location_id"))
+	campusArea := strings.TrimSpace(r.FormValue("campus_area"))
+	if locationID != "" {
+		loc, err := h.store.GetCampusLocationByID(locationID)
+		if err != nil || loc.UniversityID != university.ID {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
+				"success": false,
+				"message": "Lokasi kejadian yang dipilih tidak tersedia untuk universitas ini. Silakan pilih kembali atau lewati jika tidak yakin.",
+			})
+			return
+		}
+		if campusArea == "" {
+			campusArea = loc.Name
+		}
+	}
+
 	// 2. Generate Case Code & PIN
 	caseCode, err := security.GenerateCaseCode()
 	if err != nil {
@@ -89,6 +107,7 @@ func (h *ReportHandler) CreateReport(w http.ResponseWriter, r *http.Request) {
 		ID:                  security.GenerateID("rpt"),
 		CaseCode:            caseCode,
 		UniversityID:        university.ID,
+		LocationID:          locationID,
 		PINHash:             pinHash,
 		ReporterType:        r.FormValue("reporter_type"),
 		WitnessRelation:     r.FormValue("witness_relation"),
@@ -97,7 +116,8 @@ func (h *ReportHandler) CreateReport(w http.ResponseWriter, r *http.Request) {
 		ContactChannel:      r.FormValue("contact_channel"),
 		IncidentCategory:    r.FormValue("incident_category"),
 		IncidentTimeRange:   r.FormValue("incident_time_range"),
-		CampusArea:          r.FormValue("campus_area"),
+		TimeOfDayBand:       r.FormValue("time_of_day_band"),
+		CampusArea:          campusArea,
 		LocationDetail:      r.FormValue("location_detail"),
 		PerpetratorRelation: r.FormValue("perpetrator_relation"),
 		Description:         r.FormValue("description"),

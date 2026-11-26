@@ -1,0 +1,251 @@
+package handlers_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"ruangaman/internal/app"
+	"ruangaman/internal/models"
+	"ruangaman/internal/security"
+)
+
+func createLocationTestUser(t *testing.T, application *app.App, username, password, role, universityID string) *models.User {
+	t.Helper()
+	hash, err := security.HashPasswordBcrypt(password)
+	if err != nil {
+		t.Fatalf("hash password: %v", err)
+	}
+	u := &models.User{
+		Username:     username,
+		DisplayName:  username,
+		Role:         role,
+		UniversityID: universityID,
+		PasswordHash: hash,
+		IsActive:     true,
+	}
+	if err := application.Store.CreateUser(u); err != nil {
+		t.Fatalf("create user %s: %v", username, err)
+	}
+	return u
+}
+
+func loginLocationTestUser(t *testing.T, application *app.App, username, password string) string {
+	t.Helper()
+	body, _ := json.Marshal(map[string]string{
+		"username": username,
+		"password": password,
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	application.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("login %s failed (%d): %s", username, rec.Code, rec.Body.String())
+	}
+	var resp struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil || resp.Token == "" {
+		t.Fatalf("invalid login token response for %s: %s", username, rec.Body.String())
+	}
+	return resp.Token
+}
+
+func TestCampusLocationCRUDAndHeatmap(t *testing.T) {
+	t.Setenv("DATABASE_URL", "")
+	t.Setenv("JWT_SECRET", "test-secret-location-suite")
+
+	application, err := app.New()
+	if err != nil {
+		t.Fatalf("gagal inisialisasi app: %v", err)
+	}
+
+	// Setup 2 universitas dan masing-masing admin
+	uniA := &models.University{Name: "Universitas Lokasi A", IsActive: true}
+	if err := application.Store.CreateUniversity(uniA); err != nil {
+		t.Fatalf("gagal membuat uniA: %v", err)
+	}
+	uniB := &models.University{Name: "Universitas Lokasi B", IsActive: true}
+	if err := application.Store.CreateUniversity(uniB); err != nil {
+		t.Fatalf("gagal membuat uniB: %v", err)
+	}
+
+	adminA := createLocationTestUser(t, application, "admin_loc_a", "password123", models.RoleAdmin, uniA.ID)
+	adminB := createLocationTestUser(t, application, "admin_loc_b", "password123", models.RoleAdmin, uniB.ID)
+	superAdminToken := loginLocationTestUser(t, application, "superadmin", "admin123")
+	adminAToken := loginLocationTestUser(t, application, adminA.Username, "password123")
+	adminBToken := loginLocationTestUser(t, application, adminB.Username, "password123")
+
+	// 1. Public GET /api/locations tanpa university_id -> 400
+	req := httptest.NewRequest(http.MethodGet, "/api/locations", nil)
+	rec := httptest.NewRecorder()
+	application.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 without university_id, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 2. Admin A membuat lokasi di kampusnya
+	createBody, _ := json.Marshal(map[string]interface{}{
+		"name":        "Parkir Timur Gedung B",
+		"latitude":    -6.891234,
+		"longitude":   107.610567,
+		"description": "Dekat pos satpam",
+	})
+	req = httptest.NewRequest(http.MethodPost, "/api/admin/locations", bytes.NewReader(createBody))
+	req.Header.Set("Authorization", "Bearer "+adminAToken)
+	req.Header.Set("Content-Type", "application/json")
+	rec = httptest.NewRecorder()
+	application.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 creating location for admin A, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var createdResp struct {
+		Success bool                  `json:"success"`
+		Data    models.CampusLocation `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &createdResp); err != nil {
+		t.Fatalf("decode create location response: %v", err)
+	}
+	locA := createdResp.Data
+	if locA.ID == "" || locA.UniversityID != uniA.ID {
+		t.Fatalf("unexpected created location: %+v", locA)
+	}
+
+	// 3. Admin B tidak boleh mengubah atau menghapus lokasi milik Admin A
+	updateBody, _ := json.Marshal(map[string]interface{}{
+		"name": "Diubah Admin B",
+	})
+	req = httptest.NewRequest(http.MethodPut, "/api/admin/locations/"+locA.ID, bytes.NewReader(updateBody))
+	req.Header.Set("Authorization", "Bearer "+adminBToken)
+	req.Header.Set("Content-Type", "application/json")
+	rec = httptest.NewRecorder()
+	application.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 when admin B updates uni A location, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodDelete, "/api/admin/locations/"+locA.ID, nil)
+	req.Header.Set("Authorization", "Bearer "+adminBToken)
+	rec = httptest.NewRecorder()
+	application.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 when admin B deletes uni A location, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 4. SuperAdmin dapat membuat lokasi untuk uni B dan memfilter berdasarkan university_id
+	saCreateBody, _ := json.Marshal(map[string]interface{}{
+		"university_id": uniB.ID,
+		"name":          "Perpustakaan Pusat B",
+		"latitude":      -6.9001,
+		"longitude":     107.6112,
+	})
+	req = httptest.NewRequest(http.MethodPost, "/api/superadmin/locations", bytes.NewReader(saCreateBody))
+	req.Header.Set("Authorization", "Bearer "+superAdminToken)
+	req.Header.Set("Content-Type", "application/json")
+	rec = httptest.NewRecorder()
+	application.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 for superadmin create location, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var saCreatedResp struct {
+		Data models.CampusLocation `json:"data"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &saCreatedResp)
+	locB := saCreatedResp.Data
+
+	// Public GET /api/locations?university_id=uniA hanya mengembalikan locA
+	req = httptest.NewRequest(http.MethodGet, "/api/locations?university_id="+uniA.ID, nil)
+	rec = httptest.NewRecorder()
+	application.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 public locations, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var pubLocResp struct {
+		Success bool                    `json:"success"`
+		Data    []models.CampusLocation `json:"data"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &pubLocResp)
+	if len(pubLocResp.Data) != 1 || pubLocResp.Data[0].ID != locA.ID {
+		t.Fatalf("expected only locA for uniA, got %+v", pubLocResp.Data)
+	}
+
+	// 5. Pelapor menolak location_id milik universitas lain
+	submitReport := func(uniID, locID, timeBand string) *httptest.ResponseRecorder {
+		var buf bytes.Buffer
+		w := multipart.NewWriter(&buf)
+		_ = w.WriteField("university_id", uniID)
+		if locID != "" {
+			_ = w.WriteField("location_id", locID)
+		}
+		if timeBand != "" {
+			_ = w.WriteField("time_of_day_band", timeBand)
+		}
+		_ = w.WriteField("incident_category", "Pelecehan Verbal")
+		_ = w.WriteField("description", "Kejadian di area kampus.")
+		_ = w.Close()
+
+		r := httptest.NewRequest(http.MethodPost, "/api/reports/create", &buf)
+		r.Header.Set("Content-Type", w.FormDataContentType())
+		rr := httptest.NewRecorder()
+		application.Handler.ServeHTTP(rr, r)
+		return rr
+	}
+
+	badReport := submitReport(uniA.ID, locB.ID, "Malam")
+	if badReport.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 when using locB for uniA report, got %d: %s", badReport.Code, badReport.Body.String())
+	}
+
+	// Buat 2 laporan pada locA (uniA) dan 1 laporan pada locB (uniB)
+	for _, band := range []string{"Malam", "Sore"} {
+		okReport := submitReport(uniA.ID, locA.ID, band)
+		if okReport.Code != http.StatusOK {
+			t.Fatalf("expected 200 creating report with locA, got %d: %s", okReport.Code, okReport.Body.String())
+		}
+	}
+	okReportB := submitReport(uniB.ID, locB.ID, "Pagi")
+	if okReportB.Code != http.StatusOK {
+		t.Fatalf("expected 200 creating report with locB, got %d: %s", okReportB.Code, okReportB.Body.String())
+	}
+
+	// 6. Heatmap dengan university_id=uniA dan k=2 -> locA tampil, locB tidak ikut
+	req = httptest.NewRequest(http.MethodGet, "/api/public/heatmap?university_id="+uniA.ID+"&k=2", nil)
+	rec = httptest.NewRecorder()
+	application.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 heatmap, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var hmResp struct {
+		Success bool                   `json:"success"`
+		Data    models.HeatmapResponse `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &hmResp); err != nil {
+		t.Fatalf("decode heatmap: %v", err)
+	}
+	if hmResp.Data.TotalReports != 2 || len(hmResp.Data.VisibleAreas) != 1 {
+		t.Fatalf("unexpected heatmap for uniA k=2: %+v", hmResp.Data)
+	}
+	pt := hmResp.Data.VisibleAreas[0]
+	if pt.CampusArea != locA.Name || pt.LocationID != locA.ID || pt.ReportCount != 2 {
+		t.Fatalf("unexpected heatmap point: %+v", pt)
+	}
+	if pt.TimeDistribution["Malam"] != 1 || pt.TimeDistribution["Sore"] != 1 {
+		t.Fatalf("unexpected time distribution: %+v", pt.TimeDistribution)
+	}
+
+	// Heatmap dengan k=3 -> locA tersamarkan oleh k-anonymity
+	req = httptest.NewRequest(http.MethodGet, "/api/public/heatmap?university_id="+uniA.ID+"&k=3", nil)
+	rec = httptest.NewRecorder()
+	application.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 heatmap k=3, got %d", rec.Code)
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &hmResp)
+	if len(hmResp.Data.VisibleAreas) != 0 || hmResp.Data.MaskedAreasCount != 1 || hmResp.Data.MaskedReportsTotal != 2 {
+		t.Fatalf("expected masked area for k=3, got %+v", hmResp.Data)
+	}
+}

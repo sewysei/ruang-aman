@@ -10,6 +10,7 @@ func CORSMiddleware(next http.Handler) http.Handler {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With")
+		w.Header().Set("Access-Control-Expose-Headers", "Content-Disposition")
 
 		// Jika request adalah preflight OPTIONS (biasanya dikirim otomatis oleh browser via fetch/axios),
 		// kembalikan status OK langsung.

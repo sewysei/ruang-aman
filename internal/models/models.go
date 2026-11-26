@@ -143,6 +143,7 @@ type Report struct {
 	ID                  string              `json:"id"`
 	CaseCode            string              `json:"case_code"`
 	UniversityID        string              `json:"university_id"`
+	LocationID          string              `json:"location_id,omitempty"`
 	PINHash             string              `json:"-"`
 	ReporterType        string              `json:"reporter_type"` // "korban" atau "saksi"
 	WitnessRelation     string              `json:"witness_relation,omitempty"`
@@ -224,12 +225,25 @@ type SystemSettings struct {
 	UpdatedAtISO         string `json:"updated_at_iso"`
 }
 
+type CampusLocation struct {
+	ID           string  `json:"id"`
+	UniversityID string  `json:"university_id"`
+	Name         string  `json:"name"`
+	Latitude     float64 `json:"latitude,omitempty"`
+	Longitude    float64 `json:"longitude,omitempty"`
+	Description  string  `json:"description,omitempty"`
+	CreatedAtISO string  `json:"created_at_iso,omitempty"`
+}
+
 type HeatmapPoint struct {
+	LocationID       string         `json:"location_id,omitempty"`
 	CampusArea       string         `json:"campus_area"`
 	ReportCount      int            `json:"report_count"`
 	MeetsKAnonymity  bool           `json:"meets_k_anonymity"`
 	TimeDistribution map[string]int `json:"time_distribution,omitempty"`
 	RiskLevel        string         `json:"risk_level"`
+	Latitude         float64        `json:"latitude,omitempty"`
+	Longitude        float64        `json:"longitude,omitempty"`
 	LatitudeOffset   float64        `json:"lat_offset"`
 	LongitudeOffset  float64        `json:"lng_offset"`
 }

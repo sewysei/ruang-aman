@@ -49,12 +49,17 @@ func ZeroIPAndPrivacyMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-// OptionalAuthMiddleware membaca token JWT jika tersedia tanpa menghalangi pengguna Tamu/Anonim
+// OptionalAuthMiddleware membaca token JWT jika tersedia (via header Authorization atau query parameter token) tanpa menghalangi pengguna Tamu/Anonim
 func OptionalAuthMiddleware(jwtSecret string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token := ""
 		authHeader := strings.TrimSpace(r.Header.Get("Authorization"))
 		if strings.HasPrefix(authHeader, "Bearer ") {
-			token := strings.TrimSpace(strings.TrimPrefix(authHeader, "Bearer "))
+			token = strings.TrimSpace(strings.TrimPrefix(authHeader, "Bearer "))
+		} else if qToken := strings.TrimSpace(r.URL.Query().Get("token")); qToken != "" {
+			token = qToken
+		}
+		if token != "" {
 			if claims, err := security.VerifyJWT(token, jwtSecret); err == nil {
 				ctx := context.WithValue(r.Context(), UserClaimsKey, claims)
 				r = r.WithContext(ctx)

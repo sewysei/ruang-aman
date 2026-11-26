@@ -33,7 +33,7 @@ Status audit implementasi: **25 November 2026**.
 - Jangan menyimpan PIN dalam plaintext.
 - Chat aman harus terisolasi dari analitik pihak ketiga.
 - Enkripsi client-side dapat menggunakan ciphertext, IV, dan hash SHA-256.
-- Peta panas hanya boleh menampilkan agregasi yang memenuhi k-anonymity.
+- Peta panas dihitung berdasarkan lokasi kejadian kampus yang dipilih pelapor dan hanya boleh menampilkan agregasi yang memenuhi k-anonymity.
 
 ### Integritas bukti
 
@@ -59,13 +59,16 @@ Seluruh endpoint berikut telah terdaftar pada router `internal/app/app.go`:
 |---|---|---|
 | GET | `/` | Publik |
 | GET | `/api/directory?university_id=&category=&city=` | Publik; `university_id` wajib |
+| GET | `/api/locations?university_id=` | Publik; lokasi kejadian kampus (`university_id` wajib) |
+| GET | `/api/provinces` | Publik; master provinsi |
+| GET | `/api/cities?province_id=` | Publik; master kabupaten/kota |
 | GET | `/api/universities` | Publik; universitas aktif |
 | GET | `/api/universities/applications/template` | Publik; template DOCX |
 | POST | `/api/universities/applications` | Publik; data kampus, akun admin, dokumen bertanda tangan |
 | POST | `/api/auth/register` | Publik |
 | POST | `/api/auth/login` | Publik |
 | PUT | `/api/auth/university` | JWT pelapor/saksi |
-| POST | `/api/reports/create` | Publik atau JWT |
+| POST | `/api/reports/create` | Publik atau JWT; menyertakan `location_id` |
 | POST | `/api/reports/track` | Kode kasus + PIN |
 | GET | `/api/reports/my-reports` | JWT pengguna |
 | DELETE | `/api/reports/delete` | Kode kasus + PIN |
@@ -75,7 +78,7 @@ Seluruh endpoint berikut telah terdaftar pada router `internal/app/app.go`:
 | GET | `/api/articles` | Publik |
 | GET | `/api/articles/{id}` | Publik |
 | GET | `/api/public/education` | Publik |
-| GET | `/api/public/heatmap` | Publik |
+| GET | `/api/public/heatmap?university_id=&k=5` | Publik; agregasi lokasi kejadian k-anonymity |
 | GET | `/api/satgas/reports` | JWT `satgas` atau `super_admin` |
 | GET | `/api/satgas/reports/{case_code}` | JWT `satgas` atau `super_admin` |
 | POST | `/api/satgas/reports/update-status` | JWT `satgas` atau `super_admin` |
@@ -97,6 +100,10 @@ Seluruh endpoint berikut telah terdaftar pada router `internal/app/app.go`:
 | POST | `/api/superadmin/directory` | JWT `super_admin` |
 | PUT | `/api/superadmin/directory/{id}` | JWT `super_admin` |
 | DELETE | `/api/superadmin/directory/{id}` | JWT `super_admin` |
+| GET | `/api/superadmin/locations?university_id=` | JWT `super_admin`; filter opsional |
+| POST | `/api/superadmin/locations` | JWT `super_admin` |
+| PUT | `/api/superadmin/locations/{id}` | JWT `super_admin` |
+| DELETE | `/api/superadmin/locations/{id}` | JWT `super_admin` |
 | POST | `/api/superadmin/articles` | JWT `super_admin` |
 | PUT | `/api/superadmin/articles/{id}` | JWT `super_admin` |
 | DELETE | `/api/superadmin/articles/{id}` | JWT `super_admin` |
@@ -107,6 +114,10 @@ Seluruh endpoint berikut telah terdaftar pada router `internal/app/app.go`:
 | POST | `/api/admin/directory` | JWT `admin`; direktori universitas sendiri |
 | PUT | `/api/admin/directory/{id}` | JWT `admin`; direktori universitas sendiri |
 | DELETE | `/api/admin/directory/{id}` | JWT `admin`; direktori universitas sendiri |
+| GET | `/api/admin/locations` | JWT `admin`; lokasi kejadian universitas sendiri |
+| POST | `/api/admin/locations` | JWT `admin`; tambah lokasi kejadian universitas sendiri |
+| PUT | `/api/admin/locations/{id}` | JWT `admin`; ubah lokasi kejadian universitas sendiri |
+| DELETE | `/api/admin/locations/{id}` | JWT `admin`; hapus lokasi kejadian universitas sendiri |
 | GET | `/uploads/{file}` | Berkas fallback lokal |
 
 Fitur-fitur baru atau perubahan route harus diperbarui pada `PROJECT_SPEC.md`, `README.md`, dan `API_INTEGRATION.md`.
@@ -118,11 +129,12 @@ Fitur-fitur baru atau perubahan route harus diperbarui pada `PROJECT_SPEC.md`, `
 ### Role Admin Universitas
 
 - `super_admin` dapat melihat semua universitas dan menetapkan atau mengganti satu admin aktif untuk setiap universitas.
-- `admin` universitas terikat pada satu `university_id` dan hanya dapat mengelola akun Satgas serta direktori kampusnya. Admin tidak mendapat akses lintas universitas atau ke endpoint `/api/superadmin/*`.
+- `admin` universitas terikat pada satu `university_id` dan hanya dapat mengelola akun Satgas, direktori, serta master lokasi kejadian kampusnya. Admin tidak mendapat akses lintas universitas atau ke endpoint `/api/superadmin/*`.
 - Admin universitas dapat melihat, menambahkan, mengubah, dan menonaktifkan Satgas. Nonaktifkan, jangan hapus, untuk mempertahankan riwayat dan audit.
 - Admin tidak otomatis memiliki akses penanganan laporan milik role `satgas`.
 - Semua endpoint admin universitas mengambil cakupan dari identitas JWT yang tervalidasi, bukan input bebas.
-- Direktori bantuan dipisahkan per universitas; setiap entri memiliki `university_id` dan query publik wajib memilih universitas. Data lama tanpa universitas tidak ditampilkan publik dan dapat ditautkan oleh Super Admin.
+- Direktori bantuan dan master lokasi kejadian dipisahkan per universitas; setiap entri memiliki `university_id` dan query publik wajib memilih universitas. Data lama tanpa universitas tidak ditampilkan publik dan dapat ditautkan oleh Super Admin.
+- Master lokasi kejadian kampus dikelola oleh Admin Universitas (`/api/admin/locations`) dan Super Admin (`/api/superadmin/locations`). Pelapor memilih lokasi kejadian ini (`location_id`) saat membuat laporan, yang menjadi dasar kalkulasi titik pada endpoint peta panas publik (`/api/public/heatmap`) dengan penerapan k-anonymity.
 - Persetujuan pengajuan universitas mengaktifkan pemohon sebagai `admin`; universitas lama yang belum memiliki admin harus ditetapkan oleh Super Admin.
 
 ## 4. Aturan Pengembangan Backend
