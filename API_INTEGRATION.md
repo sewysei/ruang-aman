@@ -112,8 +112,8 @@ Content-Type: application/json
 |---:|---|
 | 200 | Berhasil |
 | 201 | Resource berhasil dibuat |
-| 400 | JSON/form tidak valid atau field wajib tidak lengkap |
-| 401 | Kredensial, PIN, atau JWT tidak valid |
+| 400 | JSON/form tidak valid, field wajib tidak lengkap, PIN pelacakan kasus tidak cocok, atau PIN Kunci Riwayat salah |
+| 401 | JWT atau kredensial autentikasi akun tidak valid |
 | 403 | Akun dinonaktifkan atau role tidak berwenang |
 | 404 | Resource tidak ditemukan |
 | 409 | Username sudah digunakan |

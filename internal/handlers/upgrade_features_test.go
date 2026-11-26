@@ -231,7 +231,7 @@ func TestHistoryLockAndUnlockFlow(t *testing.T) {
 		t.Fatalf("Ekspektasi 423 Locked setelah lock aktif, didapat: %d body: %s", rec.Code, rec.Body.String())
 	}
 
-	// 5. Buka kunci via POST /api/reports/my-reports/unlock dengan PIN salah -> 401 Unauthorized
+	// 5. Buka kunci via POST /api/reports/my-reports/unlock dengan PIN salah -> 400 Bad Request
 	unlockWrong, _ := json.Marshal(map[string]string{
 		"pin": "9999",
 	})
@@ -240,8 +240,8 @@ func TestHistoryLockAndUnlockFlow(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	rec = httptest.NewRecorder()
 	appInstance.Handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("Ekspektasi 401 Unauthorized untuk PIN salah, didapat: %d", rec.Code)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("Ekspektasi 400 Bad Request untuk PIN salah, didapat: %d", rec.Code)
 	}
 
 	// 6. Buka kunci via POST /api/reports/my-reports/unlock dengan PIN benar -> 200 OK
@@ -513,7 +513,7 @@ func TestChatSSEStreamingAndOrphanFilesCleanup(t *testing.T) {
 	appInstance.Handler.ServeHTTP(rec, req)
 
 	var repRes struct {
-		Success  bool `json:"success"`
+		Success  bool   `json:"success"`
 		CaseCode string `json:"case_code"`
 		PIN      string `json:"pin"`
 	}

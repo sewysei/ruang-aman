@@ -326,7 +326,9 @@ func (h *ReportHandler) TrackStatus(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !security.VerifyPIN(req.PIN, report.PINHash) {
-		http.Error(w, "PIN salah", http.StatusUnauthorized)
+		// TrackStatus memakai kredensial kasus (case_code + PIN), bukan JWT akun.
+		// Gunakan 400 agar interceptor JWT di client tidak menghapus sesi login user.
+		http.Error(w, "PIN salah", http.StatusBadRequest)
 		return
 	}
 
@@ -398,10 +400,10 @@ func (h *ReportHandler) GetMyReports(w http.ResponseWriter, r *http.Request) {
 		valid, _ := h.store.VerifyHistoryLockPIN(claims.UserID, providedPIN)
 		if !valid {
 			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusUnauthorized)
+			w.WriteHeader(http.StatusBadRequest)
 			json.NewEncoder(w).Encode(map[string]interface{}{
 				"success": false,
-				"message": "PIN Kunci Riwayat tidak cocok. Akses riwayat laporan ditolak.",
+				"message": "PIN Kunci Riwayat tidak cocok. Silakan periksa kembali.",
 			})
 			return
 		}
@@ -465,10 +467,10 @@ func (h *ReportHandler) UnlockMyReports(w http.ResponseWriter, r *http.Request) 
 		valid, _ := h.store.VerifyHistoryLockPIN(claims.UserID, pin)
 		if !valid {
 			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusUnauthorized)
+			w.WriteHeader(http.StatusBadRequest)
 			json.NewEncoder(w).Encode(map[string]interface{}{
 				"success": false,
-				"message": "PIN Kunci Riwayat salah. Silakan coba kembali.",
+				"message": "PIN Kunci Riwayat salah. Silakan periksa kembali.",
 			})
 			return
 		}
