@@ -349,6 +349,7 @@ func writeTrackStatusResponse(w http.ResponseWriter, report *models.Report) {
 		"priority_level": report.PriorityLevel,
 		"status_history": report.StatusHistory,
 		"evidence_count": len(report.EvidenceFiles),
+		"evidence_files": report.EvidenceFiles,
 	})
 }
 
@@ -483,6 +484,9 @@ func (h *ReportHandler) GetMyReports(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Gagal mengambil riwayat laporan", http.StatusInternalServerError)
 		return
 	}
+	for i := range reports {
+		reports[i].InternalNotes = nil
+	}
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
@@ -549,6 +553,9 @@ func (h *ReportHandler) UnlockMyReports(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		http.Error(w, "Gagal mengambil riwayat laporan", http.StatusInternalServerError)
 		return
+	}
+	for i := range reports {
+		reports[i].InternalNotes = nil
 	}
 
 	w.Header().Set("Content-Type", "application/json")

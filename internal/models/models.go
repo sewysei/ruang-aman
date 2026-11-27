@@ -232,6 +232,7 @@ type Article struct {
 	Title            string `json:"title"`
 	ShortDescription string `json:"short_description"`
 	Content          string `json:"content"`
+	Thumbnail        string `json:"thumbnail,omitempty"`
 	ReadTimeMinutes  int    `json:"read_time_minutes"`
 	CreatedAtISO     string `json:"created_at_iso"`
 	UpdatedAtISO     string `json:"updated_at_iso"`

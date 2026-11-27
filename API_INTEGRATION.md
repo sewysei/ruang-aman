@@ -46,7 +46,8 @@ Content-Type: application/json
 | GET | `/api/user/my-reports/info` | JWT pelapor/saksi; universitas dan status kunci riwayat |
 | POST | `/api/reports/my-reports/unlock` | JWT; buka kunci riwayat laporan via PIN |
 | DELETE | `/api/reports/delete` | Kode kasus + PIN |
-| POST | `/api/vault/upload` | Publik; validasi MIME whitelist & verifikasi magic bytes |
+| POST | `/api/vault/upload` | Publik; simpan bukti pra-lapor dan kembalikan `vault_key` |
+| GET | `/api/vault/{vault_key}` | Pemegang `vault_key`; ambil metadata dan URL bukti pra-lapor |
 | GET | `/api/chat/messages?case_code=` | JWT pemilik laporan atau kode kasus+PIN; JWT Satgas; otomatis menandai `is_read` |
 | POST | `/api/chat/send` | JWT pemilik laporan atau kode kasus+PIN; JWT Satgas; multi `vault_keys` & notifikasi tersamar |
 | POST | `/api/chat/read` | Kode kasus+PIN atau JWT; tandai pesan terbaca |
@@ -83,8 +84,8 @@ Content-Type: application/json
 | PUT | `/api/superadmin/directory/{id}` | JWT `super_admin` |
 | DELETE | `/api/superadmin/directory/{id}` | JWT `super_admin` |
 
-| POST | `/api/superadmin/articles` | JWT `super_admin` |
-| PUT | `/api/superadmin/articles/{id}` | JWT `super_admin` |
+| POST | `/api/superadmin/articles` | JWT `super_admin`; `multipart/form-data` dengan file `thumbnail` opsional |
+| PUT | `/api/superadmin/articles/{id}` | JWT `super_admin`; `multipart/form-data` dengan file `thumbnail` opsional |
 | DELETE | `/api/superadmin/articles/{id}` | JWT `super_admin` |
 | GET | `/api/admin/university` | JWT `admin`; profil universitas sendiri |
 | GET | `/api/admin/users` | JWT `admin`; pengguna universitas sendiri |
@@ -479,7 +480,20 @@ Response `200`:
   "status": "Diterima",
   "priority_level": "Sedang",
   "status_history": [],
-  "evidence_count": 1
+  "evidence_count": 1,
+  "evidence_files": [
+    {
+      "id": "evd_123",
+      "case_code": "RA-AB12-CD34",
+      "file_name": "bukti.jpg",
+      "file_url": "https://res.cloudinary.com/example/image/upload/bukti.jpg",
+      "mime_type": "image/jpeg",
+      "file_size": 245678,
+      "sha256_hash": "...",
+      "uploaded_at_iso": "2026-11-20T05:00:00Z",
+      "storage_provider": "cloudinary"
+    }
+  ]
 }
 ```
 
@@ -528,7 +542,19 @@ Endpoint ini hanya menampilkan laporan yang dibuat dengan JWT dari akun yang sam
       "risk_score": 40,
       "priority_level": "Sedang",
       "status": "Diterima",
-      "evidence_files": [],
+      "evidence_files": [
+        {
+          "id": "evd_123",
+          "case_code": "RA-AB12-CD34",
+          "file_name": "bukti.jpg",
+          "file_url": "https://res.cloudinary.com/example/image/upload/bukti.jpg",
+          "mime_type": "image/jpeg",
+          "file_size": 245678,
+          "sha256_hash": "...",
+          "uploaded_at_iso": "2026-11-20T05:00:00Z",
+          "storage_provider": "cloudinary"
+        }
+      ],
       "status_history": [],
       "created_at_iso": "2026-11-20T05:00:00Z",
       "updated_at_iso": "2026-11-20T05:00:00Z"
@@ -566,6 +592,30 @@ Response `200`:
 ```
 
 Gunakan `vault_key` pada `POST /api/reports/create` agar bukti dikaitkan ke laporan resmi.
+
+### `GET /api/vault/{vault_key}`
+
+Mengambil metadata dan URL bukti yang masih berada di brankas pra-lapor. `vault_key` berfungsi sebagai kredensial akses. Setelah bukti diklaim oleh laporan atau dihapus karena retensi, endpoint mengembalikan `404 Not Found`.
+
+Response:
+
+```json
+{
+  "success": true,
+  "data": {
+    "id": "evd_123",
+    "file_name": "bukti.jpg",
+    "file_url": "https://res.cloudinary.com/example/image/upload/bukti.jpg",
+    "mime_type": "image/jpeg",
+    "file_size": 245678,
+    "sha256_hash": "...",
+    "uploaded_at_iso": "2026-11-20T05:00:00Z",
+    "storage_provider": "cloudinary"
+  }
+}
+```
+
+Jangan mencatat atau mengirimkan `vault_key` ke analytics karena key tersebut dapat digunakan untuk mengakses bukti pra-lapor.
 
 ## Chat Kasus
 
@@ -642,21 +692,42 @@ Mengembalikan daftar artikel edukasi. Mendukung filter `?category=...`.
 
 ### `POST /api/superadmin/articles`
 
+Menerima `multipart/form-data`. Field teks:
+
+| Field | Tipe | Wajib |
+|---|---|---:|
+| `category` | text | Ya |
+| `title` | text | Ya |
+| `short_description` | text | Ya |
+| `content` | text | Ya |
+| `read_time_minutes` | number | Ya, minimal 1 |
+| `thumbnail` | file | Tidak |
+
+`thumbnail` harus berupa gambar JPG, PNG, atau WEBP dengan ukuran maksimal 5 MB. File diunggah ke Cloudinary dan URL hasilnya disimpan pada field `thumbnail` artikel.
+
+Contoh response `201 Created`:
+
 ```json
 {
-  "category": "Hak dan Perlindungan",
-  "title": "Judul artikel",
-  "short_description": "Ringkasan singkat.",
-  "content": "Isi lengkap materi edukasi.",
-  "read_time_minutes": 6
+  "success": true,
+  "message": "Artikel berhasil ditambahkan.",
+  "data": {
+    "id": "art_123",
+    "category": "Hak dan Perlindungan",
+    "title": "Judul artikel",
+    "short_description": "Ringkasan singkat.",
+    "content": "Isi lengkap materi edukasi.",
+    "thumbnail": "https://res.cloudinary.com/example/image/upload/v123/ruang_aman_evidence/thumb.jpg",
+    "read_time_minutes": 6,
+    "created_at_iso": "2026-11-27T00:00:00Z",
+    "updated_at_iso": "2026-11-27T00:00:00Z"
+  }
 }
 ```
 
-Semua field di atas wajib dan `read_time_minutes` minimal 1.
-
 ### `PUT /api/superadmin/articles/{id}`
 
-Format body sama dengan create. Status berhasil `200`.
+Menggunakan field multipart yang sama. Jika `thumbnail` tidak dikirim, thumbnail sebelumnya dipertahankan. Jika file baru dikirim, URL thumbnail diganti dengan URL Cloudinary yang baru. Body JSON lama tetap dapat digunakan untuk perubahan artikel tanpa upload file.
 
 ### `DELETE /api/superadmin/articles/{id}`
 

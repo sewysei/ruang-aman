@@ -56,7 +56,7 @@ func New() (*App, error) {
 	chatHandler := handlers.NewChatHandler(store, cfg.AccountHashSalt, cldService)
 	satgasHandler := handlers.NewSatgasHandler(store, emailService)
 	adminHandler := handlers.NewAdminHandler(store)
-	articleHandler := handlers.NewArticleHandler(store)
+	articleHandler := handlers.NewArticleHandler(store, cldService)
 	regionHandler := handlers.NewRegionHandler(store)
 	universityHandler := handlers.NewUniversityHandler(store, cfg)
 	locationHandler := handlers.NewLocationHandler(store)
@@ -89,7 +89,8 @@ func New() (*App, error) {
 		middleware.RequireRole("pelapor", "saksi", "satgas", "admin", "super_admin")(authHandler.SetHistoryLock))
 	mux.HandleFunc("PUT /api/auth/university",
 		middleware.RequireRole("pelapor", "saksi")(authHandler.UpdateUniversity))
-	mux.HandleFunc("/api/vault/upload", vaultHandler.UploadPreReportEvidence)
+	mux.HandleFunc("POST /api/vault/upload", vaultHandler.UploadPreReportEvidence)
+	mux.HandleFunc("GET /api/vault/{vault_key}", vaultHandler.GetPreReportEvidence)
 	mux.HandleFunc("/api/chat/messages", chatHandler.GetMessages)
 	mux.HandleFunc("/api/chat/send", chatHandler.SendMessage)
 	mux.HandleFunc("POST /api/chat/read", chatHandler.MarkAsRead)

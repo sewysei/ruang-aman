@@ -385,10 +385,12 @@ func (s *Store) migrate() error {
 			title VARCHAR(180) NOT NULL,
 			short_description TEXT NOT NULL,
 			content TEXT NOT NULL,
+			thumbnail_url TEXT,
 			read_time_minutes INT NOT NULL DEFAULT 1,
 			created_at_iso VARCHAR(50) NOT NULL,
 			updated_at_iso VARCHAR(50) NOT NULL
 		);`,
+		`ALTER TABLE articles ADD COLUMN IF NOT EXISTS thumbnail_url TEXT;`,
 		`ALTER TABLE users ADD COLUMN IF NOT EXISTS history_lock_pin_hash TEXT;`,
 		`ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS is_read BOOLEAN DEFAULT FALSE;`,
 		`ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS read_at_iso VARCHAR(50) DEFAULT '';`,
@@ -518,10 +520,10 @@ func (s *Store) seedArticles() {
 	for i := range articles {
 		articles[i].CreatedAtISO = now
 		articles[i].UpdatedAtISO = now
-		_, _ = s.db.Exec(`INSERT INTO articles (id, category, title, short_description, content, read_time_minutes, created_at_iso, updated_at_iso)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+		_, _ = s.db.Exec(`INSERT INTO articles (id, category, title, short_description, content, thumbnail_url, read_time_minutes, created_at_iso, updated_at_iso)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
 			articles[i].ID, articles[i].Category, articles[i].Title, articles[i].ShortDescription,
-			articles[i].Content, articles[i].ReadTimeMinutes, articles[i].CreatedAtISO, articles[i].UpdatedAtISO)
+			articles[i].Content, articles[i].Thumbnail, articles[i].ReadTimeMinutes, articles[i].CreatedAtISO, articles[i].UpdatedAtISO)
 	}
 }
 
@@ -539,7 +541,7 @@ func (s *Store) GetArticles(category string) ([]models.Article, error) {
 		sort.Slice(res, func(i, j int) bool { return res[i].CreatedAtISO > res[j].CreatedAtISO })
 		return res, nil
 	}
-	query := `SELECT id, category, title, short_description, content, read_time_minutes, created_at_iso, updated_at_iso FROM articles`
+	query := `SELECT id, category, title, short_description, content, thumbnail_url, read_time_minutes, created_at_iso, updated_at_iso FROM articles`
 	var args []interface{}
 	if strings.TrimSpace(category) != "" {
 		query += ` WHERE LOWER(category) = LOWER($1)`
@@ -555,7 +557,7 @@ func (s *Store) GetArticles(category string) ([]models.Article, error) {
 	for rows.Next() {
 		var article models.Article
 		if err := rows.Scan(&article.ID, &article.Category, &article.Title, &article.ShortDescription,
-			&article.Content, &article.ReadTimeMinutes, &article.CreatedAtISO, &article.UpdatedAtISO); err == nil {
+			&article.Content, &article.Thumbnail, &article.ReadTimeMinutes, &article.CreatedAtISO, &article.UpdatedAtISO); err == nil {
 			res = append(res, article)
 		}
 	}
@@ -573,10 +575,10 @@ func (s *Store) GetArticle(id string) (*models.Article, error) {
 		return &article, nil
 	}
 	var article models.Article
-	err := s.db.QueryRow(`SELECT id, category, title, short_description, content, read_time_minutes, created_at_iso, updated_at_iso
+	err := s.db.QueryRow(`SELECT id, category, title, short_description, content, thumbnail_url, read_time_minutes, created_at_iso, updated_at_iso
 		FROM articles WHERE id = $1`, id).
 		Scan(&article.ID, &article.Category, &article.Title, &article.ShortDescription,
-			&article.Content, &article.ReadTimeMinutes, &article.CreatedAtISO, &article.UpdatedAtISO)
+			&article.Content, &article.Thumbnail, &article.ReadTimeMinutes, &article.CreatedAtISO, &article.UpdatedAtISO)
 	if err != nil {
 		return nil, err
 	}
@@ -596,10 +598,10 @@ func (s *Store) CreateArticle(article *models.Article) error {
 		s.memory.Articles[article.ID] = *article
 		return nil
 	}
-	_, err := s.db.Exec(`INSERT INTO articles (id, category, title, short_description, content, read_time_minutes, created_at_iso, updated_at_iso)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+	_, err := s.db.Exec(`INSERT INTO articles (id, category, title, short_description, content, thumbnail_url, read_time_minutes, created_at_iso, updated_at_iso)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
 		article.ID, article.Category, article.Title, article.ShortDescription,
-		article.Content, article.ReadTimeMinutes, article.CreatedAtISO, article.UpdatedAtISO)
+		article.Content, article.Thumbnail, article.ReadTimeMinutes, article.CreatedAtISO, article.UpdatedAtISO)
 	return err
 }
 
@@ -617,9 +619,9 @@ func (s *Store) UpdateArticle(article *models.Article) error {
 		return nil
 	}
 	result, err := s.db.Exec(`UPDATE articles SET category=$1, title=$2, short_description=$3, content=$4,
-		read_time_minutes=$5, updated_at_iso=$6 WHERE id=$7`,
+		thumbnail_url=$5, read_time_minutes=$6, updated_at_iso=$7 WHERE id=$8`,
 		article.Category, article.Title, article.ShortDescription, article.Content,
-		article.ReadTimeMinutes, article.UpdatedAtISO, article.ID)
+		article.Thumbnail, article.ReadTimeMinutes, article.UpdatedAtISO, article.ID)
 	if err != nil {
 		return err
 	}
@@ -1694,25 +1696,36 @@ func (s *Store) GetReportsByAccountHash(accountHash string) ([]models.Report, er
 		return res, nil
 	}
 
-	rows, err := s.db.Query(`SELECT id, case_code, university_id, location_id, incident_category, campus_area, status, created_at_iso FROM reports WHERE reporter_account_hash = $1 ORDER BY created_at_iso DESC`, accountHash)
+	rows, err := s.db.Query(`SELECT case_code FROM reports WHERE reporter_account_hash = $1 ORDER BY created_at_iso DESC`, accountHash)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
-	var res []models.Report
+	var caseCodes []string
 	for rows.Next() {
-		var r models.Report
-		var universityID, locationID, campusArea sql.NullString
-		if err := rows.Scan(&r.ID, &r.CaseCode, &universityID, &locationID, &r.IncidentCategory, &campusArea, &r.Status, &r.CreatedAtISO); err != nil {
+		var caseCode string
+		if err := rows.Scan(&caseCode); err != nil {
+			rows.Close()
 			return nil, err
 		}
-		r.UniversityID = universityID.String
-		r.LocationID = locationID.String
-		r.CampusArea = campusArea.String
-		res = append(res, r)
+		caseCodes = append(caseCodes, caseCode)
 	}
-	return res, rows.Err()
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+
+	// Gunakan loader laporan lengkap agar PostgreSQL dan in-memory mengembalikan
+	// field yang sama, termasuk status history, bukti, dan metadata laporan.
+	res := make([]models.Report, 0, len(caseCodes))
+	for _, caseCode := range caseCodes {
+		report, err := s.GetReportByCaseCode(caseCode)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, *report)
+	}
+	return res, nil
 }
 
 func (s *Store) SaveChatMessage(c *models.ChatMessage) error {
@@ -1848,14 +1861,48 @@ func (s *Store) GetEvidenceByVaultKey(vaultKey string) (*models.EvidenceFile, er
 	}
 	var ef models.EvidenceFile
 	err := s.db.QueryRow(`SELECT id, COALESCE(case_code, ''), file_name, file_url, COALESCE(cloudinary_public_id, ''),
-		COALESCE(mime_type, ''), COALESCE(file_size, 0), sha256_hash, uploaded_at_iso, COALESCE(storage_provider, '')
+		COALESCE(mime_type, ''), COALESCE(file_size, 0), sha256_hash, uploaded_at_iso,
+		COALESCE(is_client_encrypted, FALSE), COALESCE(encryption_iv, ''), COALESCE(description, ''), COALESCE(storage_provider, '')
 		FROM evidence_files WHERE vault_owner_key = $1 ORDER BY uploaded_at_iso DESC LIMIT 1`, vaultKey).
 		Scan(&ef.ID, &ef.CaseCode, &ef.FileName, &ef.FileURL, &ef.CloudinaryPublicID,
-			&ef.MimeType, &ef.FileSize, &ef.SHA256Hash, &ef.UploadedAtISO, &ef.StorageProvider)
+			&ef.MimeType, &ef.FileSize, &ef.SHA256Hash, &ef.UploadedAtISO, &ef.IsClientEncrypted,
+			&ef.EncryptionIV, &ef.Description, &ef.StorageProvider)
 	if err != nil {
 		return nil, err
 	}
 	return &ef, nil
+}
+
+// GetEvidenceByCaseCode mengambil seluruh bukti yang sudah terhubung ke laporan.
+func (s *Store) GetEvidenceByCaseCode(caseCode string) ([]models.EvidenceFile, error) {
+	caseCode = strings.TrimSpace(caseCode)
+	if caseCode == "" {
+		return []models.EvidenceFile{}, nil
+	}
+	if s.db == nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		files := append([]models.EvidenceFile(nil), s.memory.EvidenceFiles[caseCode]...)
+		return files, nil
+	}
+	rows, err := s.db.Query(`SELECT id, case_code, file_name, file_url, cloudinary_public_id, mime_type,
+		file_size, sha256_hash, uploaded_at_iso, is_client_encrypted, encryption_iv, description, storage_provider
+		FROM evidence_files WHERE case_code = $1 ORDER BY uploaded_at_iso ASC`, caseCode)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	files := make([]models.EvidenceFile, 0)
+	for rows.Next() {
+		var ef models.EvidenceFile
+		if err := rows.Scan(&ef.ID, &ef.CaseCode, &ef.FileName, &ef.FileURL, &ef.CloudinaryPublicID,
+			&ef.MimeType, &ef.FileSize, &ef.SHA256Hash, &ef.UploadedAtISO, &ef.IsClientEncrypted,
+			&ef.EncryptionIV, &ef.Description, &ef.StorageProvider); err != nil {
+			return nil, err
+		}
+		files = append(files, ef)
+	}
+	return files, rows.Err()
 }
 
 func (s *Store) AppendAuditLog(actorID, actorName, actorRole, action, targetCase, details string) {
@@ -2866,7 +2913,7 @@ func (s *Store) GetAllUsers() ([]models.User, error) {
 		return res, nil
 	}
 
-	rows, err := s.db.Query(`SELECT id, username, display_name, email, phone, role, unit, location_id, university_id, is_active, created_at_iso FROM users ORDER BY created_at_iso DESC`)
+	rows, err := s.db.Query(`SELECT id, username, display_name, email, phone, role, unit, location_id, university_id, is_active, disguised_notification, history_lock_pin_set, created_at_iso FROM users ORDER BY created_at_iso DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -2876,7 +2923,8 @@ func (s *Store) GetAllUsers() ([]models.User, error) {
 	for rows.Next() {
 		var u models.User
 		var email, phone, unit, locationID, universityID sql.NullString
-		if err := rows.Scan(&u.ID, &u.Username, &u.DisplayName, &email, &phone, &u.Role, &unit, &locationID, &universityID, &u.IsActive, &u.CreatedAt); err == nil {
+		if err := rows.Scan(&u.ID, &u.Username, &u.DisplayName, &email, &phone, &u.Role, &unit, &locationID, &universityID,
+			&u.IsActive, &u.DisguisedNotification, &u.HistoryLockPINSet, &u.CreatedAt); err == nil {
 			u.Email = email.String
 			u.Phone = phone.String
 			u.Unit = unit.String
@@ -2903,7 +2951,7 @@ func (s *Store) GetSatgasForUniversity(universityID string) ([]models.User, erro
 		return result, nil
 	}
 
-	rows, err := s.db.Query(`SELECT id, username, display_name, email, phone, role, unit, location_id, university_id, is_active, created_at_iso
+	rows, err := s.db.Query(`SELECT id, username, display_name, email, phone, role, unit, location_id, university_id, is_active, disguised_notification, history_lock_pin_set, created_at_iso
 		FROM users WHERE role = $1 AND university_id = $2 ORDER BY created_at_iso DESC`,
 		models.RoleSatgas, universityID)
 	if err != nil {
@@ -2915,7 +2963,7 @@ func (s *Store) GetSatgasForUniversity(universityID string) ([]models.User, erro
 		var user models.User
 		var email, phone, unit, locationID, dbUniversityID sql.NullString
 		if err := rows.Scan(&user.ID, &user.Username, &user.DisplayName, &email, &phone, &user.Role,
-			&unit, &locationID, &dbUniversityID, &user.IsActive, &user.CreatedAt); err != nil {
+			&unit, &locationID, &dbUniversityID, &user.IsActive, &user.DisguisedNotification, &user.HistoryLockPINSet, &user.CreatedAt); err != nil {
 			return nil, err
 		}
 		user.Email = email.String

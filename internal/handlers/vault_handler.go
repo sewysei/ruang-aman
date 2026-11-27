@@ -109,6 +109,39 @@ func (h *VaultHandler) UploadPreReportEvidence(w http.ResponseWriter, r *http.Re
 	})
 }
 
+// GetPreReportEvidence mengambil metadata dan URL bukti yang masih berada di brankas pra-lapor.
+// vault_key berfungsi sebagai kredensial akses dan tidak disimpan di response JSON.
+func (h *VaultHandler) GetPreReportEvidence(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	vaultKey := strings.TrimSpace(r.PathValue("vault_key"))
+	if vaultKey == "" {
+		writeVaultJSONError(w, http.StatusBadRequest, "Kunci brankas masih diperlukan agar bukti dapat diambil.")
+		return
+	}
+	evidence, err := h.store.GetEvidenceByVaultKey(vaultKey)
+	if err != nil {
+		writeVaultJSONError(w, http.StatusNotFound, "Bukti pra-lapor tidak ditemukan atau sudah terhubung ke laporan.")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"success": true,
+		"data":    evidence,
+	})
+}
+
+func writeVaultJSONError(w http.ResponseWriter, status int, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"success": false,
+		"message": message,
+	})
+}
+
 // PurgeUnclaimedVault membersihkan berkas bukti pra-lapor yang sudah berumur > 14 hari tanpa kode kasus
 func (h *VaultHandler) PurgeUnclaimedVault(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
