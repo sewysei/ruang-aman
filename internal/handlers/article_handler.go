@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -56,6 +57,111 @@ func (h *ArticleHandler) GetArticle(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": article})
+}
+
+func (h *ArticleHandler) ListCategories(w http.ResponseWriter, r *http.Request) {
+	categories, err := h.store.ListArticleCategories()
+	if err != nil {
+		writeArticleError(w, http.StatusInternalServerError, "Daftar kategori belum dapat dimuat. Silakan coba kembali.")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": categories})
+}
+
+func (h *ArticleHandler) GetCategory(w http.ResponseWriter, r *http.Request) {
+	category, err := h.store.GetArticleCategory(r.PathValue("name"))
+	if errors.Is(err, sql.ErrNoRows) {
+		writeArticleError(w, http.StatusNotFound, "Kategori artikel belum ditemukan.")
+		return
+	}
+	if err != nil {
+		writeArticleError(w, http.StatusInternalServerError, "Kategori artikel belum dapat dimuat. Silakan coba kembali.")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": category})
+}
+
+func readCategoryName(r *http.Request) (string, error) {
+	var input struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1024)).Decode(&input); err != nil {
+		return "", err
+	}
+	name := strings.TrimSpace(input.Name)
+	if name == "" || len([]rune(name)) > 100 || strings.ContainsAny(name, "/?#") {
+		return "", errors.New("invalid category name")
+	}
+	return name, nil
+}
+
+func (h *ArticleHandler) CreateCategory(w http.ResponseWriter, r *http.Request) {
+	name, err := readCategoryName(r)
+	if err != nil {
+		writeArticleError(w, http.StatusBadRequest, "Nama kategori perlu diisi (maksimal 100 karakter, tanpa /, ? atau #). Silakan periksa kembali.")
+		return
+	}
+	if err := h.store.CreateArticleCategory(name); err != nil {
+		if errors.Is(err, database.ErrArticleCategoryExists) {
+			writeArticleError(w, http.StatusConflict, "Kategori artikel dengan nama tersebut sudah tersedia.")
+			return
+		}
+		writeArticleError(w, http.StatusInternalServerError, "Kategori artikel belum dapat disimpan. Silakan coba kembali.")
+		return
+	}
+	h.auditCategory(r, "CREATE_ARTICLE_CATEGORY", name)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": models.ArticleCategory{Name: name}})
+}
+
+func (h *ArticleHandler) UpdateCategory(w http.ResponseWriter, r *http.Request) {
+	name, err := readCategoryName(r)
+	if err != nil {
+		writeArticleError(w, http.StatusBadRequest, "Nama kategori perlu diisi (maksimal 100 karakter, tanpa /, ? atau #). Silakan periksa kembali.")
+		return
+	}
+	oldName := r.PathValue("name")
+	if err := h.store.RenameArticleCategory(oldName, name); err != nil {
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			writeArticleError(w, http.StatusNotFound, "Kategori artikel belum ditemukan.")
+		case errors.Is(err, database.ErrArticleCategoryExists):
+			writeArticleError(w, http.StatusConflict, "Kategori artikel dengan nama tersebut sudah tersedia.")
+		default:
+			writeArticleError(w, http.StatusInternalServerError, "Kategori artikel belum dapat diperbarui. Silakan coba kembali.")
+		}
+		return
+	}
+	h.auditCategory(r, "UPDATE_ARTICLE_CATEGORY", oldName+" menjadi "+name)
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": models.ArticleCategory{Name: name}})
+}
+
+func (h *ArticleHandler) DeleteCategory(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	if err := h.store.DeleteArticleCategory(name); err != nil {
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			writeArticleError(w, http.StatusNotFound, "Kategori artikel belum ditemukan.")
+		case errors.Is(err, database.ErrArticleCategoryInUse):
+			writeArticleError(w, http.StatusConflict, "Kategori masih digunakan artikel. Pindahkan artikelnya dahulu sebelum menghapus kategori.")
+		default:
+			writeArticleError(w, http.StatusInternalServerError, "Kategori artikel belum dapat dihapus. Silakan coba kembali.")
+		}
+		return
+	}
+	h.auditCategory(r, "DELETE_ARTICLE_CATEGORY", name)
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "message": "Kategori artikel berhasil dihapus."})
+}
+
+func (h *ArticleHandler) auditCategory(r *http.Request, action, name string) {
+	if claims := middleware.GetClaims(r); claims != nil {
+		h.store.AppendAuditLog(claims.UserID, claims.DisplayName, claims.Role, action, "", "Kategori artikel: "+name)
+	}
 }
 
 func validateArticle(article *models.Article) string {
@@ -150,6 +256,16 @@ func (h *ArticleHandler) CreateArticle(w http.ResponseWriter, r *http.Request) {
 		writeArticleError(w, http.StatusBadRequest, message)
 		return
 	}
+	category, err := h.store.GetArticleCategory(article.Category)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeArticleError(w, http.StatusBadRequest, "Kategori artikel belum tersedia. Silakan pilih kategori yang terdaftar.")
+		return
+	}
+	if err != nil {
+		writeArticleError(w, http.StatusInternalServerError, "Kategori artikel belum dapat diperiksa. Silakan coba kembali.")
+		return
+	}
+	article.Category = category.Name
 	if err := h.store.CreateArticle(article); err != nil {
 		writeArticleError(w, http.StatusInternalServerError, "Artikel belum dapat disimpan. Silakan coba kembali.")
 		return
@@ -180,6 +296,16 @@ func (h *ArticleHandler) UpdateArticle(w http.ResponseWriter, r *http.Request) {
 		writeArticleError(w, http.StatusBadRequest, message)
 		return
 	}
+	category, err := h.store.GetArticleCategory(article.Category)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeArticleError(w, http.StatusBadRequest, "Kategori artikel belum tersedia. Silakan pilih kategori yang terdaftar.")
+		return
+	}
+	if err != nil {
+		writeArticleError(w, http.StatusInternalServerError, "Kategori artikel belum dapat diperiksa. Silakan coba kembali.")
+		return
+	}
+	article.Category = category.Name
 	if err := h.store.UpdateArticle(article); err != nil {
 		writeArticleError(w, http.StatusNotFound, "Artikel yang akan diperbarui tidak ditemukan.")
 		return

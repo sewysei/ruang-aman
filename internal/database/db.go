@@ -44,6 +44,8 @@ var (
 	ErrReportNotFound                        = errors.New("laporan tidak ditemukan")
 	ErrReportUniversityAlreadySet            = errors.New("universitas laporan sudah ditetapkan")
 	ErrCampusLocationNotFound                = errors.New("lokasi kejadian tidak ditemukan")
+	ErrArticleCategoryExists                 = errors.New("kategori artikel sudah ada")
+	ErrArticleCategoryInUse                  = errors.New("kategori artikel masih dipakai")
 )
 
 func isUniqueConstraintError(err error, constraint string) bool {
@@ -63,6 +65,7 @@ type inMemoryFallback struct {
 	Directory     []models.HelpDirectoryItem
 	Locations     map[string]models.CampusLocation
 	Articles      map[string]models.Article
+	Categories    map[string]models.ArticleCategory
 	InternalNotes map[string][]models.InternalNote
 	ChatMessages  map[string][]models.ChatMessage
 	EvidenceFiles map[string][]models.EvidenceFile
@@ -83,6 +86,7 @@ func NewStore(cfg *config.Config) (*Store, error) {
 			Directory:     make([]models.HelpDirectoryItem, 0),
 			Locations:     make(map[string]models.CampusLocation),
 			Articles:      make(map[string]models.Article),
+			Categories:    make(map[string]models.ArticleCategory),
 			InternalNotes: make(map[string][]models.InternalNote),
 			ChatMessages:  make(map[string][]models.ChatMessage),
 			EvidenceFiles: make(map[string][]models.EvidenceFile),
@@ -391,6 +395,13 @@ func (s *Store) migrate() error {
 			updated_at_iso VARCHAR(50) NOT NULL
 		);`,
 		`ALTER TABLE articles ADD COLUMN IF NOT EXISTS thumbnail_url TEXT;`,
+		`CREATE TABLE IF NOT EXISTS article_categories (
+			name VARCHAR(100) PRIMARY KEY
+		);`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_article_categories_name_lower ON article_categories (LOWER(name));`,
+		`INSERT INTO article_categories (name)
+			SELECT DISTINCT ON (LOWER(category)) category FROM articles WHERE category <> '' ORDER BY LOWER(category), category
+			ON CONFLICT DO NOTHING;`,
 		`ALTER TABLE users ADD COLUMN IF NOT EXISTS history_lock_pin_hash TEXT;`,
 		`ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS is_read BOOLEAN DEFAULT FALSE;`,
 		`ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS read_at_iso VARCHAR(50) DEFAULT '';`,
@@ -508,6 +519,7 @@ func (s *Store) seedArticles() {
 				articles[i].CreatedAtISO = now
 				articles[i].UpdatedAtISO = now
 				s.memory.Articles[articles[i].ID] = articles[i]
+				s.memory.Categories[strings.ToLower(articles[i].Category)] = models.ArticleCategory{Name: articles[i].Category}
 			}
 		}
 		return
@@ -520,11 +532,154 @@ func (s *Store) seedArticles() {
 	for i := range articles {
 		articles[i].CreatedAtISO = now
 		articles[i].UpdatedAtISO = now
+		_, _ = s.db.Exec(`INSERT INTO article_categories (name) VALUES ($1) ON CONFLICT DO NOTHING`, articles[i].Category)
 		_, _ = s.db.Exec(`INSERT INTO articles (id, category, title, short_description, content, thumbnail_url, read_time_minutes, created_at_iso, updated_at_iso)
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
 			articles[i].ID, articles[i].Category, articles[i].Title, articles[i].ShortDescription,
 			articles[i].Content, articles[i].Thumbnail, articles[i].ReadTimeMinutes, articles[i].CreatedAtISO, articles[i].UpdatedAtISO)
 	}
+}
+
+func (s *Store) ListArticleCategories() ([]models.ArticleCategory, error) {
+	if s.db == nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		categories := make([]models.ArticleCategory, 0, len(s.memory.Categories))
+		for _, category := range s.memory.Categories {
+			categories = append(categories, category)
+		}
+		sort.Slice(categories, func(i, j int) bool { return strings.ToLower(categories[i].Name) < strings.ToLower(categories[j].Name) })
+		return categories, nil
+	}
+	rows, err := s.db.Query(`SELECT name FROM article_categories ORDER BY LOWER(name)`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	categories := make([]models.ArticleCategory, 0)
+	for rows.Next() {
+		var category models.ArticleCategory
+		if err := rows.Scan(&category.Name); err != nil {
+			return nil, err
+		}
+		categories = append(categories, category)
+	}
+	return categories, rows.Err()
+}
+
+func (s *Store) GetArticleCategory(name string) (*models.ArticleCategory, error) {
+	if s.db == nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		category, ok := s.memory.Categories[strings.ToLower(name)]
+		if !ok {
+			return nil, sql.ErrNoRows
+		}
+		return &category, nil
+	}
+	category := &models.ArticleCategory{}
+	if err := s.db.QueryRow(`SELECT name FROM article_categories WHERE LOWER(name) = LOWER($1)`, name).Scan(&category.Name); err != nil {
+		return nil, err
+	}
+	return category, nil
+}
+
+func (s *Store) CreateArticleCategory(name string) error {
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		key := strings.ToLower(name)
+		if _, exists := s.memory.Categories[key]; exists {
+			return ErrArticleCategoryExists
+		}
+		s.memory.Categories[key] = models.ArticleCategory{Name: name}
+		return nil
+	}
+	_, err := s.db.Exec(`INSERT INTO article_categories (name) VALUES ($1)`, name)
+	if isUniqueConstraintError(err, "article_categories_pkey") || isUniqueConstraintError(err, "idx_article_categories_name_lower") {
+		return ErrArticleCategoryExists
+	}
+	return err
+}
+
+func (s *Store) RenameArticleCategory(oldName, newName string) error {
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		oldKey, newKey := strings.ToLower(oldName), strings.ToLower(newName)
+		if _, exists := s.memory.Categories[oldKey]; !exists {
+			return sql.ErrNoRows
+		}
+		if _, exists := s.memory.Categories[newKey]; exists && oldKey != newKey {
+			return ErrArticleCategoryExists
+		}
+		delete(s.memory.Categories, oldKey)
+		s.memory.Categories[newKey] = models.ArticleCategory{Name: newName}
+		for id, article := range s.memory.Articles {
+			if strings.EqualFold(article.Category, oldName) {
+				article.Category = newName
+				s.memory.Articles[id] = article
+			}
+		}
+		return nil
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.Exec(`UPDATE article_categories SET name=$1 WHERE LOWER(name)=LOWER($2)`, newName, oldName)
+	if isUniqueConstraintError(err, "article_categories_pkey") || isUniqueConstraintError(err, "idx_article_categories_name_lower") {
+		return ErrArticleCategoryExists
+	}
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count == 0 {
+		return sql.ErrNoRows
+	}
+	if _, err := tx.Exec(`UPDATE articles SET category=$1 WHERE LOWER(category)=LOWER($2)`, newName, oldName); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Store) DeleteArticleCategory(name string) error {
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		key := strings.ToLower(name)
+		if _, exists := s.memory.Categories[key]; !exists {
+			return sql.ErrNoRows
+		}
+		for _, article := range s.memory.Articles {
+			if strings.EqualFold(article.Category, name) {
+				return ErrArticleCategoryInUse
+			}
+		}
+		delete(s.memory.Categories, key)
+		return nil
+	}
+	result, err := s.db.Exec(`DELETE FROM article_categories WHERE LOWER(name)=LOWER($1)
+		AND NOT EXISTS (SELECT 1 FROM articles WHERE LOWER(category)=LOWER($1))`, name)
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count > 0 {
+		return nil
+	}
+	if _, err := s.GetArticleCategory(name); err != nil {
+		return err
+	}
+	return ErrArticleCategoryInUse
 }
 
 func (s *Store) GetArticles(category string) ([]models.Article, error) {

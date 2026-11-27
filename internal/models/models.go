@@ -226,6 +226,10 @@ type HelpDirectoryItem struct {
 	IsEmergency      bool   `json:"is_emergency"`
 }
 
+type ArticleCategory struct {
+	Name string `json:"name"`
+}
+
 type Article struct {
 	ID               string `json:"id"`
 	Category         string `json:"category"`

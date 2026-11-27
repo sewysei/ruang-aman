@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -313,11 +314,19 @@ func (h *AdminHandler) requireUniversityAdmin(w http.ResponseWriter, r *http.Req
 		return nil, false
 	}
 	user, err := h.store.GetUserByID(claims.UserID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		writeAdminError(w, http.StatusServiceUnavailable, "Layanan sedang mengalami kendala. Silakan coba kembali.")
+		return nil, false
+	}
 	if err != nil || !user.IsActive || user.Role != models.RoleAdmin || user.UniversityID == "" {
 		writeAdminError(w, http.StatusForbidden, "Akun ini belum memiliki akses admin universitas yang aktif.")
 		return nil, false
 	}
 	if _, err := h.store.GetUniversityByID(user.UniversityID, true); err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			writeAdminError(w, http.StatusServiceUnavailable, "Layanan sedang mengalami kendala. Silakan coba kembali.")
+			return nil, false
+		}
 		writeAdminError(w, http.StatusForbidden, "Universitas akun ini belum aktif.")
 		return nil, false
 	}
@@ -383,8 +392,27 @@ func (h *AdminHandler) GetUniversitySatgas(w http.ResponseWriter, r *http.Reques
 		writeAdminError(w, http.StatusInternalServerError, "Daftar Satgas belum dapat dimuat. Silakan coba kembali.")
 		return
 	}
+	locations, err := h.store.GetCampusLocations(admin.UniversityID)
+	if err != nil {
+		writeAdminError(w, http.StatusInternalServerError, "Daftar lokasi Satgas belum dapat dimuat. Silakan coba kembali.")
+		return
+	}
+	names := make(map[string]string, len(locations))
+	for _, location := range locations {
+		names[location.ID] = location.Name
+	}
+	data := make([]struct {
+		models.User
+		LocationName string `json:"location_name"`
+	}, 0, len(users))
+	for _, user := range users {
+		data = append(data, struct {
+			models.User
+			LocationName string `json:"location_name"`
+		}{user, names[user.LocationID]})
+	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": users})
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": data})
 }
 
 func (h *AdminHandler) CreateUniversitySatgas(w http.ResponseWriter, r *http.Request) {

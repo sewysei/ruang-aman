@@ -95,14 +95,16 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 | PUT | `/api/superadmin/directory/{id}` | JWT `super_admin` |
 | DELETE | `/api/superadmin/directory/{id}` | JWT `super_admin` |
 
-| POST | `/api/superadmin/articles` | JWT `super_admin` |
+| GET/POST | `/api/superadmin/article-categories` | JWT `super_admin`; daftar/buat kategori artikel |
+| GET/PUT/DELETE | `/api/superadmin/article-categories/{name}` | JWT `super_admin`; detail/ubah/hapus kategori artikel |
+| POST | `/api/superadmin/articles` | JWT `super_admin`; kategori harus sudah tersedia |
 | PUT | `/api/superadmin/articles/{id}` | JWT `super_admin` |
 | DELETE | `/api/superadmin/articles/{id}` | JWT `super_admin` |
 | GET | `/api/admin/university` | JWT `admin`; profil universitas sendiri |
 | GET | `/api/admin/users` | JWT `admin`; pengguna yang terafiliasi pada universitas sendiri |
 | GET | `/api/admin/stats` | JWT `admin`; statistik universitas sendiri |
 | GET | `/api/admin/universities/{id}` | JWT `admin`; profil universitas sendiri berdasarkan ID |
-| GET | `/api/admin/satgas` | JWT `admin`; Satgas universitas sendiri |
+| GET | `/api/admin/satgas` | JWT `admin`; Satgas universitas sendiri dengan `location_name` lokasi penugasan |
 | POST | `/api/admin/satgas` | JWT `admin`; tambah Satgas di universitas sendiri |
 | PUT | `/api/admin/satgas/{id}` | JWT `admin`; ubah Satgas universitas sendiri |
 | POST | `/api/admin/satgas/{id}/toggle` | JWT `admin`; aktif/nonaktif Satgas |

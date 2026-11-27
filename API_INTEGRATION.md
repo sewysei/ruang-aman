@@ -84,7 +84,9 @@ Content-Type: application/json
 | PUT | `/api/superadmin/directory/{id}` | JWT `super_admin` |
 | DELETE | `/api/superadmin/directory/{id}` | JWT `super_admin` |
 
-| POST | `/api/superadmin/articles` | JWT `super_admin`; `multipart/form-data` dengan file `thumbnail` opsional |
+| GET/POST | `/api/superadmin/article-categories` | JWT `super_admin`; daftar/buat kategori |
+| GET/PUT/DELETE | `/api/superadmin/article-categories/{name}` | JWT `super_admin`; detail/ganti nama/hapus kategori |
+| POST | `/api/superadmin/articles` | JWT `super_admin`; kategori wajib terdaftar, `multipart/form-data` dengan file `thumbnail` opsional |
 | PUT | `/api/superadmin/articles/{id}` | JWT `super_admin`; `multipart/form-data` dengan file `thumbnail` opsional |
 | DELETE | `/api/superadmin/articles/{id}` | JWT `super_admin` |
 | GET | `/api/admin/university` | JWT `admin`; profil universitas sendiri |
@@ -930,13 +932,22 @@ Response:
 }
 ```
 
+### Kategori Artikel (Super Admin)
+
+- `GET /api/superadmin/article-categories`: `200`, `{"success":true,"data":[{"name":"Hak dan Perlindungan"}]}`.
+- `GET /api/superadmin/article-categories/{name}`: `200`, `{"success":true,"data":{"name":"Hak dan Perlindungan"}}`; nama URL harus di-encode.
+- `POST /api/superadmin/article-categories`: JSON `{"name":"Kategori Baru"}`; `201`, objek `data` seperti di atas.
+- `PUT /api/superadmin/article-categories/{name}`: JSON `{"name":"Nama Baru"}`; `200`, objek `data`; semua artikel di kategori lama ikut berganti nama.
+- `DELETE /api/superadmin/article-categories/{name}`: `200` jika belum dipakai artikel; jika masih dipakai, `409` tanpa menghapus artikel.
+- Nama maksimal 100 karakter; tidak boleh kosong atau memuat `/`, `?`, `#`. Duplikat (tanpa membedakan huruf besar/kecil) menghasilkan `409`; kategori tidak ditemukan menghasilkan `404`. Artikel baru/diperbarui harus memilih kategori yang tersedia.
+
 ## Endpoint Admin Universitas
 
 Semua endpoint berikut memerlukan JWT role `admin`. Universitas ditentukan dari akun admin yang aktif.
 
 ### Pengelolaan Satgas
 
-- `GET /api/admin/satgas`: daftar Satgas di universitas admin.
+- `GET /api/admin/satgas`: daftar Satgas di universitas admin. Tiap item memuat `location_id` dan `location_name` (nama lokasi penugasan dari universitas admin; `""` jika lokasi tidak ada atau belum ditetapkan).
 - `POST /api/admin/satgas`: membuat Satgas. Username minimal 3 karakter dan kata sandi minimal 6 karakter. `university_id` tidak diperlukan; jika dikirim, nilainya harus sama dengan universitas admin.
 
 ```json

@@ -156,6 +156,16 @@ func New() (*App, error) {
 	mux.HandleFunc("DELETE /api/superadmin/directory/{id}",
 		middleware.RequireRole("super_admin")(adminHandler.DeleteDirectoryItem))
 
+	mux.HandleFunc("GET /api/superadmin/article-categories",
+		middleware.RequireRole("super_admin")(articleHandler.ListCategories))
+	mux.HandleFunc("GET /api/superadmin/article-categories/{name}",
+		middleware.RequireRole("super_admin")(articleHandler.GetCategory))
+	mux.HandleFunc("POST /api/superadmin/article-categories",
+		middleware.RequireRole("super_admin")(articleHandler.CreateCategory))
+	mux.HandleFunc("PUT /api/superadmin/article-categories/{name}",
+		middleware.RequireRole("super_admin")(articleHandler.UpdateCategory))
+	mux.HandleFunc("DELETE /api/superadmin/article-categories/{name}",
+		middleware.RequireRole("super_admin")(articleHandler.DeleteCategory))
 	mux.HandleFunc("POST /api/superadmin/articles",
 		middleware.RequireRole("super_admin")(articleHandler.CreateArticle))
 	mux.HandleFunc("PUT /api/superadmin/articles/{id}",

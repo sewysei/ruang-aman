@@ -29,6 +29,12 @@
 			"type": "string"
 		},
 		{
+			"key": "articleCategoryName",
+			"value": "Kategori Baru",
+			"type": "string",
+			"description": "Nama kategori artikel yang di-URL-encode jika mengandung spasi."
+		},
+		{
 			"key": "articleId",
 			"value": "",
 			"type": "string",
@@ -1121,6 +1127,31 @@
 		{
 			"name": "8. Panel Super Admin (Protected)",
 			"item": [
+				{
+					"name": "Daftar Kategori Artikel",
+					"request": {"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{token}}", "type": "string"}]}, "method": "GET", "url": "{{baseUrl}}/api/superadmin/article-categories", "description": "JWT super_admin. Respons data berupa array objek {name}."},
+					"response": []
+				},
+				{
+					"name": "Detail Kategori Artikel",
+					"request": {"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{token}}", "type": "string"}]}, "method": "GET", "url": "{{baseUrl}}/api/superadmin/article-categories/{{articleCategoryName}}", "description": "JWT super_admin. Nama kategori pada path harus URL-encoded."},
+					"response": []
+				},
+				{
+					"name": "Tambah Kategori Artikel",
+					"request": {"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{token}}", "type": "string"}]}, "method": "POST", "header": [{"key": "Content-Type", "value": "application/json"}], "body": {"mode": "raw", "raw": "{\"name\":\"Kategori Baru\"}"}, "url": "{{baseUrl}}/api/superadmin/article-categories", "description": "JWT super_admin; 201 berhasil, 409 jika nama sudah ada."},
+					"response": []
+				},
+				{
+					"name": "Ubah Kategori Artikel",
+					"request": {"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{token}}", "type": "string"}]}, "method": "PUT", "header": [{"key": "Content-Type", "value": "application/json"}], "body": {"mode": "raw", "raw": "{\"name\":\"Nama Baru\"}"}, "url": "{{baseUrl}}/api/superadmin/article-categories/{{articleCategoryName}}", "description": "JWT super_admin. Nama path URL-encoded. Artikel kategori lama ikut diperbarui."},
+					"response": []
+				},
+				{
+					"name": "Hapus Kategori Artikel",
+					"request": {"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{token}}", "type": "string"}]}, "method": "DELETE", "url": "{{baseUrl}}/api/superadmin/article-categories/{{articleCategoryName}}", "description": "JWT super_admin. Nama path URL-encoded; 409 jika kategori masih dipakai artikel."},
+					"response": []
+				},
 				{
 					"name": "Statistik Metrik Agregat",
 					"request": {
@@ -2393,7 +2424,7 @@
 								"satgas"
 							]
 						},
-						"description": "JWT admin. Mengembalikan daftar akun Satgas yang terafiliasi ke universitas admin."
+						"description": "JWT admin. Mengembalikan daftar akun Satgas universitas admin dengan location_id dan location_name (nama lokasi penugasan; string kosong jika tidak ada)."
 					},
 					"response": []
 				},

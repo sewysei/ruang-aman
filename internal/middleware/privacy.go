@@ -2,7 +2,9 @@ package middleware
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -102,6 +104,15 @@ func RequireRole(allowedRoles ...string) func(http.HandlerFunc) http.HandlerFunc
 
 			if userActiveChecker != nil {
 				active, err := userActiveChecker(claims.UserID)
+				if err != nil && !errors.Is(err, sql.ErrNoRows) {
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusServiceUnavailable)
+					_ = json.NewEncoder(w).Encode(map[string]interface{}{
+						"success": false,
+						"message": "Layanan sedang mengalami kendala. Silakan coba kembali.",
+					})
+					return
+				}
 				if err != nil || !active {
 					w.Header().Set("Content-Type", "application/json")
 					w.WriteHeader(http.StatusForbidden)

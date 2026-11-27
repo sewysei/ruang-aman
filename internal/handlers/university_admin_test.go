@@ -176,6 +176,39 @@ func TestUniversityAdminCreatesSatgasOnlyForOwnUniversity(t *testing.T) {
 		t.Fatalf("expected Satgas to inherit admin's university and location, got %+v", result.Data)
 	}
 
+	list := middleware.OptionalAuthMiddleware(cfg.JWTSecret,
+		middleware.RequireRole(models.RoleAdmin)(http.HandlerFunc(NewAdminHandler(store).GetUniversitySatgas)))
+	listRequest := httptest.NewRequest(http.MethodGet, "/api/admin/satgas", nil)
+	listRequest.Header.Set("Authorization", "Bearer "+token)
+	listResponse := httptest.NewRecorder()
+	list.ServeHTTP(listResponse, listRequest)
+	if listResponse.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, listResponse.Code, listResponse.Body.String())
+	}
+	var listed struct {
+		Data []struct {
+			models.User
+			LocationName string `json:"location_name"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(listResponse.Body.Bytes(), &listed); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, satgas := range listed.Data {
+		if satgas.ID == result.Data.ID {
+			found = true
+			if satgas.LocationID != location.ID || satgas.LocationName != location.Name {
+				t.Fatalf("expected Satgas with own campus location name, got %+v", satgas)
+			}
+		} else if satgas.UniversityID != admin.UniversityID || satgas.LocationName != "" {
+			t.Fatalf("unexpected cross-campus or unassigned location name: %+v", satgas)
+		}
+	}
+	if !found {
+		t.Fatalf("created Satgas not listed: %+v", listed.Data)
+	}
+
 	crossUniversityRequest := httptest.NewRequest(http.MethodPost, "/api/admin/satgas", strings.NewReader(
 		`{"username":"other_campus_satgas","password":"password123","university_id":"`+otherUniversity.ID+`"}`,
 	))
