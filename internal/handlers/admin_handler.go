@@ -22,15 +22,30 @@ func NewAdminHandler(store *database.Store) *AdminHandler {
 	return &AdminHandler{store: store}
 }
 
-// GetUsers Mengambil data personil/admin satgas (Manajemen Akun)
+// GetUsers Mengambil data personil/admin satgas (Manajemen Akun).
+// Jika university_id diberikan pada path, hasil dibatasi pada universitas tersebut.
 func (h *AdminHandler) GetUsers(w http.ResponseWriter, r *http.Request) {
+	universityID := strings.TrimSpace(r.PathValue("university_id"))
 	users, err := h.store.GetAllUsers()
 	if err != nil {
-		http.Error(w, "Gagal mengambil data", http.StatusInternalServerError)
+		writeAdminError(w, http.StatusInternalServerError, "Daftar pengguna belum dapat dimuat. Silakan coba kembali.")
 		return
 	}
+	if universityID != "" {
+		if _, err := h.store.GetUniversityByID(universityID, false); err != nil {
+			writeAdminError(w, http.StatusNotFound, "Universitas yang dipilih tidak ditemukan.")
+			return
+		}
+		filtered := make([]models.User, 0)
+		for _, user := range users {
+			if user.UniversityID == universityID {
+				filtered = append(filtered, user)
+			}
+		}
+		users = filtered
+	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": users})
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": users})
 }
 
 func writeAdminError(w http.ResponseWriter, status int, message string) {
@@ -531,7 +546,7 @@ func (h *AdminHandler) ToggleUniversitySatgas(w http.ResponseWriter, r *http.Req
 }
 
 func (h *AdminHandler) GetSuperAdminDirectory(w http.ResponseWriter, r *http.Request) {
-	universityID := strings.TrimSpace(r.URL.Query().Get("university_id"))
+	universityID := strings.TrimSpace(r.PathValue("university_id"))
 	if universityID != "" {
 		if _, err := h.store.GetUniversityByID(universityID, false); err != nil {
 			writeDirectoryError(w, http.StatusNotFound, "Universitas yang dipilih tidak ditemukan.")
@@ -543,15 +558,9 @@ func (h *AdminHandler) GetSuperAdminDirectory(w http.ResponseWriter, r *http.Req
 		err   error
 	)
 	if universityID == "" {
-		items, err = h.store.GetHelpDirectoryFiltered(
-			strings.TrimSpace(r.URL.Query().Get("category")),
-			strings.TrimSpace(r.URL.Query().Get("city")),
-		)
+		items, err = h.store.GetHelpDirectoryFiltered("", "")
 	} else {
-		items, err = h.store.GetHelpDirectoryForUniversity(universityID,
-			strings.TrimSpace(r.URL.Query().Get("category")),
-			strings.TrimSpace(r.URL.Query().Get("city")),
-		)
+		items, err = h.store.GetHelpDirectoryForUniversity(universityID, "", "")
 	}
 	if err != nil {
 		writeDirectoryError(w, http.StatusInternalServerError, "Direktori bantuan belum dapat dimuat. Silakan coba kembali.")

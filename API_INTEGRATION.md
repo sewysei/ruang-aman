@@ -62,7 +62,8 @@ Content-Type: application/json
 | POST | `/api/satgas/reports/notes` | JWT `satgas` atau `super_admin` |
 | GET | `/api/superadmin/audit/verify` | JWT `super_admin`; periksa integritas rantai hash audit log (tamper-proof) |
 | POST | `/api/internal/cron/purge-vault?days=14` | Header `X-Cron-Secret` atau JWT `super_admin`; pembersihan bukti kedaluwarsa |
-| GET | `/api/superadmin/users` | JWT `super_admin` |
+| GET | `/api/superadmin/users` | JWT `super_admin`; seluruh pengguna |
+| GET | `/api/superadmin/users/{university_id}` | JWT `super_admin`; pengguna berdasarkan universitas |
 | POST | `/api/superadmin/users` | JWT `super_admin` |
 | POST | `/api/superadmin/users/toggle` | JWT `super_admin` |
 | GET | `/api/superadmin/stats` | JWT `super_admin` |
@@ -76,7 +77,8 @@ Content-Type: application/json
 | POST | `/api/superadmin/university-applications/{id}/notify` | JWT `super_admin`; kirim ulang email status |
 | PUT | `/api/superadmin/users/{id}/university` | JWT `super_admin`; khusus akun Satgas |
 | PUT | `/api/superadmin/reports/{case_code}/university` | JWT `super_admin`; hanya laporan lama tanpa universitas |
-| GET | `/api/superadmin/directory?university_id=` | JWT `super_admin`; filter opsional |
+| GET | `/api/superadmin/directory` | JWT `super_admin`; seluruh direktori |
+| GET | `/api/superadmin/directory/{university_id}` | JWT `super_admin`; direktori berdasarkan universitas |
 | POST | `/api/superadmin/directory` | JWT `super_admin` |
 | PUT | `/api/superadmin/directory/{id}` | JWT `super_admin` |
 | DELETE | `/api/superadmin/directory/{id}` | JWT `super_admin` |
@@ -96,6 +98,7 @@ Content-Type: application/json
 | PUT | `/api/admin/directory/{id}` | JWT `admin`; ubah direktori universitas sendiri |
 | DELETE | `/api/admin/directory/{id}` | JWT `admin`; hapus direktori universitas sendiri |
 | GET | `/api/admin/locations` | JWT `admin`; lokasi kejadian universitas sendiri |
+| GET | `/api/admin/locations/{id}` | JWT `admin`; detail lokasi universitas sendiri |
 | POST | `/api/admin/locations` | JWT `admin`; tambah lokasi kejadian universitas sendiri |
 | PUT | `/api/admin/locations/{id}` | JWT `admin`; ubah lokasi kejadian universitas sendiri |
 | DELETE | `/api/admin/locations/{id}` | JWT `admin`; hapus lokasi kejadian universitas sendiri |
@@ -184,7 +187,7 @@ Response hanya berisi layanan dari universitas aktif yang dipilih. Entri direkto
 
 Admin universitas mengelola direktori sendiri melalui `POST /api/admin/directory`, `PUT /api/admin/directory/{id}`, dan `DELETE /api/admin/directory/{id}`. Backend mengambil `university_id` dari akun admin dan menolak perubahan lintas universitas.
 
-Super Admin dapat melihat direktori lintas kampus melalui `GET /api/superadmin/directory` (filter `university_id` opsional) dan mengelola entri melalui `POST/PUT/DELETE /api/superadmin/directory`. Pembuatan atau perubahan entri oleh Super Admin harus menyertakan `university_id`.
+Super Admin dapat melihat seluruh direktori melalui `GET /api/superadmin/directory` atau direktori satu universitas melalui `GET /api/superadmin/directory/{university_id}`. Tidak ada query parameter `university_id`; gunakan path parameter. Pembuatan atau perubahan entri oleh Super Admin harus menyertakan `university_id`.
 
 ## Master Lokasi Kejadian Kampus
 
@@ -754,9 +757,33 @@ Semua endpoint berikut memerlukan JWT role `super_admin`.
 
 ### `GET /api/superadmin/users`
 
-Mengembalikan daftar user tanpa `password_hash`.
+Mengembalikan daftar seluruh user tanpa `password_hash`.
 
-Field penting: `id`, `username`, `display_name`, `email`, `phone`, `role`, `unit`, `is_active`, `disguised_notification`, `history_lock_pin_set`, `created_at`.
+### `GET /api/superadmin/users/{university_id}`
+
+Mengembalikan user yang memiliki `university_id` sesuai path. Jika universitas tidak ditemukan, response adalah `404 Not Found`.
+
+Contoh response:
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "usr_123",
+      "username": "satgas01",
+      "display_name": "Satgas Kampus",
+      "email": "satgas@example.com",
+      "role": "satgas",
+      "location_id": "loc_123",
+      "university_id": "uni_123",
+      "is_active": true
+    }
+  ]
+}
+```
+
+Field penting: `id`, `username`, `display_name`, `email`, `phone`, `role`, `unit`, `location_id`, `university_id`, `is_active`, `disguised_notification`, `history_lock_pin_set`, `created_at`.
 
 ### `POST /api/superadmin/users`
 
@@ -916,7 +943,31 @@ Field `name` dan `radius` wajib diisi. `radius` harus berupa angka minimal `0` d
 
 ## Direktori Super Admin
 
-`GET /api/superadmin/directory` mendukung filter `university_id` opsional. Tanpa filter, Super Admin melihat seluruh entri. `POST`, `PUT`, dan `DELETE` menggunakan `/api/superadmin/directory` dan `/api/superadmin/directory/{id}`; buat atau ubah entri dengan menyertakan `university_id` aktif pada body.
+`GET /api/superadmin/directory` mengembalikan seluruh entri. Untuk mengambil direktori satu universitas, gunakan `GET /api/superadmin/directory/{university_id}`. Query parameter tidak digunakan. `POST`, `PUT`, dan `DELETE` menggunakan `/api/superadmin/directory` dan `/api/superadmin/directory/{id}`; buat atau ubah entri dengan menyertakan `university_id` aktif pada body.
+
+Contoh response per universitas:
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "dir_123",
+      "university_id": "uni_123",
+      "name": "Konselor Kampus",
+      "category": "Konselor & Psikolog",
+      "city_or_unit": "Unit Konseling",
+      "phone": "08123456789",
+      "whatsapp": "08123456789",
+      "service_days": "Senin-Jumat",
+      "service_start_time": "08:00",
+      "service_end_time": "16:00",
+      "description": "Layanan konseling kampus",
+      "is_emergency": false
+    }
+  ]
+}
+```
 
 ## Detail Universitas Super Admin
 

@@ -116,7 +116,35 @@ func TestCampusLocationCRUDAndHeatmap(t *testing.T) {
 		t.Fatalf("unexpected created location: %+v", locA)
 	}
 
-	// 3. Admin B tidak boleh mengubah atau menghapus lokasi milik Admin A
+	// 3. Admin A dapat mengambil detail lokasi milik universitasnya.
+	req = httptest.NewRequest(http.MethodGet, "/api/admin/locations/"+locA.ID, nil)
+	req.Header.Set("Authorization", "Bearer "+adminAToken)
+	rec = httptest.NewRecorder()
+	application.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 getting location detail, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var locationDetailResp struct {
+		Success bool                  `json:"success"`
+		Data    models.CampusLocation `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &locationDetailResp); err != nil {
+		t.Fatalf("decode location detail response: %v", err)
+	}
+	if !locationDetailResp.Success || locationDetailResp.Data.ID != locA.ID {
+		t.Fatalf("unexpected location detail: %+v", locationDetailResp)
+	}
+
+	// Admin B tidak boleh membaca, mengubah, atau menghapus lokasi milik Admin A.
+	req = httptest.NewRequest(http.MethodGet, "/api/admin/locations/"+locA.ID, nil)
+	req.Header.Set("Authorization", "Bearer "+adminBToken)
+	rec = httptest.NewRecorder()
+	application.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 when admin B gets uni A location, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 4. Admin B tidak boleh mengubah atau menghapus lokasi milik Admin A
 	updateBody, _ := json.Marshal(map[string]interface{}{
 		"name": "Diubah Admin B",
 	})

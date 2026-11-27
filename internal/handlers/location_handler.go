@@ -94,6 +94,29 @@ func (h *LocationHandler) GetUniversityLocations(w http.ResponseWriter, r *http.
 	})
 }
 
+// GetUniversityLocation mengembalikan detail satu lokasi kejadian milik universitas admin.
+func (h *LocationHandler) GetUniversityLocation(w http.ResponseWriter, r *http.Request) {
+	admin, ok := h.requireUniversityAdmin(w, r)
+	if !ok {
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		writeLocationError(w, http.StatusBadRequest, "ID lokasi kejadian masih diperlukan.")
+		return
+	}
+	location, err := h.store.GetCampusLocationByID(id)
+	if err != nil || location.UniversityID != admin.UniversityID {
+		writeLocationError(w, http.StatusNotFound, "Lokasi kejadian di universitas ini tidak ditemukan.")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"success": true,
+		"data":    location,
+	})
+}
+
 // CreateUniversityLocation menambahkan lokasi kejadian baru untuk universitas admin.
 func (h *LocationHandler) CreateUniversityLocation(w http.ResponseWriter, r *http.Request) {
 	admin, ok := h.requireUniversityAdmin(w, r)
