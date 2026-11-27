@@ -22,10 +22,10 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 | Lokasi Kejadian Kampus | `GET /api/locations?university_id=` | Baru | Publik; daftar lokasi kejadian resmi untuk universitas terpilih (`university_id` wajib). |
 | Master Provinsi | `GET /api/provinces` | Baru | Publik; 38 provinsi dengan kode wilayah sebagai ID. |
 | Master Kabupaten/Kota | `GET /api/cities?province_id=` | Baru | Publik; 514 kabupaten/kota; filter provinsi opsional. |
-| Universitas | `GET /api/universities` | Selesai | Publik; hanya universitas aktif yang telah disetujui. |
+| Universitas | `GET /api/universities` | Diperbarui | Publik; hanya universitas aktif; menampilkan `email_domain` jika kampus menentukan domain email. |
 | Template Pengajuan Universitas | `GET /api/universities/applications/template` | Selesai | Publik; mengunduh formulir DOCX untuk diisi dan ditandatangani. |
-| Pengajuan Universitas | `POST /api/universities/applications` | Diperbarui | Publik; mengirim data universitas, registrasi akun admin kampus, dan dokumen bertanda tangan. Akun nonaktif sampai disetujui. |
-| Registrasi | `POST /api/auth/register` | Selesai | Opsional; menghasilkan JWT. Seluruh field wajib tervalidasi. |
+| Pengajuan Universitas | `POST /api/universities/applications` | Diperbarui | Publik; domain email kampus (`email_domain`) opsional, selain data universitas, akun admin dan dokumen. Akun nonaktif sampai disetujui. |
+| Registrasi | `POST /api/auth/register` | Diperbarui | Opsional; email pelapor harus memakai domain email kampus bila universitas menetapkannya. Tidak memengaruhi laporan anonim. |
 | Login | `POST /api/auth/login` | Selesai | Mendukung role pelapor, saksi, satgas, admin, super_admin. |
 | Kunci Riwayat (PIN) | `POST /api/auth/profile/history-lock` | Baru | JWT login; mengatur / menghapus PIN kunci riwayat (4-6 digit). |
 | Pilih Universitas Akun | `PUT /api/auth/university` | Selesai | JWT pelapor/saksi; mengatur universitas untuk laporan berikutnya. |
@@ -56,9 +56,9 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 | Super Admin - Buat Pengguna | `POST /api/superadmin/users` | Selesai | Tambah akun, termasuk admin universitas yang belum ditetapkan; JWT `super_admin`. |
 | Super Admin - Toggle Pengguna | `POST /api/superadmin/users/toggle` | Selesai | Aktif/nonaktif akun; admin universitas harus diganti melalui endpoint penetapan admin. |
 | Super Admin - Statistik | `GET /api/superadmin/stats` | Selesai | Statistik agregat tanpa data pribadi. |
-| Super Admin - Universitas | `GET /api/superadmin/universities`, `GET/POST /api/superadmin/universities/{id}` | Diperbarui | Daftar, detail profil + admin + lokasi, dan tambah universitas; pembuatan wajib menyertakan `admin_user_id`; JWT `super_admin`. |
+| Super Admin - Universitas | `GET /api/superadmin/universities`, `GET/POST /api/superadmin/universities/{id}` | Diperbarui | Daftar, detail profil + admin + lokasi, dan tambah universitas dengan `email_domain` opsional; pembuatan wajib menyertakan `admin_user_id`; JWT `super_admin`. |
 | Super Admin - Tetapkan Admin Universitas | `PUT /api/superadmin/universities/{id}/admin` | Selesai | JWT `super_admin`; menetapkan atau mengganti admin aktif universitas. |
-| Super Admin - Pengajuan Universitas | `GET /api/superadmin/university-applications`, `POST /api/superadmin/university-applications/{id}/review` | Diperbarui | Persetujuan mengaktifkan pemohon sebagai admin universitas. |
+| Super Admin - Pengajuan Universitas | `GET /api/superadmin/university-applications`, `GET /api/superadmin/university-applications/{id}`, `POST /api/superadmin/university-applications/{id}/review` | Diperbarui | Detail pengajuan berdasarkan ID (metadata tanpa dokumen); persetujuan mengaktifkan pemohon sebagai admin universitas. |
 | Super Admin - Dokumen Pengajuan | `GET /api/superadmin/university-applications/{id}/document` | Selesai | Unduh dokumen bertanda tangan; JWT `super_admin`. |
 | Super Admin - Kirim Ulang Email Status | `POST /api/superadmin/university-applications/{id}/notify` | Selesai | Kirim ulang notifikasi jika pengiriman otomatis gagal; JWT `super_admin`. |
 | Super Admin - Afiliasi Satgas | `PUT /api/superadmin/users/{id}/university` | Selesai | Menetapkan universitas aktif bagi akun Satgas lama; JWT `super_admin`. |
@@ -75,6 +75,7 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 | Super Admin - Kelola Direktori | `POST /api/superadmin/directory`, `PUT/DELETE /api/superadmin/directory/{id}` | Selesai | JWT `super_admin`; dapat mengelola direktori semua universitas. |
 | Super Admin - Detail Lokasi Universitas | `GET /api/superadmin/universities/{id}` | Diperbarui | JWT `super_admin`; profil universitas, admin terafiliasi, dan lokasi kejadian yang dikelola admin universitas. Tidak ada CRUD lokasi langsung oleh Super Admin. |
 | Super Admin - Kategori Artikel | `GET/POST /api/superadmin/article-categories`, `GET/PUT/DELETE /api/superadmin/article-categories/{name}` | Baru | JWT `super_admin`; kategori unik tanpa beda huruf besar/kecil, rename memperbarui artikel, kategori terpakai tidak bisa dihapus. |
+| Super Admin - Detail Artikel | `GET /api/superadmin/articles/{id}` | Baru | JWT `super_admin`; detail artikel berdasarkan ID. |
 | Super Admin - Buat Artikel | `POST /api/superadmin/articles` | Diperbarui | JWT `super_admin`; kategori harus sudah terdaftar. |
 | Super Admin - Ubah/Hapus Artikel | `PUT/DELETE /api/superadmin/articles/{id}` | Selesai | JWT `super_admin`. |
 | Berkas Lokal | `GET /uploads/{file}` | Selesai | Fallback HTTP untuk berkas yang tersimpan lokal. |

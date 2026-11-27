@@ -24,6 +24,30 @@ import (
 
 const maxUniversityDocumentSize = 10 << 20
 
+func validCampusEmailDomain(domain string) bool {
+	if domain == "" {
+		return true
+	}
+	if len(domain) > 253 {
+		return false
+	}
+	labels := strings.Split(domain, ".")
+	if len(labels) < 2 {
+		return false
+	}
+	for _, label := range labels {
+		if len(label) == 0 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, c := range label {
+			if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-') {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 type UniversityHandler struct {
 	store *database.Store
 	email *email.Service
@@ -101,6 +125,13 @@ func (h *UniversityHandler) CreateApplication(w http.ResponseWriter, r *http.Req
 	}
 	defer r.MultipartForm.RemoveAll()
 	universityName := strings.TrimSpace(r.FormValue("university_name"))
+	emailDomain := strings.ToLower(strings.TrimSpace(r.FormValue("email_domain")))
+	if !validCampusEmailDomain(emailDomain) {
+		writeUniversityResponse(w, http.StatusBadRequest, map[string]interface{}{
+			"success": false, "message": "Domain email kampus belum sesuai. Gunakan format seperti ubaya.ac.id, atau lewati isian ini.",
+		})
+		return
+	}
 	cityID := strings.TrimSpace(r.FormValue("city_id"))
 	provinceID := strings.TrimSpace(r.FormValue("province_id"))
 	if cityID == "" && provinceID == "" &&
@@ -276,7 +307,7 @@ func (h *UniversityHandler) CreateApplication(w http.ResponseWriter, r *http.Req
 	documentHash := sha256.Sum256(document)
 	application := &models.UniversityApplication{
 		ID: security.GenerateID("una"), ApplicantUserID: applicant.ID, UniversityName: universityName,
-		CityID: cityID, ProvinceID: provinceID, City: city, Province: province,
+		EmailDomain: emailDomain, CityID: cityID, ProvinceID: provinceID, City: city, Province: province,
 		ContactName: adminName, ContactEmail: adminEmail,
 		ContactPhone: adminPhone, Reason: reason, DocumentFileName: filename,
 		DocumentMimeType: contentType, AuthorizationDocument: document,
@@ -408,6 +439,7 @@ func (h *UniversityHandler) CreateUniversity(w http.ResponseWriter, r *http.Requ
 		Latitude    float64 `json:"latitude"`
 		Longitude   float64 `json:"longitude"`
 		Radius      float64 `json:"radius"`
+		EmailDomain string  `json:"email_domain"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeUniversityResponse(w, http.StatusBadRequest, map[string]interface{}{
@@ -417,8 +449,15 @@ func (h *UniversityHandler) CreateUniversity(w http.ResponseWriter, r *http.Requ
 	}
 	university := models.University{
 		Name: strings.TrimSpace(req.Name), CityID: strings.TrimSpace(req.CityID),
-		ProvinceID: strings.TrimSpace(req.ProvinceID),
-		Latitude:   req.Latitude, Longitude: req.Longitude, Radius: req.Radius,
+		ProvinceID:  strings.TrimSpace(req.ProvinceID),
+		EmailDomain: strings.ToLower(strings.TrimSpace(req.EmailDomain)),
+		Latitude:    req.Latitude, Longitude: req.Longitude, Radius: req.Radius,
+	}
+	if !validCampusEmailDomain(university.EmailDomain) {
+		writeUniversityResponse(w, http.StatusBadRequest, map[string]interface{}{
+			"success": false, "message": "Domain email kampus belum sesuai. Gunakan format seperti ubaya.ac.id, atau lewati isian ini.",
+		})
+		return
 	}
 	if university.CityID == "" && university.ProvinceID == "" &&
 		(strings.TrimSpace(req.City) != "" || strings.TrimSpace(req.Province) != "") {
@@ -503,6 +542,21 @@ func (h *UniversityHandler) GetApplications(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	writeUniversityResponse(w, http.StatusOK, map[string]interface{}{"success": true, "data": applications})
+}
+
+func (h *UniversityHandler) GetApplication(w http.ResponseWriter, r *http.Request) {
+	application, err := h.store.GetUniversityApplication(r.PathValue("id"))
+	if err != nil {
+		status := http.StatusInternalServerError
+		message := "Pengajuan universitas belum dapat dimuat. Silakan coba kembali."
+		if errors.Is(err, database.ErrUniversityApplicationNotFound) {
+			status = http.StatusNotFound
+			message = "Pengajuan universitas tidak ditemukan."
+		}
+		writeUniversityResponse(w, status, map[string]interface{}{"success": false, "message": message})
+		return
+	}
+	writeUniversityResponse(w, http.StatusOK, map[string]interface{}{"success": true, "data": application})
 }
 
 func (h *UniversityHandler) ReviewApplication(w http.ResponseWriter, r *http.Request) {

@@ -135,6 +135,8 @@ func New() (*App, error) {
 		middleware.RequireRole("super_admin")(adminHandler.SetUniversityAdmin))
 	mux.HandleFunc("GET /api/superadmin/university-applications",
 		middleware.RequireRole("super_admin")(universityHandler.GetApplications))
+	mux.HandleFunc("GET /api/superadmin/university-applications/{id}",
+		middleware.RequireRole("super_admin")(universityHandler.GetApplication))
 	mux.HandleFunc("POST /api/superadmin/university-applications/{id}/review",
 		middleware.RequireRole("super_admin")(universityHandler.ReviewApplication))
 	mux.HandleFunc("GET /api/superadmin/university-applications/{id}/document",
@@ -166,6 +168,8 @@ func New() (*App, error) {
 		middleware.RequireRole("super_admin")(articleHandler.UpdateCategory))
 	mux.HandleFunc("DELETE /api/superadmin/article-categories/{name}",
 		middleware.RequireRole("super_admin")(articleHandler.DeleteCategory))
+	mux.HandleFunc("GET /api/superadmin/articles/{id}",
+		middleware.RequireRole("super_admin")(articleHandler.GetArticle))
 	mux.HandleFunc("POST /api/superadmin/articles",
 		middleware.RequireRole("super_admin")(articleHandler.CreateArticle))
 	mux.HandleFunc("PUT /api/superadmin/articles/{id}",

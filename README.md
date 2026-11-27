@@ -46,10 +46,10 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 | GET | `/api/locations?university_id=` | Publik; lokasi kejadian kampus (`university_id` wajib) |
 | GET | `/api/provinces` | Publik; 38 provinsi |
 | GET | `/api/cities?province_id=` | Publik; 514 kabupaten/kota, filter provinsi opsional |
-| GET | `/api/universities` | Publik; universitas aktif |
+| GET | `/api/universities` | Publik; universitas aktif, termasuk `email_domain` jika ditetapkan |
 | GET | `/api/universities/applications/template` | Publik; unduh template DOCX |
-| POST | `/api/universities/applications` | Publik; data kampus + akun admin + dokumen bertanda tangan |
-| POST | `/api/auth/register` | Publik (seluruh field wajib tervalidasi) |
+| POST | `/api/universities/applications` | Publik; data kampus + `email_domain` opsional + akun admin + dokumen bertanda tangan |
+| POST | `/api/auth/register` | Publik; email sesuai domain kampus jika universitas menetapkannya |
 | POST | `/api/auth/login` | Publik |
 | POST | `/api/auth/profile/history-lock` | JWT pengguna; atur / hapus PIN kunci riwayat |
 | PUT | `/api/auth/university` | JWT pelapor/saksi |
@@ -85,6 +85,7 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 | POST | `/api/superadmin/universities` | JWT `super_admin`; wajib `admin_user_id` |
 | PUT | `/api/superadmin/universities/{id}/admin` | JWT `super_admin`; menetapkan/mengganti admin |
 | GET | `/api/superadmin/university-applications` | JWT `super_admin` |
+| GET | `/api/superadmin/university-applications/{id}` | JWT `super_admin`; detail pengajuan tanpa berkas dokumen |
 | POST | `/api/superadmin/university-applications/{id}/review` | JWT `super_admin` |
 | GET | `/api/superadmin/university-applications/{id}/document` | JWT `super_admin`; dokumen privat |
 | POST | `/api/superadmin/university-applications/{id}/notify` | JWT `super_admin`; kirim ulang email status |
@@ -97,6 +98,7 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 
 | GET/POST | `/api/superadmin/article-categories` | JWT `super_admin`; daftar/buat kategori artikel |
 | GET/PUT/DELETE | `/api/superadmin/article-categories/{name}` | JWT `super_admin`; detail/ubah/hapus kategori artikel |
+| GET | `/api/superadmin/articles/{id}` | JWT `super_admin`; detail artikel berdasarkan ID |
 | POST | `/api/superadmin/articles` | JWT `super_admin`; kategori harus sudah tersedia |
 | PUT | `/api/superadmin/articles/{id}` | JWT `super_admin` |
 | DELETE | `/api/superadmin/articles/{id}` | JWT `super_admin` |

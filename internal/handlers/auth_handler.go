@@ -1,7 +1,9 @@
 package handlers
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/mail"
 	"strings"
@@ -121,8 +123,19 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		writeAuthError(w, http.StatusBadRequest, "Pilih universitas terlebih dahulu.")
 		return
 	}
-	if _, err := h.store.GetUniversityByID(req.UniversityID, true); err != nil {
+	university, err := h.store.GetUniversityByID(req.UniversityID, true)
+	if errors.Is(err, sql.ErrNoRows) {
 		writeAuthError(w, http.StatusBadRequest, "Universitas belum tersedia. Silakan pilih dari daftar universitas aktif.")
+		return
+	}
+	if err != nil {
+		writeAuthError(w, http.StatusServiceUnavailable, "Universitas belum dapat diperiksa. Silakan coba kembali.")
+		return
+	}
+	emailDomain := req.Email[strings.LastIndexByte(req.Email, '@')+1:]
+	if university.EmailDomain != "" && (!validCampusEmailDomain(emailDomain) ||
+		(emailDomain != university.EmailDomain && !strings.HasSuffix(emailDomain, "."+university.EmailDomain))) {
+		writeAuthError(w, http.StatusBadRequest, "Email perlu menggunakan domain kampus "+university.EmailDomain+" atau subdomainnya untuk mendaftar di universitas ini. Silakan periksa kembali.")
 		return
 	}
 

@@ -272,7 +272,7 @@
 								"register"
 							]
 						},
-						"description": "Mendaftarkan akun pelapor baru. Token JWT otomatis disimpan ke variabel collection {{token}}. university_id opsional."
+						"description": "Mendaftarkan akun pelapor baru. university_id wajib. Jika universitas menetapkan email_domain, email harus memakai domain tersebut atau subdomainnya (mis. student.ubaya.ac.id); selain itu email umum diterima. Token JWT otomatis disimpan ke variabel collection {{token}}."
 					},
 					"response": []
 				},
@@ -1645,6 +1645,16 @@
 					"response": []
 				},
 				{
+					"name": "Detail Artikel Edukasi (Super Admin)",
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{token}}", "type": "string"}]},
+						"method": "GET",
+						"url": "{{baseUrl}}/api/superadmin/articles/{{articleId}}",
+						"description": "JWT super_admin. Mengembalikan satu artikel dalam data; 404 jika ID tidak ditemukan."
+					},
+					"response": []
+				},
+				{
 					"name": "Tambah Artikel Edukasi (Super Admin)",
 					"event": [
 						{
@@ -1822,6 +1832,12 @@
 									"key": "university_name",
 									"value": "Universitas Contoh",
 									"type": "text"
+								},
+								{
+									"key": "email_domain",
+									"value": "",
+									"type": "text",
+									"description": "Opsional. Contoh: ubaya.ac.id. Jika diisi, email pelapor yang register boleh memakai domain ini atau subdomainnya (mis. student.ubaya.ac.id)."
 								},
 								{
 									"key": "province_id",
@@ -2033,7 +2049,7 @@
 						],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n  \"name\": \"Universitas Admin Demo\",\n  \"city_id\": \"3171\",\n  \"province_id\": \"31\",\n  \"admin_user_id\": \"{{adminUserId}}\"\n}",
+							"raw": "{\n  \"name\": \"Universitas Admin Demo\",\n  \"city_id\": \"3171\",\n  \"province_id\": \"31\",\n  \"admin_user_id\": \"{{adminUserId}}\",\n  \"email_domain\": \"\"\n}",
 							"options": {
 								"raw": {
 									"language": "json"
@@ -2128,6 +2144,16 @@
 							]
 						},
 						"description": "JWT super_admin. Daftar pengajuan universitas beserta status, metadata dokumen, dan notifikasi."
+					},
+					"response": []
+				},
+				{
+					"name": "Detail Pengajuan Universitas (Super Admin)",
+					"request": {
+						"auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{token}}", "type": "string"}]},
+						"method": "GET",
+						"url": "{{baseUrl}}/api/superadmin/university-applications/{{universityApplicationId}}",
+						"description": "JWT super_admin. Detail metadata pengajuan tanpa isi dokumen; 404 jika ID tidak ditemukan."
 					},
 					"response": []
 				},

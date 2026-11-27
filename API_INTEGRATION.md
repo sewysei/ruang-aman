@@ -73,6 +73,7 @@ Content-Type: application/json
 | POST | `/api/superadmin/universities` | JWT `super_admin`; `admin_user_id` wajib |
 | PUT | `/api/superadmin/universities/{id}/admin` | JWT `super_admin`; menetapkan/mengganti admin |
 | GET | `/api/superadmin/university-applications` | JWT `super_admin` |
+| GET | `/api/superadmin/university-applications/{id}` | JWT `super_admin`; detail pengajuan tanpa isi dokumen |
 | POST | `/api/superadmin/university-applications/{id}/review` | JWT `super_admin` |
 | GET | `/api/superadmin/university-applications/{id}/document` | JWT `super_admin`; dokumen privat |
 | POST | `/api/superadmin/university-applications/{id}/notify` | JWT `super_admin`; kirim ulang email status |
@@ -86,6 +87,7 @@ Content-Type: application/json
 
 | GET/POST | `/api/superadmin/article-categories` | JWT `super_admin`; daftar/buat kategori |
 | GET/PUT/DELETE | `/api/superadmin/article-categories/{name}` | JWT `super_admin`; detail/ganti nama/hapus kategori |
+| GET | `/api/superadmin/articles/{id}` | JWT `super_admin`; detail artikel berdasarkan ID |
 | POST | `/api/superadmin/articles` | JWT `super_admin`; kategori wajib terdaftar, `multipart/form-data` dengan file `thumbnail` opsional |
 | PUT | `/api/superadmin/articles/{id}` | JWT `super_admin`; `multipart/form-data` dengan file `thumbnail` opsional |
 | DELETE | `/api/superadmin/articles/{id}` | JWT `super_admin` |
@@ -272,7 +274,7 @@ Query `province_id` opsional; tanpa filter endpoint mengembalikan semua 514 wila
 
 ### `GET /api/universities`
 
-Mengembalikan hanya universitas aktif yang telah disetujui. Jika lokasi diatur, `city_id` dan `province_id` berisi kode wilayah dan `city`/`province` berisi nama untuk ditampilkan.
+Mengembalikan hanya universitas aktif yang telah disetujui. Jika lokasi diatur, `city_id` dan `province_id` berisi kode wilayah dan `city`/`province` berisi nama untuk ditampilkan. `email_domain` muncul jika universitas menetapkan domain email bagi pendaftar akun (contoh `ubaya.ac.id`).
 
 ```json
 {
@@ -311,6 +313,7 @@ Endpoint publik. Unduh template DOCX, isi informasi institusi, minta tanda tanga
 | Field | Tipe | Wajib | Keterangan |
 |---|---|---|---|
 | `university_name` | text | Ya | Nama universitas |
+| `email_domain` | text | Tidak | Domain dasar kampus tanpa `@` (contoh `ubaya.ac.id`); jika diisi, email pelapor saat registrasi dapat memakai domain tersebut atau subdomain seperti `student.ubaya.ac.id`. Kosong berarti email umum tetap diterima. |
 | `province_id` | text | Tidak | ID dari `GET /api/provinces` |
 | `city_id` | text | Tidak | ID dari `GET /api/cities?province_id=...`; harus berada dalam provinsi yang dipilih |
 | `admin_username` | text | Ya | Username akun admin kampus, minimal 3 karakter |
@@ -330,9 +333,10 @@ Jika lokasi disertakan, kirim `province_id` dan `city_id` bersama-sama. Keduanya
 ### Endpoint Super Admin Universitas
 
 - `GET /api/superadmin/universities`: daftar universitas, termasuk yang belum aktif.
-- `POST /api/superadmin/universities`: menambah universitas langsung, dengan body `{"name":"Universitas Contoh","province_id":"32","city_id":"3273","admin_user_id":"usr_123"}`. `admin_user_id` wajib; ID lokasi dapat dilewati bersama-sama.
+- `POST /api/superadmin/universities`: menambah universitas langsung, dengan body `{"name":"Universitas Contoh","province_id":"32","city_id":"3273","admin_user_id":"usr_123","email_domain":"ubaya.ac.id"}`. `admin_user_id` wajib; `email_domain` opsional; ID lokasi dapat dilewati bersama-sama.
 - `PUT /api/superadmin/universities/{id}/admin`: menetapkan/mengganti admin, dengan body `{"user_id":"usr_123"}`. Akun harus memiliki role `admin`; admin lama dinonaktifkan saat penggantian.
 - `GET /api/superadmin/university-applications`: daftar permohonan.
+- `GET /api/superadmin/university-applications/{id}`: satu pengajuan berdasarkan ID. `200` menghasilkan `{"success":true,"data":{...}}` dengan metadata, termasuk `email_domain` jika diisi; isi `authorization_document` tidak dikembalikan. `404` jika tidak ditemukan. Gunakan endpoint `/document` untuk mengambil berkas privat.
 - `POST /api/superadmin/university-applications/{id}/review`: body `{"decision":"approve"}` atau `{"decision":"reject","review_note":"..."}`.
 - `GET /api/superadmin/university-applications/{id}/document`: mengunduh dokumen bertanda tangan; hanya Super Admin. Dapat diakses dengan header `Authorization: Bearer <jwt>` atau query parameter `?token=<jwt>`. Jika menggunakan `fetch`/`axios` di frontend, pastikan mengecek status response dan menggunakan tipe data `blob`.
 - `POST /api/superadmin/university-applications/{id}/notify`: mengirim ulang email keputusan jika notifikasi otomatis sebelumnya gagal.
@@ -371,7 +375,7 @@ Semua field pada body request bersifat **wajib (required)**:
 - `username` (wajib): minimal 3 karakter, maksimal 50 karakter.
 - `password` (wajib): minimal 6 karakter, maksimal 72 karakter.
 - `display_name` (wajib): nama panggilan/samaran yang nyaman bagi pelapor/saksi, maksimal 100 karakter.
-- `email` (wajib): format alamat email valid, maksimal 100 karakter.
+- `email` (wajib): format alamat email valid, maksimal 100 karakter. Jika universitas memiliki `email_domain`, domain email harus sama atau subdomainnya (tanpa membedakan huruf besar/kecil), misalnya `nama@ubaya.ac.id` atau `nama@student.ubaya.ac.id`. Email `nama@ubaya.ac.id.evil.com` dan `nama@fakeubaya.ac.id` ditolak. Jika `email_domain` kosong, email umum diterima. Kegagalan validasi menghasilkan `400`.
 - `phone` (wajib): nomor kontak aktif (8 hingga 20 karakter).
 - `university_id` (wajib): ID universitas aktif dari `GET /api/universities`.
 - Pendaftaran menghasilkan token JWT otomatis (`201 Created`).
@@ -931,6 +935,10 @@ Response:
   }
 }
 ```
+
+### Detail Artikel (Super Admin)
+
+`GET /api/superadmin/articles/{id}` memerlukan JWT role `super_admin`. Respons `200` berbentuk `{"success":true,"data":{...}}` dengan objek artikel yang sama seperti `GET /api/articles/{id}`. Artikel tidak ditemukan menghasilkan `404`; akses tanpa sesi `401` atau role lain `403`.
 
 ### Kategori Artikel (Super Admin)
 
