@@ -41,11 +41,13 @@ func (h *PublicHandler) GetDirectory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	params := parsePagination(r)
+	pageItems, total, totalPages := paginateSlice(dirs, params)
+	response := paginationFields(params, total, totalPages)
+	response["success"] = true
+	response["data"] = pageItems
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]interface{}{
-		"success": true,
-		"data":    dirs,
-	})
+	json.NewEncoder(w).Encode(response)
 }
 
 // HealthCheck mengembalikan status server API

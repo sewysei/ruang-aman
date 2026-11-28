@@ -160,8 +160,13 @@ func (h *ChatHandler) GetMessages(w http.ResponseWriter, r *http.Request) {
 	// Tandai otomatis pesan dari lawan bicara sebagai terbaca
 	_, _ = h.store.MarkChatMessagesRead(caseCode, role)
 
+	params := parsePagination(r)
+	pageItems, total, totalPages := paginateSlice(msgs, params)
+	response := paginationFields(params, total, totalPages)
+	response["success"] = true
+	response["data"] = pageItems
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": msgs})
+	json.NewEncoder(w).Encode(response)
 }
 
 // MarkAsRead menandai pesan-pesan dalam kasus sebagai terbaca secara eksplisit

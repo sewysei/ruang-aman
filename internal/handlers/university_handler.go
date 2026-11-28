@@ -106,7 +106,12 @@ func (h *UniversityHandler) GetUniversities(w http.ResponseWriter, r *http.Reque
 		})
 		return
 	}
-	writeUniversityResponse(w, http.StatusOK, map[string]interface{}{"success": true, "data": universities})
+	params := parsePagination(r)
+	pageItems, total, totalPages := paginateSlice(universities, params)
+	response := paginationFields(params, total, totalPages)
+	response["success"] = true
+	response["data"] = pageItems
+	writeUniversityResponse(w, http.StatusOK, response)
 }
 
 func (h *UniversityHandler) CreateApplication(w http.ResponseWriter, r *http.Request) {
@@ -541,7 +546,12 @@ func (h *UniversityHandler) GetApplications(w http.ResponseWriter, r *http.Reque
 		})
 		return
 	}
-	writeUniversityResponse(w, http.StatusOK, map[string]interface{}{"success": true, "data": applications})
+	params := parsePagination(r)
+	pageItems, total, totalPages := paginateSlice(applications, params)
+	response := paginationFields(params, total, totalPages)
+	response["success"] = true
+	response["data"] = pageItems
+	writeUniversityResponse(w, http.StatusOK, response)
 }
 
 func (h *UniversityHandler) GetApplication(w http.ResponseWriter, r *http.Request) {

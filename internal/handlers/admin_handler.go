@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"sort"
 	"strings"
+	"time"
 
 	"ruangaman/internal/database"
 	"ruangaman/internal/middleware"
@@ -23,10 +25,22 @@ func NewAdminHandler(store *database.Store) *AdminHandler {
 	return &AdminHandler{store: store}
 }
 
-// GetUsers Mengambil data personil/admin satgas (Manajemen Akun).
-// Jika university_id diberikan pada path, hasil dibatasi pada universitas tersebut.
+// GetUsers mengambil data personil/admin (Manajemen Akun).
+// Nilai path setelah /users dapat berupa user ID untuk detail satu akun
+// atau university ID untuk mempertahankan filter daftar berdasarkan universitas.
 func (h *AdminHandler) GetUsers(w http.ResponseWriter, r *http.Request) {
-	universityID := strings.TrimSpace(r.PathValue("university_id"))
+	pathID := strings.TrimSpace(r.PathValue("id"))
+	if pathID != "" {
+		if user, err := h.store.GetUserByID(pathID); err == nil {
+			user.PasswordHash = ""
+			user.HistoryLockPINHash = ""
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": user})
+			return
+		}
+	}
+
+	universityID := pathID
 	users, err := h.store.GetAllUsers()
 	if err != nil {
 		writeAdminError(w, http.StatusInternalServerError, "Daftar pengguna belum dapat dimuat. Silakan coba kembali.")
@@ -45,8 +59,13 @@ func (h *AdminHandler) GetUsers(w http.ResponseWriter, r *http.Request) {
 		}
 		users = filtered
 	}
+	params := parsePagination(r)
+	pageItems, total, totalPages := paginateSlice(users, params)
+	response := paginationFields(params, total, totalPages)
+	response["success"] = true
+	response["data"] = pageItems
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": users})
+	_ = json.NewEncoder(w).Encode(response)
 }
 
 func writeAdminError(w http.ResponseWriter, status int, message string) {
@@ -413,8 +432,13 @@ func (h *AdminHandler) GetUniversityUsers(w http.ResponseWriter, r *http.Request
 			filtered = append(filtered, user)
 		}
 	}
+	params := parsePagination(r)
+	pageItems, total, totalPages := paginateSlice(filtered, params)
+	response := paginationFields(params, total, totalPages)
+	response["success"] = true
+	response["data"] = pageItems
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": filtered})
+	_ = json.NewEncoder(w).Encode(response)
 }
 
 func (h *AdminHandler) GetUniversitySatgas(w http.ResponseWriter, r *http.Request) {
@@ -446,8 +470,13 @@ func (h *AdminHandler) GetUniversitySatgas(w http.ResponseWriter, r *http.Reques
 			LocationName string `json:"location_name"`
 		}{user, names[user.LocationID]})
 	}
+	params := parsePagination(r)
+	pageItems, total, totalPages := paginateSlice(data, params)
+	response := paginationFields(params, total, totalPages)
+	response["success"] = true
+	response["data"] = pageItems
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": data})
+	_ = json.NewEncoder(w).Encode(response)
 }
 
 func (h *AdminHandler) CreateUniversitySatgas(w http.ResponseWriter, r *http.Request) {
@@ -632,8 +661,13 @@ func (h *AdminHandler) GetSuperAdminDirectory(w http.ResponseWriter, r *http.Req
 		writeDirectoryError(w, http.StatusInternalServerError, "Direktori bantuan belum dapat dimuat. Silakan coba kembali.")
 		return
 	}
+	params := parsePagination(r)
+	pageItems, total, totalPages := paginateSlice(items, params)
+	response := paginationFields(params, total, totalPages)
+	response["success"] = true
+	response["data"] = pageItems
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": items})
+	_ = json.NewEncoder(w).Encode(response)
 }
 
 // GetDirectoryItem mengembalikan detail satu item direktori bantuan untuk Super Admin.
@@ -650,6 +684,72 @@ func (h *AdminHandler) GetDirectoryItem(w http.ResponseWriter, r *http.Request) 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": item})
+}
+
+var directoryWeekdays = map[string]int{
+	"Senin":  1,
+	"Selasa": 2,
+	"Rabu":   3,
+	"Kamis":  4,
+	"Jumat":  5,
+	"Sabtu":  6,
+	"Minggu": 7,
+}
+
+func validateDirectoryDays(days string) bool {
+	// Mendukung satu hari, beberapa hari ("Senin, Rabu"), serta rentang
+	// ("Senin-Jumat") agar pilihan dropdown frontend tetap fleksibel.
+	days = strings.ReplaceAll(days, "–", "-")
+	for _, part := range strings.Split(days, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			return false
+		}
+		bounds := strings.Split(part, "-")
+		if len(bounds) > 2 {
+			return false
+		}
+		start := strings.TrimSpace(bounds[0])
+		startDay, ok := directoryWeekdays[start]
+		if !ok {
+			return false
+		}
+		if len(bounds) == 2 {
+			endDay, ok := directoryWeekdays[strings.TrimSpace(bounds[1])]
+			if !ok || endDay < startDay {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func validateDirectoryTime(value string) bool {
+	parsed, err := time.Parse("15:04", value)
+	return err == nil && parsed.Format("15:04") == value
+}
+
+func validateDirectorySchedule(schedule map[string]models.DailyServiceSchedule) bool {
+	if len(schedule) == 0 {
+		return false
+	}
+	for day, hours := range schedule {
+		if _, ok := directoryWeekdays[day]; !ok ||
+			!validateDirectoryTime(hours.StartTime) || !validateDirectoryTime(hours.EndTime) ||
+			hours.StartTime >= hours.EndTime {
+			return false
+		}
+	}
+	return true
+}
+
+func directoryDaysFromSchedule(schedule map[string]models.DailyServiceSchedule) string {
+	days := make([]string, 0, len(schedule))
+	for day := range schedule {
+		days = append(days, day)
+	}
+	sort.Slice(days, func(i, j int) bool { return directoryWeekdays[days[i]] < directoryWeekdays[days[j]] })
+	return strings.Join(days, ", ")
 }
 
 func validateDirectoryItem(item *models.HelpDirectoryItem) string {
@@ -672,9 +772,29 @@ func validateDirectoryItem(item *models.HelpDirectoryItem) string {
 	if item.Phone == "" && item.Whatsapp == "" {
 		return "Tambahkan nomor telepon atau WhatsApp agar layanan dapat dihubungi."
 	}
-	if (item.ServiceDays != "" || item.ServiceStartTime != "" || item.ServiceEndTime != "") &&
+	if len(item.ServiceSchedule) > 0 {
+		if !validateDirectorySchedule(item.ServiceSchedule) {
+			return "Jadwal per hari harus berisi hari yang valid serta jam mulai dan selesai dengan format HH:MM."
+		}
+		if item.ServiceDays == "" {
+			item.ServiceDays = directoryDaysFromSchedule(item.ServiceSchedule)
+		}
+	} else if (item.ServiceDays != "" || item.ServiceStartTime != "" || item.ServiceEndTime != "") &&
 		(item.ServiceDays == "" || item.ServiceStartTime == "" || item.ServiceEndTime == "") {
 		return "Hari, jam mulai, dan jam selesai layanan perlu diisi bersama-sama."
+	}
+	if len(item.ServiceSchedule) == 0 && item.ServiceDays != "" {
+		if !validateDirectoryDays(item.ServiceDays) {
+			return "Hari layanan harus menggunakan Senin sampai Minggu, satu atau beberapa hari yang valid."
+		}
+		if !validateDirectoryTime(item.ServiceStartTime) || !validateDirectoryTime(item.ServiceEndTime) {
+			return "Jam mulai dan jam selesai harus menggunakan format HH:MM, misalnya 09:00."
+		}
+		if item.ServiceStartTime >= item.ServiceEndTime {
+			return "Jam selesai perlu lebih lambat daripada jam mulai."
+		}
+		// service_hour dipertahankan untuk kompatibilitas data lama.
+		item.ServiceHour = item.ServiceStartTime + " - " + item.ServiceEndTime
 	}
 	if len(item.Name) > 100 || len(item.Category) > 50 || len(item.CityOrUnit) > 100 ||
 		len(item.Phone) > 20 || len(item.Whatsapp) > 20 || len(item.ServiceHour) > 50 || len(item.ServiceDays) > 100 ||

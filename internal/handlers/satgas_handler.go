@@ -101,17 +101,7 @@ func (h *SatgasHandler) GetReports(w http.ResponseWriter, r *http.Request) {
 	priority := r.URL.Query().Get("priority")
 	category := r.URL.Query().Get("category")
 	search := r.URL.Query().Get("search")
-	pageStr := r.URL.Query().Get("page")
-	limitStr := r.URL.Query().Get("limit")
-
-	page := 1
-	if p, err := strconv.Atoi(pageStr); err == nil && p > 0 {
-		page = p
-	}
-	limit := 20
-	if l, err := strconv.Atoi(limitStr); err == nil && l > 0 {
-		limit = l
-	}
+	params := parsePagination(r)
 
 	universityID := ""
 	if claims := middleware.GetClaims(r); claims != nil && claims.Role == models.RoleSatgas {
@@ -127,33 +117,25 @@ func (h *SatgasHandler) GetReports(w http.ResponseWriter, r *http.Request) {
 		universityID = user.UniversityID
 	}
 
-	var reports []models.Report
-	var total int
-	var err error
-	if pageStr != "" || limitStr != "" || search != "" {
-		reports, total, err = h.store.GetReportsPaginated(status, priority, category, universityID, search, page, limit)
-	} else {
-		reports, err = h.store.GetAllReports(status, priority, category, universityID)
-		total = len(reports)
-	}
+	reports, total, err := h.store.GetReportsPaginated(status, priority, category, universityID, search, params.Page, params.Limit)
 	if err != nil {
 		http.Error(w, "Gagal memuat laporan", http.StatusInternalServerError)
 		return
 	}
 
-	totalPages := 1
-	if limit > 0 && total > 0 {
-		totalPages = (total + limit - 1) / limit
+	totalPages := (total + params.Limit - 1) / params.Limit
+	if totalPages == 0 {
+		totalPages = 1
 	}
-
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
 		"success":      true,
 		"count":        len(reports),
 		"total_items":  total,
 		"total_pages":  totalPages,
-		"current_page": page,
-		"limit":        limit,
+		"current_page": params.Page,
+		"page":         params.Page,
+		"limit":        params.Limit,
 		"data":         reports,
 	})
 }

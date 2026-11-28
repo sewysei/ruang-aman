@@ -28,11 +28,11 @@ Content-Type: application/json
 | Metode | Endpoint | Akses |
 |---|---|---|
 | GET | `/` | Publik |
-| GET | `/api/directory?university_id=&category=&city=` | Publik; `university_id` wajib |
-| GET | `/api/locations?university_id=` | Publik; lokasi kejadian kampus (`university_id` wajib) |
+| GET | `/api/directory?university_id=&category=&city=&page=&limit=` | Publik; `university_id` wajib; pagination |
+| GET | `/api/locations?university_id=&page=&limit=` | Publik; lokasi kejadian kampus (`university_id` wajib); pagination |
 | GET | `/api/provinces` | Publik; semua provinsi |
 | GET | `/api/cities?province_id=` | Publik; kabupaten/kota, dapat difilter berdasarkan provinsi |
-| GET | `/api/universities` | Publik; daftar universitas aktif |
+| GET | `/api/universities?page=&limit=` | Publik; daftar universitas aktif; pagination |
 | GET | `/api/universities/applications/template` | Publik; template DOCX |
 | POST | `/api/universities/applications` | Publik; data kampus + akun admin + dokumen bertanda tangan |
 | POST | `/api/auth/register` | Publik (seluruh field wajib tervalidasi) |
@@ -42,30 +42,30 @@ Content-Type: application/json
 | POST | `/api/reports/create` | Publik atau JWT; dukungan `location_id` & multi `vault_keys` |
 | POST | `/api/public/track` | Publik; kode kasus + PIN |
 | POST | `/api/user/track` | JWT pelapor/saksi; tracking laporan milik akun tanpa PIN kasus |
-| GET | `/api/reports/my-reports` | JWT; daftar laporan akun (terproteksi HTTP 423 jika kunci riwayat aktif) |
+| GET | `/api/reports/my-reports?page=&limit=` | JWT; daftar laporan akun; pagination; terproteksi HTTP 423 jika kunci riwayat aktif |
 | GET | `/api/user/my-reports/info` | JWT pelapor/saksi; universitas dan status kunci riwayat |
 | POST | `/api/reports/my-reports/unlock` | JWT; buka kunci riwayat laporan via PIN |
 | DELETE | `/api/reports/delete` | Kode kasus + PIN |
 | POST | `/api/vault/upload` | Publik; simpan bukti pra-lapor dan kembalikan `vault_key` |
 | GET | `/api/vault/{vault_key}` | Pemegang `vault_key`; ambil metadata dan URL bukti pra-lapor |
-| GET | `/api/chat/messages?case_code=` | JWT pemilik laporan atau kode kasus+PIN; JWT Satgas; otomatis menandai `is_read` |
+| GET | `/api/chat/messages?case_code=&page=&limit=` | JWT pemilik laporan atau kode kasus+PIN; JWT Satgas; pagination dan otomatis menandai `is_read` |
 | POST | `/api/chat/send` | JWT pemilik laporan atau kode kasus+PIN; JWT Satgas; multi `vault_keys` & notifikasi tersamar |
 | POST | `/api/chat/read` | Kode kasus+PIN atau JWT; tandai pesan terbaca |
 | GET | `/api/chat/stream?case_code=&pin=` | Kode kasus+PIN atau JWT; streaming pesan chat Server-Sent Events (SSE) real-time |
-| GET | `/api/articles?category=` | Publik |
+| GET | `/api/articles?category=&page=&limit=` | Publik; pagination |
 | GET | `/api/articles/{id}` | Publik |
-| GET | `/api/public/education?category=` | Publik |
+| GET | `/api/public/education?category=&page=&limit=` | Publik; pagination |
 | GET | `/api/public/heatmap?university_id=&k=5` | Publik; agregasi per lokasi kejadian k-anonymity |
 | GET | `/api/satgas/stats` | JWT `satgas`; statistik universitas afiliasi tanpa `total_satgas_users` |
-| GET | `/api/satgas/reports?page=&limit=&search=` | JWT `satgas` atau `super_admin`; filter, pencarian, & metadata paginasi |
+| GET | `/api/satgas/reports?page=&limit=&search=` | JWT `satgas` atau `super_admin`; pagination, filter, pencarian, & metadata paginasi |
 | GET | `/api/satgas/reports/export?year=` | JWT `satgas` atau `super_admin`; unduh CSV agregat kasus tanpa PII |
 | GET | `/api/satgas/reports/{case_code}` | JWT `satgas` atau `super_admin` |
 | POST | `/api/satgas/reports/update-status` | JWT `satgas` atau `super_admin`; memicu notifikasi tersamar ke email pelapor |
 | POST | `/api/satgas/reports/notes` | JWT `satgas` atau `super_admin` |
 | GET | `/api/superadmin/audit/verify` | JWT `super_admin`; periksa integritas rantai hash audit log (tamper-proof) |
 | POST | `/api/internal/cron/purge-vault?days=14` | Header `X-Cron-Secret` atau JWT `super_admin`; pembersihan bukti kedaluwarsa |
-| GET | `/api/superadmin/users` | JWT `super_admin`; seluruh pengguna |
-| GET | `/api/superadmin/users/{university_id}` | JWT `super_admin`; pengguna berdasarkan universitas |
+| GET | `/api/superadmin/users?page=&limit=` | JWT `super_admin`; seluruh pengguna; pagination |
+| GET | `/api/superadmin/users/{id}?page=&limit=` | JWT `super_admin`; detail user berdasarkan ID atau daftar user berdasarkan university ID; pagination untuk daftar |
 | POST | `/api/superadmin/users` | JWT `super_admin` |
 | POST | `/api/superadmin/users/toggle` | JWT `super_admin` |
 | GET | `/api/superadmin/stats` | JWT `super_admin`; global dan statistik per universitas |
@@ -73,14 +73,14 @@ Content-Type: application/json
 | GET | `/api/superadmin/universities/{id}` | JWT `super_admin`; detail profil, admin, dan lokasi universitas |
 | POST | `/api/superadmin/universities` | JWT `super_admin`; `admin_user_id` wajib |
 | PUT | `/api/superadmin/universities/{id}/admin` | JWT `super_admin`; menetapkan/mengganti admin |
-| GET | `/api/superadmin/university-applications` | JWT `super_admin` |
+| GET | `/api/superadmin/university-applications?page=&limit=` | JWT `super_admin`; pagination |
 | GET | `/api/superadmin/university-applications/{id}` | JWT `super_admin`; detail pengajuan tanpa isi dokumen |
 | POST | `/api/superadmin/university-applications/{id}/review` | JWT `super_admin` |
 | GET | `/api/superadmin/university-applications/{id}/document` | JWT `super_admin`; dokumen privat |
 | POST | `/api/superadmin/university-applications/{id}/notify` | JWT `super_admin`; kirim ulang email status |
 | PUT | `/api/superadmin/users/{id}/university` | JWT `super_admin`; khusus akun Satgas |
 | PUT | `/api/superadmin/reports/{case_code}/university` | JWT `super_admin`; hanya laporan lama tanpa universitas |
-| GET | `/api/superadmin/directory` | JWT `super_admin`; seluruh direktori |
+| GET | `/api/superadmin/directory?university_id=&page=&limit=` | JWT `super_admin`; seluruh direktori; pagination |
 | GET | `/api/superadmin/directory/{id}` | JWT `super_admin`; detail layanan bantuan berdasarkan ID |
 | POST | `/api/superadmin/directory` | JWT `super_admin` |
 | PUT | `/api/superadmin/directory/{id}` | JWT `super_admin` |
@@ -93,10 +93,10 @@ Content-Type: application/json
 | PUT | `/api/superadmin/articles/{id}` | JWT `super_admin`; `multipart/form-data` dengan file `thumbnail` opsional |
 | DELETE | `/api/superadmin/articles/{id}` | JWT `super_admin` |
 | GET | `/api/admin/university` | JWT `admin`; profil universitas sendiri |
-| GET | `/api/admin/users` | JWT `admin`; pengguna universitas sendiri |
+| GET | `/api/admin/users?page=&limit=` | JWT `admin`; pengguna universitas admin; pagination |
 | GET | `/api/admin/stats` | JWT `admin`; statistik universitas sendiri |
 | GET | `/api/admin/universities/{id}` | JWT `admin`; profil universitas sendiri berdasarkan ID |
-| GET | `/api/admin/satgas` | JWT `admin`; Satgas universitas sendiri |
+| GET | `/api/admin/satgas?page=&limit=` | JWT `admin`; daftar Satgas universitas; pagination |
 | POST | `/api/admin/satgas` | JWT `admin`; tambah Satgas universitas sendiri |
 | PUT | `/api/admin/satgas/{id}` | JWT `admin`; ubah Satgas universitas sendiri |
 | POST | `/api/admin/satgas/{id}/toggle` | JWT `admin`; aktif/nonaktif Satgas universitas sendiri |
@@ -104,7 +104,7 @@ Content-Type: application/json
 | POST | `/api/admin/directory` | JWT `admin`; tambah direktori universitas sendiri |
 | PUT | `/api/admin/directory/{id}` | JWT `admin`; ubah direktori universitas sendiri |
 | DELETE | `/api/admin/directory/{id}` | JWT `admin`; hapus direktori universitas sendiri |
-| GET | `/api/admin/locations` | JWT `admin`; lokasi kejadian universitas sendiri |
+| GET | `/api/admin/locations?page=&limit=` | JWT `admin`; lokasi kejadian universitas sendiri; pagination |
 | GET | `/api/admin/locations/{id}` | JWT `admin`; detail lokasi universitas sendiri |
 | POST | `/api/admin/locations` | JWT `admin`; tambah lokasi kejadian universitas sendiri |
 | PUT | `/api/admin/locations/{id}` | JWT `admin`; ubah lokasi kejadian universitas sendiri |
@@ -861,7 +861,9 @@ Semua endpoint berikut memerlukan JWT role `super_admin`.
 
 Mengembalikan daftar seluruh user tanpa `password_hash`.
 
-### `GET /api/superadmin/users/{university_id}`
+### `GET /api/superadmin/users/{id}`
+
+Nilai `{id}` dapat berupa ID pengguna untuk mengambil detail satu user, atau ID universitas untuk mengambil daftar user pada universitas tersebut.
 
 Mengembalikan user yang memiliki `university_id` sesuai path. Jika universitas tidak ditemukan, response adalah `404 Not Found`.
 
@@ -1024,6 +1026,7 @@ Semua endpoint berikut memerlukan JWT role `admin`. Universitas ditentukan dari 
 ### Direktori Admin Universitas
 
 ```http
+GET    /api/admin/directory/{id}
 POST   /api/admin/directory
 PUT    /api/admin/directory/{id}
 DELETE /api/admin/directory/{id}
@@ -1040,13 +1043,15 @@ Body create/update:
   "city_or_unit": "Kampus Utama",
   "phone": "021000000",
   "whatsapp": "628120000000",
-  "service_days": "Senin-Jumat",
+  "service_days": "Senin - Jumat",
   "service_start_time": "08:00",
   "service_end_time": "16:00",
   "description": "Layanan pendampingan",
   "is_emergency": false
 }
 ```
+
+`service_days` dapat diisi dengan satu hari (`"Senin"`), beberapa hari (`"Senin, Rabu"`), atau rentang hari (`"Senin - Jumat"`) menggunakan pilihan Senin sampai Minggu. `service_start_time` dan `service_end_time` wajib menggunakan format `HH:MM`, misalnya `09:00` dan `17:00`. Jika ketiga field jadwal diisi, backend otomatis menyimpan nilai kompatibilitas `service_hour` sebagai `"09:00 - 17:00"`.
 
 Admin dapat melihat daftar publik melalui `GET /api/directory?university_id=<university_id>`; hasilnya hanya memuat direktori kampusnya. Untuk perubahan, backend mengikat `university_id` ke akun admin.
 

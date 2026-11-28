@@ -44,8 +44,13 @@ func (h *ArticleHandler) GetArticles(w http.ResponseWriter, r *http.Request) {
 		writeArticleError(w, http.StatusInternalServerError, "Belum dapat mengambil materi edukasi saat ini. Silakan coba kembali.")
 		return
 	}
+	params := parsePagination(r)
+	pageItems, total, totalPages := paginateSlice(articles, params)
+	response := paginationFields(params, total, totalPages)
+	response["success"] = true
+	response["data"] = pageItems
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": articles})
+	_ = json.NewEncoder(w).Encode(response)
 }
 
 func (h *ArticleHandler) GetArticle(w http.ResponseWriter, r *http.Request) {

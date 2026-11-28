@@ -69,11 +69,13 @@ func (h *LocationHandler) GetPublicLocations(w http.ResponseWriter, r *http.Requ
 		writeLocationError(w, http.StatusInternalServerError, "Daftar lokasi kejadian belum dapat dimuat. Silakan coba kembali.")
 		return
 	}
+	params := parsePagination(r)
+	pageItems, total, totalPages := paginateSlice(locations, params)
+	response := paginationFields(params, total, totalPages)
+	response["success"] = true
+	response["data"] = pageItems
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"success": true,
-		"data":    locations,
-	})
+	_ = json.NewEncoder(w).Encode(response)
 }
 
 // GetUniversityLocations mengembalikan seluruh lokasi kejadian milik universitas admin.
@@ -87,11 +89,13 @@ func (h *LocationHandler) GetUniversityLocations(w http.ResponseWriter, r *http.
 		writeLocationError(w, http.StatusInternalServerError, "Daftar lokasi kejadian belum dapat dimuat. Silakan coba kembali.")
 		return
 	}
+	params := parsePagination(r)
+	pageItems, total, totalPages := paginateSlice(locations, params)
+	response := paginationFields(params, total, totalPages)
+	response["success"] = true
+	response["data"] = pageItems
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"success": true,
-		"data":    locations,
-	})
+	_ = json.NewEncoder(w).Encode(response)
 }
 
 // GetUniversityLocation mengembalikan detail satu lokasi kejadian milik universitas admin.

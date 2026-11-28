@@ -488,12 +488,14 @@ func (h *ReportHandler) GetMyReports(w http.ResponseWriter, r *http.Request) {
 		reports[i].InternalNotes = nil
 	}
 
+	params := parsePagination(r)
+	pageItems, total, totalPages := paginateSlice(reports, params)
+	response := paginationFields(params, total, totalPages)
+	response["success"] = true
+	response["count"] = len(pageItems)
+	response["data"] = pageItems
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]interface{}{
-		"success": true,
-		"count":   len(reports),
-		"data":    reports,
-	})
+	json.NewEncoder(w).Encode(response)
 }
 
 // UnlockMyReports membuka kunci riwayat laporan menggunakan verifikasi PIN

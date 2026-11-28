@@ -120,7 +120,7 @@ func New() (*App, error) {
 		middleware.RequireRole("super_admin")(adminHandler.VerifyAuditIntegrity))
 	mux.HandleFunc("GET /api/superadmin/users",
 		middleware.RequireRole("super_admin")(adminHandler.GetUsers))
-	mux.HandleFunc("GET /api/superadmin/users/{university_id}",
+	mux.HandleFunc("GET /api/superadmin/users/{id}",
 		middleware.RequireRole("super_admin")(adminHandler.GetUsers))
 	mux.HandleFunc("POST /api/superadmin/users",
 		middleware.RequireRole("super_admin")(adminHandler.CreateUser))
