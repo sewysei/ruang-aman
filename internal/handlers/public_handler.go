@@ -104,3 +104,26 @@ func (h *PublicHandler) GetHeatmap(w http.ResponseWriter, r *http.Request) {
 		"data":    data,
 	})
 }
+
+// GetIncidentCategories mengembalikan daftar kategori pelaporan untuk dropdown publik/pelapor/admin.
+func (h *PublicHandler) GetIncidentCategories(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Metode tidak diizinkan", http.StatusMethodNotAllowed)
+		return
+	}
+	categories, err := h.store.ListIncidentCategories()
+	if err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
+			"success": false,
+			"message": "Daftar kategori pelaporan belum dapat dimuat. Silakan coba kembali.",
+		})
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"success": true,
+		"data":    categories,
+	})
+}

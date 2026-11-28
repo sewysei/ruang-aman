@@ -642,3 +642,253 @@ func TestGetDirectoryItemEndpoints(t *testing.T) {
 		t.Fatalf("expected 404 Not Found for cross-university directory access, got %d: %s", recAdmin2.Code, recAdmin2.Body.String())
 	}
 }
+
+func TestDirectoryCategoriesCRUD(t *testing.T) {
+	cfg := &config.Config{JWTSecret: "category-test-secret"}
+	store, err := database.NewStore(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	universities, err := store.ListUniversities(true)
+	if err != nil || len(universities) == 0 {
+		t.Fatalf("expected seeded university, got %d: %v", len(universities), err)
+	}
+	univ1 := universities[0]
+
+	univ2 := &models.University{Name: "Second Univ For Categories"}
+	if err := store.CreateUniversity(univ2); err != nil {
+		t.Fatal(err)
+	}
+
+	superAdmin := &models.User{
+		Username:    "superadmin_cat",
+		DisplayName: "Super Admin",
+		Role:        models.RoleSuperAdmin,
+		IsActive:    true,
+	}
+	if err := store.CreateUser(superAdmin); err != nil {
+		t.Fatal(err)
+	}
+	superToken, _ := security.GenerateJWT(superAdmin.ID, superAdmin.Username, superAdmin.DisplayName, superAdmin.Role, cfg.JWTSecret, time.Hour)
+
+	admin1 := &models.User{
+		Username:     "admin_cat_1",
+		DisplayName:  "Admin Kampus 1",
+		Role:         models.RoleAdmin,
+		UniversityID: univ1.ID,
+		IsActive:     true,
+	}
+	if err := store.CreateUser(admin1); err != nil {
+		t.Fatal(err)
+	}
+	token1, _ := security.GenerateJWT(admin1.ID, admin1.Username, admin1.DisplayName, admin1.Role, cfg.JWTSecret, time.Hour)
+
+	admin2 := &models.User{
+		Username:     "admin_cat_2",
+		DisplayName:  "Admin Kampus 2",
+		Role:         models.RoleAdmin,
+		UniversityID: univ2.ID,
+		IsActive:     true,
+	}
+	if err := store.CreateUser(admin2); err != nil {
+		t.Fatal(err)
+	}
+	token2, _ := security.GenerateJWT(admin2.ID, admin2.Username, admin2.DisplayName, admin2.Role, cfg.JWTSecret, time.Hour)
+
+	adminHandler := NewAdminHandler(store)
+
+	// 1. Super Admin Create Global Category
+	reqCreate := httptest.NewRequest(http.MethodPost, "/api/superadmin/directory-categories", strings.NewReader(`{"name":"Pusat Bantuan Krisis"}`))
+	reqCreate.Header.Set("Authorization", "Bearer "+superToken)
+	recCreate := httptest.NewRecorder()
+	adminHandler.CreateSuperAdminDirectoryCategory(recCreate, reqCreate)
+	if recCreate.Code != http.StatusCreated {
+		t.Fatalf("expected 201 Created from superadmin create category, got %d: %s", recCreate.Code, recCreate.Body.String())
+	}
+	var catRes struct {
+		Success bool                         `json:"success"`
+		Data    models.HelpDirectoryCategory `json:"data"`
+	}
+	_ = json.NewDecoder(recCreate.Body).Decode(&catRes)
+	globalCatID := catRes.Data.ID
+
+	// 2. Admin 1 List Categories (Mendapatkan kategori default global + yang baru dibuat)
+	reqList1 := httptest.NewRequest(http.MethodGet, "/api/admin/directory-categories", nil)
+	reqList1.Header.Set("Authorization", "Bearer "+token1)
+	recList1 := httptest.NewRecorder()
+	authList1 := middleware.OptionalAuthMiddleware(cfg.JWTSecret,
+		middleware.RequireRole(models.RoleAdmin)(http.HandlerFunc(adminHandler.ListUniversityDirectoryCategories)))
+	authList1.ServeHTTP(recList1, reqList1)
+	if recList1.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK from admin list categories, got %d: %s", recList1.Code, recList1.Body.String())
+	}
+	var listRes1 struct {
+		Data []models.HelpDirectoryCategory `json:"data"`
+	}
+	_ = json.NewDecoder(recList1.Body).Decode(&listRes1)
+	foundGlobal := false
+	for _, c := range listRes1.Data {
+		if c.ID == globalCatID {
+			foundGlobal = true
+			break
+		}
+	}
+	if !foundGlobal {
+		t.Fatalf("expected admin 1 to see global category %s", globalCatID)
+	}
+
+	// 3. Admin 1 Create Campus Custom Category
+	reqCreateUniv := httptest.NewRequest(http.MethodPost, "/api/admin/directory-categories", strings.NewReader(`{"name":"Peer Support Univ 1"}`))
+	reqCreateUniv.Header.Set("Authorization", "Bearer "+token1)
+	recCreateUniv := httptest.NewRecorder()
+	authCreateUniv := middleware.OptionalAuthMiddleware(cfg.JWTSecret,
+		middleware.RequireRole(models.RoleAdmin)(http.HandlerFunc(adminHandler.CreateUniversityDirectoryCategory)))
+	authCreateUniv.ServeHTTP(recCreateUniv, reqCreateUniv)
+	if recCreateUniv.Code != http.StatusCreated {
+		t.Fatalf("expected 201 Created from admin 1 create category, got %d: %s", recCreateUniv.Code, recCreateUniv.Body.String())
+	}
+	var univ1CatRes struct {
+		Data models.HelpDirectoryCategory `json:"data"`
+	}
+	_ = json.NewDecoder(recCreateUniv.Body).Decode(&univ1CatRes)
+	univ1CatID := univ1CatRes.Data.ID
+
+	// 4. Admin 2 List Categories -> TIDAK boleh melihat kategori kampus univ 1
+	reqList2 := httptest.NewRequest(http.MethodGet, "/api/admin/directory-categories", nil)
+	reqList2.Header.Set("Authorization", "Bearer "+token2)
+	recList2 := httptest.NewRecorder()
+	authList2 := middleware.OptionalAuthMiddleware(cfg.JWTSecret,
+		middleware.RequireRole(models.RoleAdmin)(http.HandlerFunc(adminHandler.ListUniversityDirectoryCategories)))
+	authList2.ServeHTTP(recList2, reqList2)
+	if recList2.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK from admin 2 list categories, got %d: %s", recList2.Code, recList2.Body.String())
+	}
+	var listRes2 struct {
+		Data []models.HelpDirectoryCategory `json:"data"`
+	}
+	_ = json.NewDecoder(recList2.Body).Decode(&listRes2)
+	for _, c := range listRes2.Data {
+		if c.ID == univ1CatID {
+			t.Fatalf("admin 2 should not see univ 1 custom category: %s", univ1CatID)
+		}
+	}
+
+	// 5. Admin 2 Try to Update or Delete Admin 1's Category -> 404
+	reqUpdateForbidden := httptest.NewRequest(http.MethodPut, "/api/admin/directory-categories/"+univ1CatID, strings.NewReader(`{"name":"Hacked Name"}`))
+	reqUpdateForbidden.SetPathValue("id", univ1CatID)
+	reqUpdateForbidden.Header.Set("Authorization", "Bearer "+token2)
+	recUpdateForbidden := httptest.NewRecorder()
+	authUpdateForbidden := middleware.OptionalAuthMiddleware(cfg.JWTSecret,
+		middleware.RequireRole(models.RoleAdmin)(http.HandlerFunc(adminHandler.UpdateUniversityDirectoryCategory)))
+	authUpdateForbidden.ServeHTTP(recUpdateForbidden, reqUpdateForbidden)
+	if recUpdateForbidden.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 Not Found when admin 2 tries to update admin 1 category, got %d", recUpdateForbidden.Code)
+	}
+
+	// 6. Admin 1 Update Own Category -> 200
+	reqUpdateOwn := httptest.NewRequest(http.MethodPut, "/api/admin/directory-categories/"+univ1CatID, strings.NewReader(`{"name":"Konseling Sebaya Univ 1"}`))
+	reqUpdateOwn.SetPathValue("id", univ1CatID)
+	reqUpdateOwn.Header.Set("Authorization", "Bearer "+token1)
+	recUpdateOwn := httptest.NewRecorder()
+	authUpdateOwn := middleware.OptionalAuthMiddleware(cfg.JWTSecret,
+		middleware.RequireRole(models.RoleAdmin)(http.HandlerFunc(adminHandler.UpdateUniversityDirectoryCategory)))
+	authUpdateOwn.ServeHTTP(recUpdateOwn, reqUpdateOwn)
+	if recUpdateOwn.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK when admin 1 updates own category, got %d: %s", recUpdateOwn.Code, recUpdateOwn.Body.String())
+	}
+
+	// 7. Delete Category
+	reqDelete := httptest.NewRequest(http.MethodDelete, "/api/admin/directory-categories/"+univ1CatID, nil)
+	reqDelete.SetPathValue("id", univ1CatID)
+	reqDelete.Header.Set("Authorization", "Bearer "+token1)
+	recDelete := httptest.NewRecorder()
+	authDelete := middleware.OptionalAuthMiddleware(cfg.JWTSecret,
+		middleware.RequireRole(models.RoleAdmin)(http.HandlerFunc(adminHandler.DeleteUniversityDirectoryCategory)))
+	authDelete.ServeHTTP(recDelete, reqDelete)
+	if recDelete.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK when admin 1 deletes own category, got %d: %s", recDelete.Code, recDelete.Body.String())
+	}
+}
+
+func TestIncidentCategoriesCRUD(t *testing.T) {
+	cfg := &config.Config{JWTSecret: "incident-cat-test-secret"}
+	store, err := database.NewStore(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	superAdmin := &models.User{
+		Username:    "superadmin_inc",
+		DisplayName: "Super Admin",
+		Role:        models.RoleSuperAdmin,
+		IsActive:    true,
+	}
+	if err := store.CreateUser(superAdmin); err != nil {
+		t.Fatal(err)
+	}
+	superToken, _ := security.GenerateJWT(superAdmin.ID, superAdmin.Username, superAdmin.DisplayName, superAdmin.Role, cfg.JWTSecret, time.Hour)
+
+	adminHandler := NewAdminHandler(store)
+	publicHandler := NewPublicHandler(store)
+
+	// 1. Public Read Incident Categories (Semua kategori default tersedia)
+	reqPublic := httptest.NewRequest(http.MethodGet, "/api/incident-categories", nil)
+	recPublic := httptest.NewRecorder()
+	publicHandler.GetIncidentCategories(recPublic, reqPublic)
+	if recPublic.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK from public get incident categories, got %d: %s", recPublic.Code, recPublic.Body.String())
+	}
+	var publicRes struct {
+		Success bool                      `json:"success"`
+		Data    []models.IncidentCategory `json:"data"`
+	}
+	_ = json.NewDecoder(recPublic.Body).Decode(&publicRes)
+	if len(publicRes.Data) < 4 {
+		t.Fatalf("expected at least 4 seeded incident categories, got %d", len(publicRes.Data))
+	}
+
+	// 2. Super Admin Create Incident Category
+	reqCreate := httptest.NewRequest(http.MethodPost, "/api/superadmin/incident-categories", strings.NewReader(`{"name":"Eksploitasi Seksual","description":"Penyalahgunaan wewenang untuk keuntungan seksual."}`))
+	reqCreate.Header.Set("Authorization", "Bearer "+superToken)
+	recCreate := httptest.NewRecorder()
+	adminHandler.CreateIncidentCategory(recCreate, reqCreate)
+	if recCreate.Code != http.StatusCreated {
+		t.Fatalf("expected 201 Created from create incident category, got %d: %s", recCreate.Code, recCreate.Body.String())
+	}
+	var createRes struct {
+		Data models.IncidentCategory `json:"data"`
+	}
+	_ = json.NewDecoder(recCreate.Body).Decode(&createRes)
+	newID := createRes.Data.ID
+
+	// 3. Super Admin Get by ID
+	reqGet := httptest.NewRequest(http.MethodGet, "/api/superadmin/incident-categories/"+newID, nil)
+	reqGet.SetPathValue("id", newID)
+	reqGet.Header.Set("Authorization", "Bearer "+superToken)
+	recGet := httptest.NewRecorder()
+	adminHandler.GetIncidentCategory(recGet, reqGet)
+	if recGet.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK from get incident category by id, got %d: %s", recGet.Code, recGet.Body.String())
+	}
+
+	// 4. Super Admin Update Incident Category
+	reqUpdate := httptest.NewRequest(http.MethodPut, "/api/superadmin/incident-categories/"+newID, strings.NewReader(`{"name":"Eksploitasi Seksual & Pemerasan","description":"Deskripsi baru."}`))
+	reqUpdate.SetPathValue("id", newID)
+	reqUpdate.Header.Set("Authorization", "Bearer "+superToken)
+	recUpdate := httptest.NewRecorder()
+	adminHandler.UpdateIncidentCategory(recUpdate, reqUpdate)
+	if recUpdate.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK from update incident category, got %d: %s", recUpdate.Code, recUpdate.Body.String())
+	}
+
+	// 5. Super Admin Delete Incident Category
+	reqDelete := httptest.NewRequest(http.MethodDelete, "/api/superadmin/incident-categories/"+newID, nil)
+	reqDelete.SetPathValue("id", newID)
+	reqDelete.Header.Set("Authorization", "Bearer "+superToken)
+	recDelete := httptest.NewRecorder()
+	adminHandler.DeleteIncidentCategory(recDelete, reqDelete)
+	if recDelete.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK from delete incident category, got %d: %s", recDelete.Code, recDelete.Body.String())
+	}
+}

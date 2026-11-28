@@ -69,8 +69,9 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 | GET | `/api/articles/{id}` | Publik |
 | GET | `/api/public/education?category=` | Publik |
 | GET | `/api/public/heatmap?university_id=&k=5` | Publik; agregasi lokasi kejadian k-anonymity |
+| GET | `/api/incident-categories` | Publik / Read-only; master kategori pelaporan kasus |
 | GET | `/api/satgas/reports?page=&limit=&search=` | JWT `satgas` atau `super_admin`; filter, pencarian, & paginasi |
-| GET | `/api/satgas/reports/export?year=` | JWT `satgas` atau `super_admin`; unduh CSV kepatuhan Kemendikbudristek |
+| GET | `/api/satgas/reports/export?year=&status=&priority=&category=&search=` | JWT `satgas` atau `super_admin`; unduh CSV kepatuhan Kemendikbudristek sesuai filter aktif |
 | GET | `/api/satgas/reports/{case_code}` | JWT `satgas` atau `super_admin` |
 | POST | `/api/satgas/reports/update-status` | JWT `satgas` atau `super_admin` |
 | POST | `/api/satgas/reports/notes` | JWT `satgas` atau `super_admin` |
@@ -96,6 +97,10 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 | POST | `/api/superadmin/directory` | JWT `super_admin` |
 | PUT | `/api/superadmin/directory/{id}` | JWT `super_admin` |
 | DELETE | `/api/superadmin/directory/{id}` | JWT `super_admin` |
+| GET/POST | `/api/superadmin/directory-categories` | JWT `super_admin`; master kategori direktori |
+| GET/PUT/DELETE | `/api/superadmin/directory-categories/{id}` | JWT `super_admin`; kelola kategori direktori |
+| GET/POST | `/api/superadmin/incident-categories` | JWT `super_admin`; master kategori pelaporan |
+| GET/PUT/DELETE | `/api/superadmin/incident-categories/{id}` | JWT `super_admin`; kelola kategori pelaporan |
 
 | GET/POST | `/api/superadmin/article-categories` | JWT `super_admin`; daftar/buat kategori artikel |
 | GET/PUT/DELETE | `/api/superadmin/article-categories/{name}` | JWT `super_admin`; detail/ubah/hapus kategori artikel |
@@ -115,6 +120,8 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 | POST | `/api/admin/directory` | JWT `admin`; tambah direktori universitas sendiri |
 | PUT | `/api/admin/directory/{id}` | JWT `admin`; ubah direktori universitas sendiri |
 | DELETE | `/api/admin/directory/{id}` | JWT `admin`; hapus direktori universitas sendiri |
+| GET/POST | `/api/admin/directory-categories` | JWT `admin`; kategori direktori global & kampus sendiri |
+| GET/PUT/DELETE | `/api/admin/directory-categories/{id}` | JWT `admin`; kelola kategori direktori kampus sendiri |
 | GET | `/api/admin/locations` | JWT `admin`; lokasi kejadian universitas sendiri |
 | POST | `/api/admin/locations` | JWT `admin`; tambah lokasi kejadian universitas sendiri |
 | PUT | `/api/admin/locations/{id}` | JWT `admin`; ubah lokasi kejadian universitas sendiri |

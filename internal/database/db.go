@@ -45,6 +45,12 @@ var (
 	ErrReportUniversityAlreadySet            = errors.New("universitas laporan sudah ditetapkan")
 	ErrCampusLocationNotFound                = errors.New("lokasi kejadian tidak ditemukan")
 	ErrHelpDirectoryItemNotFound             = errors.New("layanan bantuan tidak ditemukan")
+	ErrHelpDirectoryCategoryExists           = errors.New("kategori direktori bantuan sudah ada")
+	ErrHelpDirectoryCategoryInUse            = errors.New("kategori direktori bantuan masih dipakai oleh layanan bantuan")
+	ErrHelpDirectoryCategoryNotFound         = errors.New("kategori direktori bantuan tidak ditemukan")
+	ErrIncidentCategoryExists                = errors.New("kategori pelaporan sudah ada")
+	ErrIncidentCategoryInUse                 = errors.New("kategori pelaporan masih dipakai oleh laporan kasus")
+	ErrIncidentCategoryNotFound              = errors.New("kategori pelaporan tidak ditemukan")
 	ErrArticleCategoryExists                 = errors.New("kategori artikel sudah ada")
 	ErrArticleCategoryInUse                  = errors.New("kategori artikel masih dipakai")
 )
@@ -62,9 +68,11 @@ type inMemoryFallback struct {
 	Cities        map[string]models.AdministrativeCity
 	Universities  map[string]models.University
 	Applications  map[string]models.UniversityApplication
-	AuditLogs     []models.AuditLog
-	Directory     []models.HelpDirectoryItem
-	Locations     map[string]models.CampusLocation
+	AuditLogs           []models.AuditLog
+	Directory           []models.HelpDirectoryItem
+	DirectoryCategories map[string]models.HelpDirectoryCategory
+	IncidentCategories  map[string]models.IncidentCategory
+	Locations           map[string]models.CampusLocation
 	Articles      map[string]models.Article
 	Categories    map[string]models.ArticleCategory
 	InternalNotes map[string][]models.InternalNote
@@ -83,9 +91,11 @@ func NewStore(cfg *config.Config) (*Store, error) {
 			Cities:        make(map[string]models.AdministrativeCity),
 			Universities:  make(map[string]models.University),
 			Applications:  make(map[string]models.UniversityApplication),
-			AuditLogs:     make([]models.AuditLog, 0),
-			Directory:     make([]models.HelpDirectoryItem, 0),
-			Locations:     make(map[string]models.CampusLocation),
+			AuditLogs:           make([]models.AuditLog, 0),
+			Directory:           make([]models.HelpDirectoryItem, 0),
+			DirectoryCategories: make(map[string]models.HelpDirectoryCategory),
+			IncidentCategories:  make(map[string]models.IncidentCategory),
+			Locations:           make(map[string]models.CampusLocation),
 			Articles:      make(map[string]models.Article),
 			Categories:    make(map[string]models.ArticleCategory),
 			InternalNotes: make(map[string][]models.InternalNote),
@@ -419,6 +429,34 @@ func (s *Store) migrate() error {
 			created_at_iso VARCHAR(50) NOT NULL,
 			status VARCHAR(50) NOT NULL DEFAULT 'pending'
 		);`,
+		`CREATE TABLE IF NOT EXISTS help_directory_categories (
+			id VARCHAR(50) PRIMARY KEY,
+			university_id VARCHAR(50) DEFAULT '',
+			name VARCHAR(100) NOT NULL,
+			created_at_iso VARCHAR(50) NOT NULL
+		);`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_help_dir_cat_univ_name ON help_directory_categories (COALESCE(university_id, ''), LOWER(name));`,
+		`INSERT INTO help_directory_categories (id, university_id, name, created_at_iso) VALUES
+			('cat_default_satgas', '', 'Satgas PPKS', NOW()::text),
+			('cat_default_konselor', '', 'Konselor & Psikolog', NOW()::text),
+			('cat_default_lbh', '', 'Bantuan Hukum (LBH)', NOW()::text),
+			('cat_default_hotline', '', 'Hotline Darurat', NOW()::text),
+			('cat_default_medis', '', 'Layanan Medis', NOW()::text),
+			('cat_default_rumah_aman', '', 'Rumah Aman', NOW()::text)
+		ON CONFLICT DO NOTHING;`,
+		`CREATE TABLE IF NOT EXISTS incident_categories (
+			id VARCHAR(50) PRIMARY KEY,
+			name VARCHAR(100) NOT NULL UNIQUE,
+			description TEXT DEFAULT '',
+			created_at_iso VARCHAR(50) NOT NULL
+		);`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_incident_categories_name_lower ON incident_categories (LOWER(name));`,
+		`INSERT INTO incident_categories (id, name, description, created_at_iso) VALUES
+			('inc_cat_fisik', 'Pelecehan Seksual Fisik', 'Tindakan pelecehan atau kontak fisik seksual tanpa persetujuan.', NOW()::text),
+			('inc_cat_kbgo', 'Kekerasan Berbasis Siber (KBGO)', 'Kekerasan berbasis gender atau pelecehan yang difasilitasi teknologi digital/daring.', NOW()::text),
+			('inc_cat_verbal', 'Pelecehan Verbal di Kampus', 'Komentar bernuansa seksual, lelucon seksis, catcalling, atau ujaran yang merendahkan.', NOW()::text),
+			('inc_cat_intimidasi', 'Pemaksaan / Intimidasi', 'Pemaksaan hubungan, manipulasi kekuasaan, ancaman akademik, atau pemerasan emosional.', NOW()::text)
+		ON CONFLICT DO NOTHING;`,
 	}
 
 	for _, q := range queries {
@@ -498,6 +536,34 @@ func (s *Store) seedInMemory() error {
 		Phone:        "129",
 		IsEmergency:  true,
 	})
+	defaultCategories := []string{"Satgas PPKS", "Konselor & Psikolog", "Bantuan Hukum (LBH)", "Hotline Darurat", "Layanan Medis", "Rumah Aman"}
+	for _, catName := range defaultCategories {
+		catID := security.GenerateID("cat")
+		s.memory.DirectoryCategories[catID] = models.HelpDirectoryCategory{
+			ID:           catID,
+			UniversityID: "",
+			Name:         catName,
+			CreatedAtISO: now,
+		}
+	}
+	defaultIncidentCategories := []struct {
+		Name string
+		Desc string
+	}{
+		{"Pelecehan Seksual Fisik", "Tindakan pelecehan atau kontak fisik seksual tanpa persetujuan."},
+		{"Kekerasan Berbasis Siber (KBGO)", "Kekerasan berbasis gender atau pelecehan yang difasilitasi teknologi digital/daring."},
+		{"Pelecehan Verbal di Kampus", "Komentar bernuansa seksual, lelucon seksis, catcalling, atau ujaran yang merendahkan."},
+		{"Pemaksaan / Intimidasi", "Pemaksaan hubungan, manipulasi kekuasaan, ancaman akademik, atau pemerasan emosional."},
+	}
+	for _, inc := range defaultIncidentCategories {
+		incID := security.GenerateID("inc")
+		s.memory.IncidentCategories[incID] = models.IncidentCategory{
+			ID:           incID,
+			Name:         inc.Name,
+			Description:  inc.Desc,
+			CreatedAtISO: now,
+		}
+	}
 	s.seedArticles()
 	return nil
 }
@@ -2552,6 +2618,439 @@ func (s *Store) DeleteHelpDirectoryItemForUniversity(id, universityID string) er
 	return nil
 }
 
+// ListHelpDirectoryCategories mengembalikan daftar kategori direktori.
+// Jika universityID diisi, mengembalikan kategori global (university_id = '') + kategori kampus tersebut.
+// Jika universityID kosong, mengembalikan seluruh kategori (untuk Super Admin).
+func (s *Store) ListHelpDirectoryCategories(universityID string) ([]models.HelpDirectoryCategory, error) {
+	if s.db == nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		res := make([]models.HelpDirectoryCategory, 0)
+		for _, cat := range s.memory.DirectoryCategories {
+			if universityID != "" {
+				if cat.UniversityID == "" || cat.UniversityID == universityID {
+					res = append(res, cat)
+				}
+			} else {
+				res = append(res, cat)
+			}
+		}
+		sort.Slice(res, func(i, j int) bool {
+			return strings.ToLower(res[i].Name) < strings.ToLower(res[j].Name)
+		})
+		return res, nil
+	}
+
+	var (
+		rows *sql.Rows
+		err  error
+	)
+	if universityID != "" {
+		rows, err = s.db.Query(`SELECT id, COALESCE(university_id, ''), name, created_at_iso
+			FROM help_directory_categories
+			WHERE university_id = '' OR university_id = $1
+			ORDER BY LOWER(name)`, universityID)
+	} else {
+		rows, err = s.db.Query(`SELECT id, COALESCE(university_id, ''), name, created_at_iso
+			FROM help_directory_categories
+			ORDER BY LOWER(name)`)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	res := make([]models.HelpDirectoryCategory, 0)
+	for rows.Next() {
+		var cat models.HelpDirectoryCategory
+		if err := rows.Scan(&cat.ID, &cat.UniversityID, &cat.Name, &cat.CreatedAtISO); err != nil {
+			return nil, err
+		}
+		res = append(res, cat)
+	}
+	return res, rows.Err()
+}
+
+// GetHelpDirectoryCategoryByID mengambil satu kategori berdasarkan ID.
+func (s *Store) GetHelpDirectoryCategoryByID(id string) (*models.HelpDirectoryCategory, error) {
+	if s.db == nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		for _, cat := range s.memory.DirectoryCategories {
+			if cat.ID == id {
+				cp := cat
+				return &cp, nil
+			}
+		}
+		return nil, ErrHelpDirectoryCategoryNotFound
+	}
+
+	var cat models.HelpDirectoryCategory
+	err := s.db.QueryRow(`SELECT id, COALESCE(university_id, ''), name, created_at_iso
+		FROM help_directory_categories WHERE id = $1`, id).
+		Scan(&cat.ID, &cat.UniversityID, &cat.Name, &cat.CreatedAtISO)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrHelpDirectoryCategoryNotFound
+		}
+		return nil, err
+	}
+	return &cat, nil
+}
+
+// CreateHelpDirectoryCategory membuat kategori direktori bantuan baru.
+func (s *Store) CreateHelpDirectoryCategory(cat *models.HelpDirectoryCategory) error {
+	cat.Name = strings.TrimSpace(cat.Name)
+	if cat.ID == "" {
+		cat.ID = security.GenerateID("cat")
+	}
+	if cat.CreatedAtISO == "" {
+		cat.CreatedAtISO = time.Now().UTC().Format(time.RFC3339)
+	}
+
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for _, c := range s.memory.DirectoryCategories {
+			if c.UniversityID == cat.UniversityID && strings.EqualFold(c.Name, cat.Name) {
+				return ErrHelpDirectoryCategoryExists
+			}
+		}
+		s.memory.DirectoryCategories[cat.ID] = *cat
+		return nil
+	}
+
+	_, err := s.db.Exec(`INSERT INTO help_directory_categories (id, university_id, name, created_at_iso)
+		VALUES ($1, $2, $3, $4)`, cat.ID, cat.UniversityID, cat.Name, cat.CreatedAtISO)
+	if err != nil {
+		if isUniqueConstraintError(err, "idx_help_dir_cat_univ_name") || isUniqueConstraintError(err, "help_directory_categories_pkey") {
+			return ErrHelpDirectoryCategoryExists
+		}
+		return err
+	}
+	return nil
+}
+
+// UpdateHelpDirectoryCategory mengubah nama kategori direktori dan memperbarui item direktori yang menggunakannya.
+func (s *Store) UpdateHelpDirectoryCategory(id, newName string, allowedUniversityID string, isSuperAdmin bool) (*models.HelpDirectoryCategory, error) {
+	newName = strings.TrimSpace(newName)
+
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		cat, exists := s.memory.DirectoryCategories[id]
+		if !exists {
+			return nil, ErrHelpDirectoryCategoryNotFound
+		}
+		if !isSuperAdmin && cat.UniversityID != allowedUniversityID {
+			return nil, ErrHelpDirectoryCategoryNotFound
+		}
+		for _, c := range s.memory.DirectoryCategories {
+			if c.ID != id && c.UniversityID == cat.UniversityID && strings.EqualFold(c.Name, newName) {
+				return nil, ErrHelpDirectoryCategoryExists
+			}
+		}
+		oldName := cat.Name
+		cat.Name = newName
+		s.memory.DirectoryCategories[id] = cat
+		// Cascading update ke item direktori
+		for i := range s.memory.Directory {
+			if strings.EqualFold(s.memory.Directory[i].Category, oldName) {
+				if cat.UniversityID == "" || s.memory.Directory[i].UniversityID == cat.UniversityID {
+					s.memory.Directory[i].Category = newName
+				}
+			}
+		}
+		return &cat, nil
+	}
+
+	cat, err := s.GetHelpDirectoryCategoryByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if !isSuperAdmin && cat.UniversityID != allowedUniversityID {
+		return nil, ErrHelpDirectoryCategoryNotFound
+	}
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	_, err = tx.Exec(`UPDATE help_directory_categories SET name = $1 WHERE id = $2`, newName, id)
+	if err != nil {
+		if isUniqueConstraintError(err, "idx_help_dir_cat_univ_name") {
+			return nil, ErrHelpDirectoryCategoryExists
+		}
+		return nil, err
+	}
+
+	// Update items yang memakai kategori ini
+	if cat.UniversityID == "" {
+		_, err = tx.Exec(`UPDATE help_directory SET category = $1 WHERE LOWER(category) = LOWER($2)`, newName, cat.Name)
+	} else {
+		_, err = tx.Exec(`UPDATE help_directory SET category = $1 WHERE LOWER(category) = LOWER($2) AND university_id = $3`, newName, cat.Name, cat.UniversityID)
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+
+	cat.Name = newName
+	return cat, nil
+}
+
+// DeleteHelpDirectoryCategory menghapus kategori direktori jika belum dipakai oleh entri layanan bantuan.
+func (s *Store) DeleteHelpDirectoryCategory(id string, allowedUniversityID string, isSuperAdmin bool) error {
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		cat, exists := s.memory.DirectoryCategories[id]
+		if !exists {
+			return ErrHelpDirectoryCategoryNotFound
+		}
+		if !isSuperAdmin && cat.UniversityID != allowedUniversityID {
+			return ErrHelpDirectoryCategoryNotFound
+		}
+		// Cek apakah dipakai
+		for _, item := range s.memory.Directory {
+			if strings.EqualFold(item.Category, cat.Name) {
+				if cat.UniversityID == "" || item.UniversityID == cat.UniversityID {
+					return ErrHelpDirectoryCategoryInUse
+				}
+			}
+		}
+		delete(s.memory.DirectoryCategories, id)
+		return nil
+	}
+
+	cat, err := s.GetHelpDirectoryCategoryByID(id)
+	if err != nil {
+		return err
+	}
+	if !isSuperAdmin && cat.UniversityID != allowedUniversityID {
+		return ErrHelpDirectoryCategoryNotFound
+	}
+
+	// Cek apakah sedang digunakan
+	var inUse bool
+	if cat.UniversityID == "" {
+		_ = s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM help_directory WHERE LOWER(category) = LOWER($1))`, cat.Name).Scan(&inUse)
+	} else {
+		_ = s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM help_directory WHERE LOWER(category) = LOWER($1) AND university_id = $2)`, cat.Name, cat.UniversityID).Scan(&inUse)
+	}
+	if inUse {
+		return ErrHelpDirectoryCategoryInUse
+	}
+
+	_, err = s.db.Exec(`DELETE FROM help_directory_categories WHERE id = $1`, id)
+	return err
+}
+
+// ListIncidentCategories mengembalikan seluruh kategori pelaporan kasus.
+func (s *Store) ListIncidentCategories() ([]models.IncidentCategory, error) {
+	if s.db == nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		res := make([]models.IncidentCategory, 0, len(s.memory.IncidentCategories))
+		for _, cat := range s.memory.IncidentCategories {
+			res = append(res, cat)
+		}
+		sort.Slice(res, func(i, j int) bool {
+			return strings.ToLower(res[i].Name) < strings.ToLower(res[j].Name)
+		})
+		return res, nil
+	}
+
+	rows, err := s.db.Query(`SELECT id, name, COALESCE(description, ''), created_at_iso
+		FROM incident_categories ORDER BY LOWER(name)`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	res := make([]models.IncidentCategory, 0)
+	for rows.Next() {
+		var cat models.IncidentCategory
+		if err := rows.Scan(&cat.ID, &cat.Name, &cat.Description, &cat.CreatedAtISO); err != nil {
+			return nil, err
+		}
+		res = append(res, cat)
+	}
+	return res, rows.Err()
+}
+
+// GetIncidentCategoryByID mengambil detail satu kategori pelaporan berdasarkan ID.
+func (s *Store) GetIncidentCategoryByID(id string) (*models.IncidentCategory, error) {
+	if s.db == nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		for _, cat := range s.memory.IncidentCategories {
+			if cat.ID == id {
+				cp := cat
+				return &cp, nil
+			}
+		}
+		return nil, ErrIncidentCategoryNotFound
+	}
+
+	var cat models.IncidentCategory
+	err := s.db.QueryRow(`SELECT id, name, COALESCE(description, ''), created_at_iso
+		FROM incident_categories WHERE id = $1`, id).
+		Scan(&cat.ID, &cat.Name, &cat.Description, &cat.CreatedAtISO)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrIncidentCategoryNotFound
+		}
+		return nil, err
+	}
+	return &cat, nil
+}
+
+// CreateIncidentCategory menambahkan kategori pelaporan baru (Super Admin).
+func (s *Store) CreateIncidentCategory(cat *models.IncidentCategory) error {
+	cat.Name = strings.TrimSpace(cat.Name)
+	cat.Description = strings.TrimSpace(cat.Description)
+	if cat.ID == "" {
+		cat.ID = security.GenerateID("inc")
+	}
+	if cat.CreatedAtISO == "" {
+		cat.CreatedAtISO = time.Now().UTC().Format(time.RFC3339)
+	}
+
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for _, c := range s.memory.IncidentCategories {
+			if strings.EqualFold(c.Name, cat.Name) {
+				return ErrIncidentCategoryExists
+			}
+		}
+		s.memory.IncidentCategories[cat.ID] = *cat
+		return nil
+	}
+
+	_, err := s.db.Exec(`INSERT INTO incident_categories (id, name, description, created_at_iso)
+		VALUES ($1, $2, $3, $4)`, cat.ID, cat.Name, cat.Description, cat.CreatedAtISO)
+	if err != nil {
+		if isUniqueConstraintError(err, "incident_categories_name_key") || isUniqueConstraintError(err, "idx_incident_categories_name_lower") || isUniqueConstraintError(err, "incident_categories_pkey") {
+			return ErrIncidentCategoryExists
+		}
+		return err
+	}
+	return nil
+}
+
+// UpdateIncidentCategory memperbarui nama dan deskripsi kategori pelaporan serta meng-update laporan kasus terkait.
+func (s *Store) UpdateIncidentCategory(id, newName, newDesc string) (*models.IncidentCategory, error) {
+	newName = strings.TrimSpace(newName)
+	newDesc = strings.TrimSpace(newDesc)
+
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		cat, exists := s.memory.IncidentCategories[id]
+		if !exists {
+			return nil, ErrIncidentCategoryNotFound
+		}
+		for _, c := range s.memory.IncidentCategories {
+			if c.ID != id && strings.EqualFold(c.Name, newName) {
+				return nil, ErrIncidentCategoryExists
+			}
+		}
+		oldName := cat.Name
+		cat.Name = newName
+		if newDesc != "" {
+			cat.Description = newDesc
+		}
+		s.memory.IncidentCategories[id] = cat
+		// Cascading update ke laporan
+		for code, report := range s.memory.Reports {
+			if strings.EqualFold(report.IncidentCategory, oldName) {
+				report.IncidentCategory = newName
+				s.memory.Reports[code] = report
+			}
+		}
+		return &cat, nil
+	}
+
+	cat, err := s.GetIncidentCategoryByID(id)
+	if err != nil {
+		return nil, err
+	}
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	if newDesc != "" {
+		_, err = tx.Exec(`UPDATE incident_categories SET name = $1, description = $2 WHERE id = $3`, newName, newDesc, id)
+	} else {
+		_, err = tx.Exec(`UPDATE incident_categories SET name = $1 WHERE id = $2`, newName, id)
+	}
+	if err != nil {
+		if isUniqueConstraintError(err, "incident_categories_name_key") || isUniqueConstraintError(err, "idx_incident_categories_name_lower") {
+			return nil, ErrIncidentCategoryExists
+		}
+		return nil, err
+	}
+
+	// Update laporan yang memakai kategori ini
+	_, err = tx.Exec(`UPDATE reports SET incident_category = $1 WHERE LOWER(incident_category) = LOWER($2)`, newName, cat.Name)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+
+	cat.Name = newName
+	if newDesc != "" {
+		cat.Description = newDesc
+	}
+	return cat, nil
+}
+
+// DeleteIncidentCategory menghapus kategori pelaporan jika belum dipakai oleh laporan apapun.
+func (s *Store) DeleteIncidentCategory(id string) error {
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		cat, exists := s.memory.IncidentCategories[id]
+		if !exists {
+			return ErrIncidentCategoryNotFound
+		}
+		for _, r := range s.memory.Reports {
+			if strings.EqualFold(r.IncidentCategory, cat.Name) {
+				return ErrIncidentCategoryInUse
+			}
+		}
+		delete(s.memory.IncidentCategories, id)
+		return nil
+	}
+
+	cat, err := s.GetIncidentCategoryByID(id)
+	if err != nil {
+		return err
+	}
+
+	var inUse bool
+	_ = s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM reports WHERE LOWER(incident_category) = LOWER($1))`, cat.Name).Scan(&inUse)
+	if inUse {
+		return ErrIncidentCategoryInUse
+	}
+
+	_, err = s.db.Exec(`DELETE FROM incident_categories WHERE id = $1`, id)
+	return err
+}
+
 // GetCampusLocations mengembalikan daftar lokasi kejadian kampus (opsional difilter berdasarkan university_id).
 func (s *Store) GetCampusLocations(universityID string) ([]models.CampusLocation, error) {
 	if s.db == nil {
@@ -2760,7 +3259,8 @@ func (s *Store) DeleteCampusLocationForUniversity(id, universityID string) error
 }
 
 // GetAllReports mengembalikan seluruh laporan untuk Admin Satgas / Super Admin dengan filter opsional
-func (s *Store) GetAllReports(status, priority, category, universityID string) ([]models.Report, error) {
+func (s *Store) GetAllReports(status, priority, category, universityID, search string) ([]models.Report, error) {
+	searchLower := strings.ToLower(strings.TrimSpace(search))
 	if s.db == nil {
 		s.mu.RLock()
 		defer s.mu.RUnlock()
@@ -2777,6 +3277,14 @@ func (s *Store) GetAllReports(status, priority, category, universityID string) (
 			}
 			if category != "" && !strings.EqualFold(r.IncidentCategory, category) {
 				continue
+			}
+			if searchLower != "" {
+				matchesCode := strings.Contains(strings.ToLower(r.CaseCode), searchLower)
+				matchesDesc := strings.Contains(strings.ToLower(r.Description), searchLower)
+				matchesCat := strings.Contains(strings.ToLower(r.IncidentCategory), searchLower)
+				if !matchesCode && !matchesDesc && !matchesCat {
+					continue
+				}
 			}
 			res = append(res, r)
 		}
@@ -2809,6 +3317,11 @@ func (s *Store) GetAllReports(status, priority, category, universityID string) (
 	if category != "" {
 		query += fmt.Sprintf(" AND LOWER(incident_category) = LOWER($%d)", idx)
 		args = append(args, category)
+		idx++
+	}
+	if searchLower != "" {
+		query += fmt.Sprintf(" AND (case_code ILIKE $%d OR description ILIKE $%d OR incident_category ILIKE $%d)", idx, idx, idx)
+		args = append(args, "%"+searchLower+"%")
 		idx++
 	}
 

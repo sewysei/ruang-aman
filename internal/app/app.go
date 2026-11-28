@@ -99,6 +99,7 @@ func New() (*App, error) {
 	mux.HandleFunc("GET /api/articles/{id}", articleHandler.GetArticle)
 	mux.HandleFunc("GET /api/public/education", articleHandler.GetArticles)
 	mux.HandleFunc("GET /api/public/heatmap", publicHandler.GetHeatmap)
+	mux.HandleFunc("GET /api/incident-categories", publicHandler.GetIncidentCategories)
 
 	// Panel Satgas: statistik dan laporan hanya untuk Satgas.
 	mux.HandleFunc("GET /api/satgas/stats",
@@ -160,6 +161,27 @@ func New() (*App, error) {
 		middleware.RequireRole("super_admin")(adminHandler.UpdateDirectoryItem))
 	mux.HandleFunc("DELETE /api/superadmin/directory/{id}",
 		middleware.RequireRole("super_admin")(adminHandler.DeleteDirectoryItem))
+	mux.HandleFunc("GET /api/superadmin/directory-categories",
+		middleware.RequireRole("super_admin")(adminHandler.ListSuperAdminDirectoryCategories))
+	mux.HandleFunc("GET /api/superadmin/directory-categories/{id}",
+		middleware.RequireRole("super_admin")(adminHandler.GetSuperAdminDirectoryCategory))
+	mux.HandleFunc("POST /api/superadmin/directory-categories",
+		middleware.RequireRole("super_admin")(adminHandler.CreateSuperAdminDirectoryCategory))
+	mux.HandleFunc("PUT /api/superadmin/directory-categories/{id}",
+		middleware.RequireRole("super_admin")(adminHandler.UpdateSuperAdminDirectoryCategory))
+	mux.HandleFunc("DELETE /api/superadmin/directory-categories/{id}",
+		middleware.RequireRole("super_admin")(adminHandler.DeleteSuperAdminDirectoryCategory))
+
+	mux.HandleFunc("GET /api/superadmin/incident-categories",
+		middleware.RequireRole("super_admin")(adminHandler.ListIncidentCategories))
+	mux.HandleFunc("GET /api/superadmin/incident-categories/{id}",
+		middleware.RequireRole("super_admin")(adminHandler.GetIncidentCategory))
+	mux.HandleFunc("POST /api/superadmin/incident-categories",
+		middleware.RequireRole("super_admin")(adminHandler.CreateIncidentCategory))
+	mux.HandleFunc("PUT /api/superadmin/incident-categories/{id}",
+		middleware.RequireRole("super_admin")(adminHandler.UpdateIncidentCategory))
+	mux.HandleFunc("DELETE /api/superadmin/incident-categories/{id}",
+		middleware.RequireRole("super_admin")(adminHandler.DeleteIncidentCategory))
 
 	mux.HandleFunc("GET /api/superadmin/article-categories",
 		middleware.RequireRole("super_admin")(articleHandler.ListCategories))
@@ -205,6 +227,16 @@ func New() (*App, error) {
 		middleware.RequireRole("admin")(adminHandler.UpdateUniversityDirectoryItem))
 	mux.HandleFunc("DELETE /api/admin/directory/{id}",
 		middleware.RequireRole("admin")(adminHandler.DeleteUniversityDirectoryItem))
+	mux.HandleFunc("GET /api/admin/directory-categories",
+		middleware.RequireRole("admin")(adminHandler.ListUniversityDirectoryCategories))
+	mux.HandleFunc("GET /api/admin/directory-categories/{id}",
+		middleware.RequireRole("admin")(adminHandler.GetUniversityDirectoryCategory))
+	mux.HandleFunc("POST /api/admin/directory-categories",
+		middleware.RequireRole("admin")(adminHandler.CreateUniversityDirectoryCategory))
+	mux.HandleFunc("PUT /api/admin/directory-categories/{id}",
+		middleware.RequireRole("admin")(adminHandler.UpdateUniversityDirectoryCategory))
+	mux.HandleFunc("DELETE /api/admin/directory-categories/{id}",
+		middleware.RequireRole("admin")(adminHandler.DeleteUniversityDirectoryCategory))
 	mux.HandleFunc("GET /api/admin/locations",
 		middleware.RequireRole("admin")(locationHandler.GetUniversityLocations))
 	mux.HandleFunc("GET /api/admin/locations/{id}",

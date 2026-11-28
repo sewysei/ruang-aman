@@ -238,8 +238,12 @@ func (h *SatgasHandler) ExportReportsCSV(w http.ResponseWriter, r *http.Request)
 	}
 
 	yearFilter := strings.TrimSpace(r.URL.Query().Get("year"))
+	statusFilter := strings.TrimSpace(r.URL.Query().Get("status"))
+	priorityFilter := strings.TrimSpace(r.URL.Query().Get("priority"))
+	categoryFilter := strings.TrimSpace(r.URL.Query().Get("category"))
+	searchFilter := strings.TrimSpace(r.URL.Query().Get("search"))
 
-	reports, err := h.store.GetAllReports("", "", "", universityID)
+	reports, err := h.store.GetAllReports(statusFilter, priorityFilter, categoryFilter, universityID, searchFilter)
 	if err != nil {
 		http.Error(w, "Gagal memuat data laporan", http.StatusInternalServerError)
 		return

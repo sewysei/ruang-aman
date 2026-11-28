@@ -234,6 +234,20 @@ type HelpDirectoryItem struct {
 	IsEmergency      bool                            `json:"is_emergency"`
 }
 
+type HelpDirectoryCategory struct {
+	ID           string `json:"id"`
+	UniversityID string `json:"university_id"` // Kosong/null untuk kategori global, atau terikat ke university_id tertentu
+	Name         string `json:"name"`
+	CreatedAtISO string `json:"created_at_iso,omitempty"`
+}
+
+type IncidentCategory struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Description  string `json:"description,omitempty"`
+	CreatedAtISO string `json:"created_at_iso,omitempty"`
+}
+
 type ArticleCategory struct {
 	Name string `json:"name"`
 }

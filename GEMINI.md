@@ -85,8 +85,9 @@ Seluruh endpoint berikut telah terdaftar pada router `internal/app/app.go`:
 | GET | `/api/articles/{id}` | Publik |
 | GET | `/api/public/education` | Publik |
 | GET | `/api/public/heatmap?university_id=&k=5` | Publik; agregasi lokasi kejadian k-anonymity |
+| GET | `/api/incident-categories` | Publik / Read-only; daftar kategori pelaporan kasus |
 | GET | `/api/satgas/reports?page=&limit=&search=` | JWT `satgas` atau `super_admin`; filter, pencarian, & paginasi |
-| GET | `/api/satgas/reports/export?year=` | JWT `satgas` atau `super_admin`; ekspor CSV agregat kasus tanpa PII |
+| GET | `/api/satgas/reports/export?year=&status=&priority=&category=&search=` | JWT `satgas` atau `super_admin`; ekspor CSV agregat kasus tanpa PII sesuai filter aktif |
 | GET | `/api/satgas/reports/{case_code}` | JWT `satgas` atau `super_admin` |
 | POST | `/api/satgas/reports/update-status` | JWT `satgas` atau `super_admin`; memicu notifikasi tersamar jika ada email |
 | POST | `/api/satgas/reports/notes` | JWT `satgas` atau `super_admin` |
@@ -111,6 +112,16 @@ Seluruh endpoint berikut telah terdaftar pada router `internal/app/app.go`:
 | POST | `/api/superadmin/directory` | JWT `super_admin` |
 | PUT | `/api/superadmin/directory/{id}` | JWT `super_admin` |
 | DELETE | `/api/superadmin/directory/{id}` | JWT `super_admin` |
+| GET | `/api/superadmin/directory-categories` | JWT `super_admin`; master kategori direktori bantuan |
+| GET | `/api/superadmin/directory-categories/{id}` | JWT `super_admin`; detail kategori direktori |
+| POST | `/api/superadmin/directory-categories` | JWT `super_admin`; tambah kategori direktori (global/univ) |
+| PUT | `/api/superadmin/directory-categories/{id}` | JWT `super_admin`; ubah kategori direktori |
+| DELETE | `/api/superadmin/directory-categories/{id}` | JWT `super_admin`; hapus kategori direktori |
+| GET | `/api/superadmin/incident-categories` | JWT `super_admin`; master kategori pelaporan |
+| GET | `/api/superadmin/incident-categories/{id}` | JWT `super_admin`; detail kategori pelaporan |
+| POST | `/api/superadmin/incident-categories` | JWT `super_admin`; tambah kategori pelaporan |
+| PUT | `/api/superadmin/incident-categories/{id}` | JWT `super_admin`; ubah kategori pelaporan |
+| DELETE | `/api/superadmin/incident-categories/{id}` | JWT `super_admin`; hapus kategori pelaporan |
 
 | POST | `/api/superadmin/articles` | JWT `super_admin` |
 | PUT | `/api/superadmin/articles/{id}` | JWT `super_admin` |
@@ -126,6 +137,11 @@ Seluruh endpoint berikut telah terdaftar pada router `internal/app/app.go`:
 | POST | `/api/admin/directory` | JWT `admin`; direktori universitas sendiri |
 | PUT | `/api/admin/directory/{id}` | JWT `admin`; direktori universitas sendiri |
 | DELETE | `/api/admin/directory/{id}` | JWT `admin`; direktori universitas sendiri |
+| GET | `/api/admin/directory-categories` | JWT `admin`; kategori direktori global + kampus sendiri |
+| GET | `/api/admin/directory-categories/{id}` | JWT `admin`; detail kategori direktori kampus sendiri |
+| POST | `/api/admin/directory-categories` | JWT `admin`; tambah kategori direktori kampus sendiri |
+| PUT | `/api/admin/directory-categories/{id}` | JWT `admin`; ubah kategori direktori kampus sendiri |
+| DELETE | `/api/admin/directory-categories/{id}` | JWT `admin`; hapus kategori direktori kampus sendiri |
 | GET | `/api/admin/locations` | JWT `admin`; lokasi kejadian universitas sendiri |
 | POST | `/api/admin/locations` | JWT `admin`; tambah lokasi kejadian universitas sendiri |
 | PUT | `/api/admin/locations/{id}` | JWT `admin`; ubah lokasi kejadian universitas sendiri |

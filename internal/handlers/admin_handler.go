@@ -1088,3 +1088,412 @@ func (h *AdminHandler) VerifyAuditIntegrity(w http.ResponseWriter, r *http.Reque
 		"message":       "Seluruh rantai audit log valid dan utuh (tamper-proof). Tidak ada baris yang terputus atau dimodifikasi.",
 	})
 }
+
+func readDirectoryCategoryName(r *http.Request) (string, error) {
+	var input struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1024)).Decode(&input); err != nil {
+		return "", err
+	}
+	name := strings.TrimSpace(input.Name)
+	if name == "" || len([]rune(name)) > 100 || strings.ContainsAny(name, "/?#") {
+		return "", errors.New("invalid category name")
+	}
+	return name, nil
+}
+
+// --- Super Admin Directory Category Endpoints ---
+
+// ListSuperAdminDirectoryCategories mengembalikan semua kategori direktori (global + seluruh universitas).
+// Query param ?university_id= dapat digunakan untuk memfilter.
+func (h *AdminHandler) ListSuperAdminDirectoryCategories(w http.ResponseWriter, r *http.Request) {
+	universityID := strings.TrimSpace(r.URL.Query().Get("university_id"))
+	categories, err := h.store.ListHelpDirectoryCategories(universityID)
+	if err != nil {
+		writeDirectoryError(w, http.StatusInternalServerError, "Daftar kategori direktori belum dapat dimuat. Silakan coba kembali.")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": categories})
+}
+
+// GetSuperAdminDirectoryCategory mengambil satu kategori direktori berdasarkan ID.
+func (h *AdminHandler) GetSuperAdminDirectoryCategory(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.PathValue("id"))
+	cat, err := h.store.GetHelpDirectoryCategoryByID(id)
+	if err != nil {
+		writeDirectoryError(w, http.StatusNotFound, "Kategori direktori bantuan tidak ditemukan.")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": cat})
+}
+
+// CreateSuperAdminDirectoryCategory membuat kategori direktori bantuan (dapat ditentukan university_id-nya atau dibiarkan kosong untuk global).
+func (h *AdminHandler) CreateSuperAdminDirectoryCategory(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Name         string `json:"name"`
+		UniversityID string `json:"university_id"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1024)).Decode(&input); err != nil {
+		writeDirectoryError(w, http.StatusBadRequest, "Data kategori belum dapat dibaca. Silakan periksa kembali.")
+		return
+	}
+	name := strings.TrimSpace(input.Name)
+	if name == "" || len([]rune(name)) > 100 || strings.ContainsAny(name, "/?#") {
+		writeDirectoryError(w, http.StatusBadRequest, "Nama kategori perlu diisi (maksimal 100 karakter, tanpa /, ? atau #).")
+		return
+	}
+	univID := strings.TrimSpace(input.UniversityID)
+	if univID != "" {
+		if _, err := h.store.GetUniversityByID(univID, false); err != nil {
+			writeDirectoryError(w, http.StatusNotFound, "Universitas yang dipilih tidak ditemukan.")
+			return
+		}
+	}
+
+	cat := &models.HelpDirectoryCategory{
+		Name:         name,
+		UniversityID: univID,
+	}
+	if err := h.store.CreateHelpDirectoryCategory(cat); err != nil {
+		if errors.Is(err, database.ErrHelpDirectoryCategoryExists) {
+			writeDirectoryError(w, http.StatusConflict, "Kategori direktori dengan nama tersebut sudah tersedia.")
+			return
+		}
+		writeDirectoryError(w, http.StatusInternalServerError, "Kategori direktori belum dapat disimpan. Silakan coba kembali.")
+		return
+	}
+
+	claims := middleware.GetClaims(r)
+	if claims != nil {
+		h.store.AppendAuditLog(claims.UserID, claims.DisplayName, claims.Role, "CREATE_DIRECTORY_CATEGORY", "", "Menambahkan kategori direktori: "+name)
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": cat})
+}
+
+// UpdateSuperAdminDirectoryCategory mengubah nama kategori direktori.
+func (h *AdminHandler) UpdateSuperAdminDirectoryCategory(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.PathValue("id"))
+	name, err := readDirectoryCategoryName(r)
+	if err != nil {
+		writeDirectoryError(w, http.StatusBadRequest, "Nama kategori perlu diisi (maksimal 100 karakter, tanpa /, ? atau #).")
+		return
+	}
+
+	cat, err := h.store.UpdateHelpDirectoryCategory(id, name, "", true)
+	if err != nil {
+		switch {
+		case errors.Is(err, database.ErrHelpDirectoryCategoryNotFound):
+			writeDirectoryError(w, http.StatusNotFound, "Kategori direktori bantuan tidak ditemukan.")
+		case errors.Is(err, database.ErrHelpDirectoryCategoryExists):
+			writeDirectoryError(w, http.StatusConflict, "Kategori direktori dengan nama tersebut sudah tersedia.")
+		default:
+			writeDirectoryError(w, http.StatusInternalServerError, "Kategori direktori belum dapat diperbarui. Silakan coba kembali.")
+		}
+		return
+	}
+
+	claims := middleware.GetClaims(r)
+	if claims != nil {
+		h.store.AppendAuditLog(claims.UserID, claims.DisplayName, claims.Role, "UPDATE_DIRECTORY_CATEGORY", "", "Memperbarui kategori direktori menjadi: "+name)
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": cat})
+}
+
+// DeleteSuperAdminDirectoryCategory menghapus kategori direktori jika belum dipakai oleh layanan direktori.
+func (h *AdminHandler) DeleteSuperAdminDirectoryCategory(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.PathValue("id"))
+	if err := h.store.DeleteHelpDirectoryCategory(id, "", true); err != nil {
+		switch {
+		case errors.Is(err, database.ErrHelpDirectoryCategoryNotFound):
+			writeDirectoryError(w, http.StatusNotFound, "Kategori direktori bantuan tidak ditemukan.")
+		case errors.Is(err, database.ErrHelpDirectoryCategoryInUse):
+			writeDirectoryError(w, http.StatusConflict, "Kategori masih digunakan oleh layanan bantuan. Pindahkan atau ubah layanan bantuan terlebih dahulu.")
+		default:
+			writeDirectoryError(w, http.StatusInternalServerError, "Kategori direktori belum dapat dihapus. Silakan coba kembali.")
+		}
+		return
+	}
+
+	claims := middleware.GetClaims(r)
+	if claims != nil {
+		h.store.AppendAuditLog(claims.UserID, claims.DisplayName, claims.Role, "DELETE_DIRECTORY_CATEGORY", "", "Menghapus kategori direktori ID: "+id)
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "message": "Kategori direktori bantuan berhasil dihapus."})
+}
+
+// --- Super Admin Incident Category (Kategori Pelaporan Kasus) Endpoints ---
+
+func writeIncidentCategoryError(w http.ResponseWriter, status int, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"success": false,
+		"message": message,
+	})
+}
+
+// ListIncidentCategories mengembalikan seluruh kategori pelaporan (Super Admin).
+func (h *AdminHandler) ListIncidentCategories(w http.ResponseWriter, r *http.Request) {
+	categories, err := h.store.ListIncidentCategories()
+	if err != nil {
+		writeIncidentCategoryError(w, http.StatusInternalServerError, "Daftar kategori pelaporan belum dapat dimuat. Silakan coba kembali.")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": categories})
+}
+
+// GetIncidentCategory mengambil detail satu kategori pelaporan berdasarkan ID.
+func (h *AdminHandler) GetIncidentCategory(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.PathValue("id"))
+	cat, err := h.store.GetIncidentCategoryByID(id)
+	if err != nil {
+		writeIncidentCategoryError(w, http.StatusNotFound, "Kategori pelaporan tidak ditemukan.")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": cat})
+}
+
+// CreateIncidentCategory membuat kategori pelaporan baru (Super Admin).
+func (h *AdminHandler) CreateIncidentCategory(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Name        string `json:"name"`
+		Description string `json:"description"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 2048)).Decode(&input); err != nil {
+		writeIncidentCategoryError(w, http.StatusBadRequest, "Data kategori pelaporan belum dapat dibaca. Silakan periksa kembali.")
+		return
+	}
+	name := strings.TrimSpace(input.Name)
+	if name == "" || len([]rune(name)) > 100 || strings.ContainsAny(name, "/?#") {
+		writeIncidentCategoryError(w, http.StatusBadRequest, "Nama kategori pelaporan perlu diisi (maksimal 100 karakter, tanpa /, ? atau #).")
+		return
+	}
+
+	cat := &models.IncidentCategory{
+		Name:        name,
+		Description: strings.TrimSpace(input.Description),
+	}
+	if err := h.store.CreateIncidentCategory(cat); err != nil {
+		if errors.Is(err, database.ErrIncidentCategoryExists) {
+			writeIncidentCategoryError(w, http.StatusConflict, "Kategori pelaporan dengan nama tersebut sudah tersedia.")
+			return
+		}
+		writeIncidentCategoryError(w, http.StatusInternalServerError, "Kategori pelaporan belum dapat disimpan. Silakan coba kembali.")
+		return
+	}
+
+	claims := middleware.GetClaims(r)
+	if claims != nil {
+		h.store.AppendAuditLog(claims.UserID, claims.DisplayName, claims.Role, "CREATE_INCIDENT_CATEGORY", "", "Menambahkan kategori pelaporan: "+name)
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": cat})
+}
+
+// UpdateIncidentCategory mengubah nama dan deskripsi kategori pelaporan (Super Admin).
+func (h *AdminHandler) UpdateIncidentCategory(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.PathValue("id"))
+	var input struct {
+		Name        string `json:"name"`
+		Description string `json:"description"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 2048)).Decode(&input); err != nil {
+		writeIncidentCategoryError(w, http.StatusBadRequest, "Data kategori pelaporan belum dapat dibaca. Silakan periksa kembali.")
+		return
+	}
+	name := strings.TrimSpace(input.Name)
+	if name == "" || len([]rune(name)) > 100 || strings.ContainsAny(name, "/?#") {
+		writeIncidentCategoryError(w, http.StatusBadRequest, "Nama kategori pelaporan perlu diisi (maksimal 100 karakter, tanpa /, ? atau #).")
+		return
+	}
+
+	cat, err := h.store.UpdateIncidentCategory(id, name, strings.TrimSpace(input.Description))
+	if err != nil {
+		switch {
+		case errors.Is(err, database.ErrIncidentCategoryNotFound):
+			writeIncidentCategoryError(w, http.StatusNotFound, "Kategori pelaporan tidak ditemukan.")
+		case errors.Is(err, database.ErrIncidentCategoryExists):
+			writeIncidentCategoryError(w, http.StatusConflict, "Kategori pelaporan dengan nama tersebut sudah tersedia.")
+		default:
+			writeIncidentCategoryError(w, http.StatusInternalServerError, "Kategori pelaporan belum dapat diperbarui. Silakan coba kembali.")
+		}
+		return
+	}
+
+	claims := middleware.GetClaims(r)
+	if claims != nil {
+		h.store.AppendAuditLog(claims.UserID, claims.DisplayName, claims.Role, "UPDATE_INCIDENT_CATEGORY", "", "Memperbarui kategori pelaporan menjadi: "+name)
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": cat})
+}
+
+// DeleteIncidentCategory menghapus kategori pelaporan jika belum dipakai oleh laporan apapun (Super Admin).
+func (h *AdminHandler) DeleteIncidentCategory(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.PathValue("id"))
+	if err := h.store.DeleteIncidentCategory(id); err != nil {
+		switch {
+		case errors.Is(err, database.ErrIncidentCategoryNotFound):
+			writeIncidentCategoryError(w, http.StatusNotFound, "Kategori pelaporan tidak ditemukan.")
+		case errors.Is(err, database.ErrIncidentCategoryInUse):
+			writeIncidentCategoryError(w, http.StatusConflict, "Kategori pelaporan masih digunakan oleh laporan kasus. Tidak dapat dihapus.")
+		default:
+			writeIncidentCategoryError(w, http.StatusInternalServerError, "Kategori pelaporan belum dapat dihapus. Silakan coba kembali.")
+		}
+		return
+	}
+
+	claims := middleware.GetClaims(r)
+	if claims != nil {
+		h.store.AppendAuditLog(claims.UserID, claims.DisplayName, claims.Role, "DELETE_INCIDENT_CATEGORY", "", "Menghapus kategori pelaporan ID: "+id)
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "message": "Kategori pelaporan berhasil dihapus."})
+}
+
+// --- Admin Universitas Directory Category Endpoints ---
+
+// ListUniversityDirectoryCategories mengembalikan kategori global + kategori milik universitas admin.
+func (h *AdminHandler) ListUniversityDirectoryCategories(w http.ResponseWriter, r *http.Request) {
+	admin, ok := h.requireUniversityAdmin(w, r)
+	if !ok {
+		return
+	}
+	categories, err := h.store.ListHelpDirectoryCategories(admin.UniversityID)
+	if err != nil {
+		writeDirectoryError(w, http.StatusInternalServerError, "Daftar kategori direktori belum dapat dimuat. Silakan coba kembali.")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": categories})
+}
+
+// GetUniversityDirectoryCategory mengambil satu kategori milik universitas admin atau kategori global.
+func (h *AdminHandler) GetUniversityDirectoryCategory(w http.ResponseWriter, r *http.Request) {
+	admin, ok := h.requireUniversityAdmin(w, r)
+	if !ok {
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	cat, err := h.store.GetHelpDirectoryCategoryByID(id)
+	if err != nil || (cat.UniversityID != "" && cat.UniversityID != admin.UniversityID) {
+		writeDirectoryError(w, http.StatusNotFound, "Kategori direktori bantuan tidak ditemukan.")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": cat})
+}
+
+// CreateUniversityDirectoryCategory membuat kategori baru khusus universitas admin.
+func (h *AdminHandler) CreateUniversityDirectoryCategory(w http.ResponseWriter, r *http.Request) {
+	admin, ok := h.requireUniversityAdmin(w, r)
+	if !ok {
+		return
+	}
+	name, err := readDirectoryCategoryName(r)
+	if err != nil {
+		writeDirectoryError(w, http.StatusBadRequest, "Nama kategori perlu diisi (maksimal 100 karakter, tanpa /, ? atau #).")
+		return
+	}
+
+	cat := &models.HelpDirectoryCategory{
+		Name:         name,
+		UniversityID: admin.UniversityID,
+	}
+	if err := h.store.CreateHelpDirectoryCategory(cat); err != nil {
+		if errors.Is(err, database.ErrHelpDirectoryCategoryExists) {
+			writeDirectoryError(w, http.StatusConflict, "Kategori direktori dengan nama tersebut sudah tersedia di kampus Anda.")
+			return
+		}
+		writeDirectoryError(w, http.StatusInternalServerError, "Kategori direktori belum dapat disimpan. Silakan coba kembali.")
+		return
+	}
+
+	claims := middleware.GetClaims(r)
+	if claims != nil {
+		h.store.AppendAuditLog(claims.UserID, claims.DisplayName, claims.Role, "CREATE_DIRECTORY_CATEGORY", "", "Menambahkan kategori direktori di kampus: "+name)
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": cat})
+}
+
+// UpdateUniversityDirectoryCategory mengubah kategori direktori milik universitas admin.
+func (h *AdminHandler) UpdateUniversityDirectoryCategory(w http.ResponseWriter, r *http.Request) {
+	admin, ok := h.requireUniversityAdmin(w, r)
+	if !ok {
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	name, err := readDirectoryCategoryName(r)
+	if err != nil {
+		writeDirectoryError(w, http.StatusBadRequest, "Nama kategori perlu diisi (maksimal 100 karakter, tanpa /, ? atau #).")
+		return
+	}
+
+	cat, err := h.store.UpdateHelpDirectoryCategory(id, name, admin.UniversityID, false)
+	if err != nil {
+		switch {
+		case errors.Is(err, database.ErrHelpDirectoryCategoryNotFound):
+			writeDirectoryError(w, http.StatusNotFound, "Kategori direktori bantuan tidak ditemukan atau tidak dapat diubah.")
+		case errors.Is(err, database.ErrHelpDirectoryCategoryExists):
+			writeDirectoryError(w, http.StatusConflict, "Kategori direktori dengan nama tersebut sudah tersedia di kampus Anda.")
+		default:
+			writeDirectoryError(w, http.StatusInternalServerError, "Kategori direktori belum dapat diperbarui. Silakan coba kembali.")
+		}
+		return
+	}
+
+	claims := middleware.GetClaims(r)
+	if claims != nil {
+		h.store.AppendAuditLog(claims.UserID, claims.DisplayName, claims.Role, "UPDATE_DIRECTORY_CATEGORY", "", "Memperbarui kategori direktori kampus menjadi: "+name)
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": cat})
+}
+
+// DeleteUniversityDirectoryCategory menghapus kategori direktori milik universitas admin.
+func (h *AdminHandler) DeleteUniversityDirectoryCategory(w http.ResponseWriter, r *http.Request) {
+	admin, ok := h.requireUniversityAdmin(w, r)
+	if !ok {
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	if err := h.store.DeleteHelpDirectoryCategory(id, admin.UniversityID, false); err != nil {
+		switch {
+		case errors.Is(err, database.ErrHelpDirectoryCategoryNotFound):
+			writeDirectoryError(w, http.StatusNotFound, "Kategori direktori bantuan tidak ditemukan atau tidak dapat dihapus.")
+		case errors.Is(err, database.ErrHelpDirectoryCategoryInUse):
+			writeDirectoryError(w, http.StatusConflict, "Kategori masih digunakan oleh layanan bantuan. Pindahkan atau ubah layanan bantuan terlebih dahulu.")
+		default:
+			writeDirectoryError(w, http.StatusInternalServerError, "Kategori direktori belum dapat dihapus. Silakan coba kembali.")
+		}
+		return
+	}
+
+	claims := middleware.GetClaims(r)
+	if claims != nil {
+		h.store.AppendAuditLog(claims.UserID, claims.DisplayName, claims.Role, "DELETE_DIRECTORY_CATEGORY", "", "Menghapus kategori direktori kampus ID: "+id)
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "message": "Kategori direktori bantuan berhasil dihapus."})
+}

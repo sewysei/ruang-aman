@@ -590,3 +590,90 @@ func TestChatSSEStreamingAndOrphanFilesCleanup(t *testing.T) {
 		t.Fatalf("Ekspektasi 200 OK untuk purge vault cron via X-Cron-Secret, didapat: %d", cronRec.Code)
 	}
 }
+
+func TestExportReportsCSVWithFilters(t *testing.T) {
+	appInstance, err := app.New()
+	if err != nil {
+		t.Fatalf("Gagal inisialisasi app: %v", err)
+	}
+
+	uniID := "uni-export-test"
+	appInstance.Store.CreateUniversity(&models.University{
+		ID:   uniID,
+		Name: "Universitas Export CSV Test",
+	})
+
+	satgasUser := &models.User{
+		ID:           "satgas-csv-user",
+		Username:     "satgas_csv",
+		DisplayName:  "Satgas CSV",
+		Role:         models.RoleSatgas,
+		UniversityID: uniID,
+		IsActive:     true,
+	}
+	appInstance.Store.CreateUser(satgasUser)
+	token, _ := security.GenerateJWT(satgasUser.ID, satgasUser.Username, satgasUser.DisplayName, satgasUser.Role, appInstance.Config.JWTSecret, time.Hour)
+
+	// Buat 2 laporan dengan status dan priority berbeda
+	r1 := &models.Report{
+		ID:               "rep-csv-1",
+		CaseCode:         "RA-CSV-0001",
+		UniversityID:     uniID,
+		IncidentCategory: "KBGO",
+		PriorityLevel:    "Tinggi",
+		Status:           "Ditinjau",
+		Description:      "Kasus KBGO prioritas tinggi",
+		CreatedAtISO:     "2026-10-21T13:08:00Z",
+		UpdatedAtISO:     "2026-10-21T13:08:00Z",
+	}
+	r2 := &models.Report{
+		ID:               "rep-csv-2",
+		CaseCode:         "RA-CSV-0002",
+		UniversityID:     uniID,
+		IncidentCategory: "Pelecehan Seksual Fisik",
+		PriorityLevel:    "Sedang",
+		Status:           "Diterima",
+		Description:      "Kasus fisik prioritas sedang",
+		CreatedAtISO:     "2026-10-22T10:00:00Z",
+		UpdatedAtISO:     "2026-10-22T10:00:00Z",
+	}
+	appInstance.Store.CreateReport(r1)
+	appInstance.Store.CreateReport(r2)
+
+	// 1. Export dengan filter priority=Tinggi
+	req := httptest.NewRequest(http.MethodGet, "/api/satgas/reports/export?priority=Tinggi", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+	appInstance.Handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("Ekspektasi 200 OK untuk ekspor CSV, didapat: %d", rec.Code)
+	}
+	csvBody := rec.Body.String()
+	if !strings.Contains(csvBody, "RA-CSV-0001") {
+		t.Fatalf("Ekspektasi CSV memuat RA-CSV-0001 (priority Tinggi), didapat:\n%s", csvBody)
+	}
+	if strings.Contains(csvBody, "RA-CSV-0002") {
+		t.Fatalf("Ekspektasi CSV TIDAK memuat RA-CSV-0002 (priority Sedang), didapat:\n%s", csvBody)
+	}
+
+	// 2. Export dengan filter category=KBGO
+	reqCat := httptest.NewRequest(http.MethodGet, "/api/satgas/reports/export?category=KBGO", nil)
+	reqCat.Header.Set("Authorization", "Bearer "+token)
+	recCat := httptest.NewRecorder()
+	appInstance.Handler.ServeHTTP(recCat, reqCat)
+
+	if !strings.Contains(recCat.Body.String(), "RA-CSV-0001") || strings.Contains(recCat.Body.String(), "RA-CSV-0002") {
+		t.Fatalf("Ekspektasi filter category=KBGO hanya memuat RA-CSV-0001")
+	}
+
+	// 3. Export dengan filter search
+	reqSearch := httptest.NewRequest(http.MethodGet, "/api/satgas/reports/export?search=fisik", nil)
+	reqSearch.Header.Set("Authorization", "Bearer "+token)
+	recSearch := httptest.NewRecorder()
+	appInstance.Handler.ServeHTTP(recSearch, reqSearch)
+
+	if strings.Contains(recSearch.Body.String(), "RA-CSV-0001") || !strings.Contains(recSearch.Body.String(), "RA-CSV-0002") {
+		t.Fatalf("Ekspektasi filter search=fisik hanya memuat RA-CSV-0002")
+	}
+}

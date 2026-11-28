@@ -46,7 +46,7 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 | Edukasi Publik | `GET /api/public/education?category=` | Selesai | Mengembalikan daftar artikel edukasi. |
 | Peta Panas | `GET /api/public/heatmap?university_id=&k=5` | Diperbarui | Peta panas dihitung per titik lokasi kejadian kampus pilihan pelapor; filter `university_id` opsional; hanya area memenuhi ambang k-anonymity ditampilkan. |
 | Satgas - Daftar | `GET /api/satgas/reports?page=&limit=&search=` | Diperbarui | JWT `satgas` atau `super_admin`; paginasi (`total_items`, `total_pages`), filter, & pencarian kata kunci. |
-| Satgas - Ekspor CSV | `GET /api/satgas/reports/export?year=` | Baru | JWT `satgas` atau `super_admin`; unduh rekapitulasi kepatuhan Kemendikbudristek tanpa PII. |
+| Satgas - Ekspor CSV | `GET /api/satgas/reports/export?year=&status=&priority=&category=&search=` | Diperbarui | JWT `satgas` atau `super_admin`; unduh rekapitulasi kepatuhan Kemendikbudristek tanpa PII sesuai filter aktif. |
 | Satgas - Detail | `GET /api/satgas/reports/{case_code}` | Selesai | JWT `satgas` atau `super_admin`. |
 | Satgas - Status | `POST /api/satgas/reports/update-status` | Diperbarui | Perbarui status dan catatan publik; kirim notifikasi tersamar jika pelapor memiliki email. |
 | Satgas - Catatan | `POST /api/satgas/reports/notes` | Selesai | Catatan internal rahasia. |
@@ -70,9 +70,12 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 | Admin Universitas - Ubah Satgas | `PUT /api/admin/satgas/{id}` | Selesai | JWT `admin`; hanya akun Satgas di universitas admin. |
 | Admin Universitas - Aktif/nonaktif Satgas | `POST /api/admin/satgas/{id}/toggle` | Selesai | JWT `admin`; menonaktifkan akun mempertahankan riwayat penanganan. |
 | Admin Universitas - Kelola Direktori | `GET/POST /api/admin/directory`, `GET/PUT/DELETE /api/admin/directory/{id}` | Selesai | JWT `admin`; hanya direktori universitas pada JWT. |
+| Admin Universitas - Kategori Direktori | `GET/POST /api/admin/directory-categories`, `GET/PUT/DELETE /api/admin/directory-categories/{id}` | Baru | JWT `admin`; CRUD kategori bantuan kampus sendiri + melihat kategori global. |
 | Admin Universitas - Kelola Lokasi Kejadian | `GET/POST /api/admin/locations`, `PUT/DELETE /api/admin/locations/{id}` | Baru | JWT `admin`; CRUD lokasi kejadian kampus untuk universitasnya sendiri. |
 | Super Admin - Lihat Direktori | `GET /api/superadmin/directory?university_id=`, `GET /api/superadmin/directory/{id}` | Selesai | JWT `super_admin`; filter universitas opsional atau ambil detail item berdasarkan ID. |
 | Super Admin - Kelola Direktori | `POST /api/superadmin/directory`, `PUT/DELETE /api/superadmin/directory/{id}` | Selesai | JWT `super_admin`; dapat mengelola direktori semua universitas. |
+| Super Admin - Kategori Direktori | `GET/POST /api/superadmin/directory-categories`, `GET/PUT/DELETE /api/superadmin/directory-categories/{id}` | Baru | JWT `super_admin`; CRUD master kategori direktori bantuan (global maupun per univ). |
+| Super Admin - Kategori Pelaporan Kasus | `GET/POST /api/superadmin/incident-categories`, `GET/PUT/DELETE /api/superadmin/incident-categories/{id}` | Baru | JWT `super_admin`; CRUD master kategori pelaporan (read-only publik di `GET /api/incident-categories`). |
 | Super Admin - Detail Lokasi Universitas | `GET /api/superadmin/universities/{id}` | Diperbarui | JWT `super_admin`; profil universitas, admin terafiliasi, dan lokasi kejadian yang dikelola admin universitas. Tidak ada CRUD lokasi langsung oleh Super Admin. |
 | Super Admin - Kategori Artikel | `GET/POST /api/superadmin/article-categories`, `GET/PUT/DELETE /api/superadmin/article-categories/{name}` | Baru | JWT `super_admin`; kategori unik tanpa beda huruf besar/kecil, rename memperbarui artikel, kategori terpakai tidak bisa dihapus. |
 | Super Admin - Detail Artikel | `GET /api/superadmin/articles/{id}` | Baru | JWT `super_admin`; detail artikel berdasarkan ID. |
