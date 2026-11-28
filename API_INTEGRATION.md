@@ -56,6 +56,7 @@ Content-Type: application/json
 | GET | `/api/articles/{id}` | Publik |
 | GET | `/api/public/education?category=` | Publik |
 | GET | `/api/public/heatmap?university_id=&k=5` | Publik; agregasi per lokasi kejadian k-anonymity |
+| GET | `/api/satgas/stats` | JWT `satgas`; statistik universitas afiliasi tanpa `total_satgas_users` |
 | GET | `/api/satgas/reports?page=&limit=&search=` | JWT `satgas` atau `super_admin`; filter, pencarian, & metadata paginasi |
 | GET | `/api/satgas/reports/export?year=` | JWT `satgas` atau `super_admin`; unduh CSV agregat kasus tanpa PII |
 | GET | `/api/satgas/reports/{case_code}` | JWT `satgas` atau `super_admin` |
@@ -67,7 +68,7 @@ Content-Type: application/json
 | GET | `/api/superadmin/users/{university_id}` | JWT `super_admin`; pengguna berdasarkan universitas |
 | POST | `/api/superadmin/users` | JWT `super_admin` |
 | POST | `/api/superadmin/users/toggle` | JWT `super_admin` |
-| GET | `/api/superadmin/stats` | JWT `super_admin` |
+| GET | `/api/superadmin/stats` | JWT `super_admin`; global dan statistik per universitas |
 | GET | `/api/superadmin/universities` | JWT `super_admin` |
 | GET | `/api/superadmin/universities/{id}` | JWT `super_admin`; detail profil, admin, dan lokasi universitas |
 | POST | `/api/superadmin/universities` | JWT `super_admin`; `admin_user_id` wajib |
@@ -789,7 +790,30 @@ Titik koordinat pada `visible_areas` diberi penyesuaian acak mikro (`lat_offset`
 
 ## Endpoint Satgas
 
-Semua endpoint memerlukan JWT dengan role `satgas` atau `super_admin`. Satgas hanya dapat melihat, membaca, memperbarui, dan memberi catatan pada laporan yang universitasnya sama dengan `university_id` akun Satgas. Super Admin tetap memiliki akses lintas universitas.
+Endpoint statistik memerlukan JWT role `satgas`. Endpoint laporan memerlukan JWT dengan role `satgas` atau `super_admin`. Satgas hanya dapat melihat, membaca, memperbarui, dan memberi catatan pada laporan yang universitasnya sama dengan `university_id` akun Satgas. Super Admin tetap memiliki akses lintas universitas.
+
+### `GET /api/satgas/stats`
+
+Mengembalikan statistik laporan untuk universitas yang terafiliasi dengan akun Satgas. Cakupan universitas ditentukan dari akun/JWT dan tidak dapat diubah melalui query parameter atau request body. Respons endpoint ini tidak menyertakan field `total_satgas_users`.
+
+Contoh respons:
+
+```json
+{
+  "success": true,
+  "university_id": "uni_123",
+  "data": {
+    "total_reports": 2,
+    "status_distribution": {
+      "Diterima": 1,
+      "Selesai": 1
+    },
+    "priority_distribution": {},
+    "category_distribution": {},
+    "immediate_threat_count": 0
+  }
+}
+```
 
 ### `GET /api/satgas/reports`
 
@@ -917,22 +941,46 @@ Response:
 
 ### `GET /api/superadmin/stats`
 
+Membutuhkan JWT role `super_admin`. Response mempertahankan statistik global dan menambahkan `per_university`, sehingga Super Admin dapat melihat statistik setiap universitas, termasuk universitas nonaktif.
+
 ```json
 {
   "success": true,
   "data": {
-    "total_reports": 10,
+    "total_reports": 20,
     "status_distribution": {
-      "Diterima": 4
+      "Diterima": 5,
+      "Ditinjau": 5,
+      "Dalam Pendampingan": 5,
+      "Selesai": 5
     },
-    "priority_distribution": {
-      "Sedang": 5
-    },
-    "category_distribution": {
-      "Pelecehan Fisik": 3
-    },
-    "immediate_threat_count": 2,
-    "total_satgas_users": 3
+    "priority_distribution": {},
+    "category_distribution": {},
+    "immediate_threat_count": 5,
+    "total_satgas_users": 20,
+    "per_university": [
+      {
+        "university_id": "uni_123",
+        "university": {
+          "id": "uni_123",
+          "name": "Universitas Contoh",
+          "is_active": true,
+          "city": "Kota Contoh",
+          "province": "Jawa Barat"
+        },
+        "stats": {
+          "total_reports": 2,
+          "status_distribution": {
+            "Diterima": 1,
+            "Ditinjau": 1
+          },
+          "priority_distribution": {},
+          "category_distribution": {},
+          "immediate_threat_count": 0,
+          "total_satgas_users": 2
+        }
+      }
+    ]
   }
 }
 ```

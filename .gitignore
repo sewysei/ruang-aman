@@ -41,6 +41,8 @@ build/
 .npm/
 .eslintcache
 .turbo/
+scratch_seed.go
+DUMMY_DATA.md
 
 # ==========================================
 # File Log & Debugging

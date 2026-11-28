@@ -100,7 +100,10 @@ func New() (*App, error) {
 	mux.HandleFunc("GET /api/public/education", articleHandler.GetArticles)
 	mux.HandleFunc("GET /api/public/heatmap", publicHandler.GetHeatmap)
 
-	// Panel Satgas: hanya dapat diakses oleh Satgas atau Super Admin.
+	// Panel Satgas: statistik dan laporan hanya untuk Satgas.
+	mux.HandleFunc("GET /api/satgas/stats",
+		middleware.RequireRole("satgas")(satgasHandler.GetStats))
+	// Panel laporan Satgas dapat diakses Satgas atau Super Admin.
 	mux.HandleFunc("GET /api/satgas/reports",
 		middleware.RequireRole("satgas", "super_admin")(satgasHandler.GetReports))
 	mux.HandleFunc("GET /api/satgas/reports/export",

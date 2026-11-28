@@ -277,15 +277,50 @@ func (h *AdminHandler) ToggleUser(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "is_active": isActive})
 }
 
-// GetStats mengambil statistik global untuk Super Admin.
+// GetStats mengambil statistik global dan statistik per universitas untuk Super Admin.
 func (h *AdminHandler) GetStats(w http.ResponseWriter, r *http.Request) {
-	stats, err := h.store.GetAdminStats()
+	globalStats, err := h.store.GetAdminStats()
 	if err != nil {
 		writeAdminError(w, http.StatusInternalServerError, "Statistik belum dapat dimuat. Silakan coba kembali.")
 		return
 	}
+	universities, err := h.store.ListUniversities(false)
+	if err != nil {
+		writeAdminError(w, http.StatusInternalServerError, "Daftar universitas untuk statistik belum dapat dimuat. Silakan coba kembali.")
+		return
+	}
+
+	perUniversity := make([]map[string]interface{}, 0, len(universities))
+	for _, university := range universities {
+		stats, err := h.store.GetUniversityStats(university.ID)
+		if err != nil {
+			writeAdminError(w, http.StatusInternalServerError, "Statistik salah satu universitas belum dapat dimuat. Silakan coba kembali.")
+			return
+		}
+		perUniversity = append(perUniversity, map[string]interface{}{
+			"university_id": university.ID,
+			"university": map[string]interface{}{
+				"id":        university.ID,
+				"name":      university.Name,
+				"is_active": university.IsActive,
+				"city":      university.City,
+				"province":  university.Province,
+			},
+			"stats": stats,
+		})
+	}
+
+	responseData := make(map[string]interface{}, len(globalStats)+1)
+	for key, value := range globalStats {
+		responseData[key] = value
+	}
+	responseData["per_university"] = perUniversity
+
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": stats})
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"success": true,
+		"data":    responseData,
+	})
 }
 
 // GetUniversityStats mengambil statistik yang dibatasi pada universitas admin.

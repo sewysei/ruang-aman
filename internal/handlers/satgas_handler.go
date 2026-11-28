@@ -29,6 +29,38 @@ func NewSatgasHandler(store *database.Store, emailService ...*email.Service) *Sa
 	return h
 }
 
+// GetStats mengambil statistik hanya untuk universitas afiliasi Satgas.
+func (h *SatgasHandler) GetStats(w http.ResponseWriter, r *http.Request) {
+	claims := middleware.GetClaims(r)
+	if claims == nil {
+		http.Error(w, "Silakan login untuk melihat statistik universitas Anda.", http.StatusUnauthorized)
+		return
+	}
+	user, err := h.store.GetUserByID(claims.UserID)
+	if err != nil || !user.IsActive || user.Role != models.RoleSatgas || user.UniversityID == "" {
+		http.Error(w, "Akun Satgas belum terhubung ke universitas aktif.", http.StatusForbidden)
+		return
+	}
+	if _, err := h.store.GetUniversityByID(user.UniversityID, true); err != nil {
+		http.Error(w, "Afiliasi universitas Satgas belum aktif.", http.StatusForbidden)
+		return
+	}
+
+	stats, err := h.store.GetUniversityStats(user.UniversityID)
+	if err != nil {
+		http.Error(w, "Statistik universitas belum dapat dimuat. Silakan coba kembali.", http.StatusInternalServerError)
+		return
+	}
+	delete(stats, "total_satgas_users")
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"success":       true,
+		"university_id": user.UniversityID,
+		"data":          stats,
+	})
+}
+
 func (h *SatgasHandler) accessibleReport(w http.ResponseWriter, r *http.Request, caseCode string) (*models.Report, bool) {
 	report, err := h.store.GetReportByCaseCode(caseCode)
 	if err != nil {
