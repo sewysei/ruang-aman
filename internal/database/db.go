@@ -44,6 +44,7 @@ var (
 	ErrReportNotFound                        = errors.New("laporan tidak ditemukan")
 	ErrReportUniversityAlreadySet            = errors.New("universitas laporan sudah ditetapkan")
 	ErrCampusLocationNotFound                = errors.New("lokasi kejadian tidak ditemukan")
+	ErrHelpDirectoryItemNotFound             = errors.New("layanan bantuan tidak ditemukan")
 	ErrArticleCategoryExists                 = errors.New("kategori artikel sudah ada")
 	ErrArticleCategoryInUse                  = errors.New("kategori artikel masih dipakai")
 )
@@ -2354,6 +2355,42 @@ func (s *Store) getHelpDirectory(universityID, category, city string) ([]models.
 		return nil, err
 	}
 	return res, nil
+}
+
+// GetHelpDirectoryItemByID mengambil satu item direktori bantuan berdasarkan ID.
+func (s *Store) GetHelpDirectoryItemByID(id string) (*models.HelpDirectoryItem, error) {
+	if s.db == nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		for _, item := range s.memory.Directory {
+			if item.ID == id {
+				cp := item
+				return &cp, nil
+			}
+		}
+		return nil, ErrHelpDirectoryItemNotFound
+	}
+
+	var h models.HelpDirectoryItem
+	var universityID, cityUnit, wa, sh, days, startTime, endTime, desc sql.NullString
+	err := s.db.QueryRow(`SELECT id, university_id, name, category, city_or_unit, phone, whatsapp, service_hour, service_days, service_start_time, service_end_time, description, is_emergency
+		FROM help_directory WHERE id = $1`, id).
+		Scan(&h.ID, &universityID, &h.Name, &h.Category, &cityUnit, &h.Phone, &wa, &sh, &days, &startTime, &endTime, &desc, &h.IsEmergency)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrHelpDirectoryItemNotFound
+		}
+		return nil, err
+	}
+	h.UniversityID = universityID.String
+	h.CityOrUnit = cityUnit.String
+	h.Whatsapp = wa.String
+	h.ServiceHour = sh.String
+	h.ServiceDays = days.String
+	h.ServiceStartTime = startTime.String
+	h.ServiceEndTime = endTime.String
+	h.Description = desc.String
+	return &h, nil
 }
 
 func (s *Store) CreateHelpDirectoryItem(item *models.HelpDirectoryItem) error {

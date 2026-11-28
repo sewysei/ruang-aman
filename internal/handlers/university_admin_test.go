@@ -504,3 +504,141 @@ func TestCreateApplicationWithCoordinatesAndRadius(t *testing.T) {
 			uni.Latitude, uni.Longitude, uni.Radius)
 	}
 }
+
+func TestGetDirectoryItemEndpoints(t *testing.T) {
+	cfg := &config.Config{JWTSecret: "directory-item-test-secret"}
+	store, err := database.NewStore(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	universities, err := store.ListUniversities(true)
+	if err != nil || len(universities) == 0 {
+		t.Fatalf("expected seeded university, got %d: %v", len(universities), err)
+	}
+	univ1 := universities[0]
+
+	univ2 := &models.University{Name: "Second Univ For Directory"}
+	if err := store.CreateUniversity(univ2); err != nil {
+		t.Fatal(err)
+	}
+
+	// Buat item direktori untuk univ1
+	item1 := &models.HelpDirectoryItem{
+		UniversityID:     univ1.ID,
+		Name:             "Satgas PPKS Univ 1",
+		Category:         "Satgas PPKS",
+		CityOrUnit:       "Gedung Rektorat Lt. 2",
+		Phone:            "0811111111",
+		Whatsapp:         "0811111111",
+		ServiceHour:      "08:00 - 16:00",
+		ServiceDays:      "Senin - Jumat",
+		ServiceStartTime: "08:00",
+		ServiceEndTime:   "16:00",
+		Description:      "Layanan Satgas Kampus 1",
+		IsEmergency:      true,
+	}
+	if err := store.CreateHelpDirectoryItem(item1); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Super Admin: GET /api/superadmin/directory/{id}
+	superAdmin := &models.User{
+		Username:    "superadmin_dir",
+		DisplayName: "Super Admin",
+		Role:        models.RoleSuperAdmin,
+		IsActive:    true,
+	}
+	if err := store.CreateUser(superAdmin); err != nil {
+		t.Fatal(err)
+	}
+	superToken, err := security.GenerateJWT(superAdmin.ID, superAdmin.Username, superAdmin.DisplayName, superAdmin.Role, cfg.JWTSecret, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	adminHandler := NewAdminHandler(store)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/superadmin/directory/"+item1.ID, nil)
+	req.SetPathValue("id", item1.ID)
+	req.Header.Set("Authorization", "Bearer "+superToken)
+	rec := httptest.NewRecorder()
+	adminHandler.GetDirectoryItem(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK from GetDirectoryItem, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var superRes struct {
+		Success bool                     `json:"success"`
+		Data    models.HelpDirectoryItem `json:"data"`
+	}
+	if err := json.NewDecoder(rec.Body).Decode(&superRes); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+	if superRes.Data.ID != item1.ID || superRes.Data.Name != item1.Name {
+		t.Fatalf("expected item1 data, got %#v", superRes.Data)
+	}
+
+	// 2. Super Admin: GET with non-existent ID -> 404
+	reqNonExistent := httptest.NewRequest(http.MethodGet, "/api/superadmin/directory/invalid_id", nil)
+	reqNonExistent.SetPathValue("id", "invalid_id")
+	reqNonExistent.Header.Set("Authorization", "Bearer "+superToken)
+	recNonExistent := httptest.NewRecorder()
+	adminHandler.GetDirectoryItem(recNonExistent, reqNonExistent)
+	if recNonExistent.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 Not Found for non-existent item, got %d", recNonExistent.Code)
+	}
+
+	// 3. Admin Univ 1: GET /api/admin/directory/{id} (Own university item -> 200)
+	admin1 := &models.User{
+		Username:     "admin_univ1_dir",
+		DisplayName:  "Admin Kampus 1",
+		Role:         models.RoleAdmin,
+		UniversityID: univ1.ID,
+		IsActive:     true,
+	}
+	if err := store.CreateUser(admin1); err != nil {
+		t.Fatal(err)
+	}
+	token1, err := security.GenerateJWT(admin1.ID, admin1.Username, admin1.DisplayName, admin1.Role, cfg.JWTSecret, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	reqAdmin1 := httptest.NewRequest(http.MethodGet, "/api/admin/directory/"+item1.ID, nil)
+	reqAdmin1.SetPathValue("id", item1.ID)
+	reqAdmin1.Header.Set("Authorization", "Bearer "+token1)
+	recAdmin1 := httptest.NewRecorder()
+	authAdmin1 := middleware.OptionalAuthMiddleware(cfg.JWTSecret,
+		middleware.RequireRole(models.RoleAdmin)(http.HandlerFunc(adminHandler.GetUniversityDirectoryItem)))
+	authAdmin1.ServeHTTP(recAdmin1, reqAdmin1)
+	if recAdmin1.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for own university directory, got %d: %s", recAdmin1.Code, recAdmin1.Body.String())
+	}
+
+	// 4. Admin Univ 2: GET /api/admin/directory/{id} (Other university item -> 404 isolated)
+	admin2 := &models.User{
+		Username:     "admin_univ2_dir",
+		DisplayName:  "Admin Kampus 2",
+		Role:         models.RoleAdmin,
+		UniversityID: univ2.ID,
+		IsActive:     true,
+	}
+	if err := store.CreateUser(admin2); err != nil {
+		t.Fatal(err)
+	}
+	token2, err := security.GenerateJWT(admin2.ID, admin2.Username, admin2.DisplayName, admin2.Role, cfg.JWTSecret, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	reqAdmin2 := httptest.NewRequest(http.MethodGet, "/api/admin/directory/"+item1.ID, nil)
+	reqAdmin2.SetPathValue("id", item1.ID)
+	reqAdmin2.Header.Set("Authorization", "Bearer "+token2)
+	recAdmin2 := httptest.NewRecorder()
+	authAdmin2 := middleware.OptionalAuthMiddleware(cfg.JWTSecret,
+		middleware.RequireRole(models.RoleAdmin)(http.HandlerFunc(adminHandler.GetUniversityDirectoryItem)))
+	authAdmin2.ServeHTTP(recAdmin2, reqAdmin2)
+	if recAdmin2.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 Not Found for cross-university directory access, got %d: %s", recAdmin2.Code, recAdmin2.Body.String())
+	}
+}

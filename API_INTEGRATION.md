@@ -80,7 +80,7 @@ Content-Type: application/json
 | PUT | `/api/superadmin/users/{id}/university` | JWT `super_admin`; khusus akun Satgas |
 | PUT | `/api/superadmin/reports/{case_code}/university` | JWT `super_admin`; hanya laporan lama tanpa universitas |
 | GET | `/api/superadmin/directory` | JWT `super_admin`; seluruh direktori |
-| GET | `/api/superadmin/directory/{university_id}` | JWT `super_admin`; direktori berdasarkan universitas |
+| GET | `/api/superadmin/directory/{id}` | JWT `super_admin`; detail layanan bantuan berdasarkan ID |
 | POST | `/api/superadmin/directory` | JWT `super_admin` |
 | PUT | `/api/superadmin/directory/{id}` | JWT `super_admin` |
 | DELETE | `/api/superadmin/directory/{id}` | JWT `super_admin` |
@@ -99,6 +99,7 @@ Content-Type: application/json
 | POST | `/api/admin/satgas` | JWT `admin`; tambah Satgas universitas sendiri |
 | PUT | `/api/admin/satgas/{id}` | JWT `admin`; ubah Satgas universitas sendiri |
 | POST | `/api/admin/satgas/{id}/toggle` | JWT `admin`; aktif/nonaktif Satgas universitas sendiri |
+| GET | `/api/admin/directory/{id}` | JWT `admin`; detail direktori universitas sendiri |
 | POST | `/api/admin/directory` | JWT `admin`; tambah direktori universitas sendiri |
 | PUT | `/api/admin/directory/{id}` | JWT `admin`; ubah direktori universitas sendiri |
 | DELETE | `/api/admin/directory/{id}` | JWT `admin`; hapus direktori universitas sendiri |

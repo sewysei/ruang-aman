@@ -69,9 +69,9 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 | Admin Universitas - Tambah Satgas | `POST /api/admin/satgas` | Selesai | JWT `admin`; membuat Satgas di universitas akun admin. |
 | Admin Universitas - Ubah Satgas | `PUT /api/admin/satgas/{id}` | Selesai | JWT `admin`; hanya akun Satgas di universitas admin. |
 | Admin Universitas - Aktif/nonaktif Satgas | `POST /api/admin/satgas/{id}/toggle` | Selesai | JWT `admin`; menonaktifkan akun mempertahankan riwayat penanganan. |
-| Admin Universitas - Kelola Direktori | `POST /api/admin/directory`, `PUT/DELETE /api/admin/directory/{id}` | Selesai | JWT `admin`; hanya direktori universitas pada JWT. |
+| Admin Universitas - Kelola Direktori | `GET/POST /api/admin/directory`, `GET/PUT/DELETE /api/admin/directory/{id}` | Selesai | JWT `admin`; hanya direktori universitas pada JWT. |
 | Admin Universitas - Kelola Lokasi Kejadian | `GET/POST /api/admin/locations`, `PUT/DELETE /api/admin/locations/{id}` | Baru | JWT `admin`; CRUD lokasi kejadian kampus untuk universitasnya sendiri. |
-| Super Admin - Lihat Direktori | `GET /api/superadmin/directory?university_id=` | Selesai | JWT `super_admin`; filter universitas opsional, tanpa filter menampilkan semua. |
+| Super Admin - Lihat Direktori | `GET /api/superadmin/directory?university_id=`, `GET /api/superadmin/directory/{id}` | Selesai | JWT `super_admin`; filter universitas opsional atau ambil detail item berdasarkan ID. |
 | Super Admin - Kelola Direktori | `POST /api/superadmin/directory`, `PUT/DELETE /api/superadmin/directory/{id}` | Selesai | JWT `super_admin`; dapat mengelola direktori semua universitas. |
 | Super Admin - Detail Lokasi Universitas | `GET /api/superadmin/universities/{id}` | Diperbarui | JWT `super_admin`; profil universitas, admin terafiliasi, dan lokasi kejadian yang dikelola admin universitas. Tidak ada CRUD lokasi langsung oleh Super Admin. |
 | Super Admin - Kategori Artikel | `GET/POST /api/superadmin/article-categories`, `GET/PUT/DELETE /api/superadmin/article-categories/{name}` | Baru | JWT `super_admin`; kategori unik tanpa beda huruf besar/kecil, rename memperbarui artikel, kategori terpakai tidak bisa dihapus. |

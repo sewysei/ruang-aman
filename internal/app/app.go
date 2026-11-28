@@ -149,8 +149,8 @@ func New() (*App, error) {
 		middleware.RequireRole("super_admin")(adminHandler.SetSatgasUniversity))
 	mux.HandleFunc("GET /api/superadmin/directory",
 		middleware.RequireRole("super_admin")(adminHandler.GetSuperAdminDirectory))
-	mux.HandleFunc("GET /api/superadmin/directory/{university_id}",
-		middleware.RequireRole("super_admin")(adminHandler.GetSuperAdminDirectory))
+	mux.HandleFunc("GET /api/superadmin/directory/{id}",
+		middleware.RequireRole("super_admin")(adminHandler.GetDirectoryItem))
 	mux.HandleFunc("POST /api/superadmin/directory",
 		middleware.RequireRole("super_admin")(adminHandler.CreateDirectoryItem))
 	mux.HandleFunc("PUT /api/superadmin/directory/{id}",
@@ -194,6 +194,8 @@ func New() (*App, error) {
 		middleware.RequireRole("admin")(adminHandler.UpdateUniversitySatgas))
 	mux.HandleFunc("POST /api/admin/satgas/{id}/toggle",
 		middleware.RequireRole("admin")(adminHandler.ToggleUniversitySatgas))
+	mux.HandleFunc("GET /api/admin/directory/{id}",
+		middleware.RequireRole("admin")(adminHandler.GetUniversityDirectoryItem))
 	mux.HandleFunc("POST /api/admin/directory",
 		middleware.RequireRole("admin")(adminHandler.CreateUniversityDirectoryItem))
 	mux.HandleFunc("PUT /api/admin/directory/{id}",

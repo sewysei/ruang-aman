@@ -574,7 +574,10 @@ func (h *AdminHandler) ToggleUniversitySatgas(w http.ResponseWriter, r *http.Req
 }
 
 func (h *AdminHandler) GetSuperAdminDirectory(w http.ResponseWriter, r *http.Request) {
-	universityID := strings.TrimSpace(r.PathValue("university_id"))
+	universityID := strings.TrimSpace(r.URL.Query().Get("university_id"))
+	if universityID == "" {
+		universityID = strings.TrimSpace(r.PathValue("university_id"))
+	}
 	if universityID != "" {
 		if _, err := h.store.GetUniversityByID(universityID, false); err != nil {
 			writeDirectoryError(w, http.StatusNotFound, "Universitas yang dipilih tidak ditemukan.")
@@ -596,6 +599,22 @@ func (h *AdminHandler) GetSuperAdminDirectory(w http.ResponseWriter, r *http.Req
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": items})
+}
+
+// GetDirectoryItem mengembalikan detail satu item direktori bantuan untuk Super Admin.
+func (h *AdminHandler) GetDirectoryItem(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		writeDirectoryError(w, http.StatusBadRequest, "ID layanan masih diperlukan.")
+		return
+	}
+	item, err := h.store.GetHelpDirectoryItemByID(id)
+	if err != nil {
+		writeDirectoryError(w, http.StatusNotFound, "Layanan bantuan tidak ditemukan.")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "data": item})
 }
 
 func validateDirectoryItem(item *models.HelpDirectoryItem) string {
@@ -856,6 +875,29 @@ func (h *AdminHandler) DeleteUniversityDirectoryItem(w http.ResponseWriter, r *h
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
 		"success": true, "message": "Layanan bantuan berhasil dihapus.",
+	})
+}
+
+// GetUniversityDirectoryItem mengembalikan detail satu layanan bantuan milik universitas admin.
+func (h *AdminHandler) GetUniversityDirectoryItem(w http.ResponseWriter, r *http.Request) {
+	admin, ok := h.requireUniversityAdmin(w, r)
+	if !ok {
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		writeDirectoryError(w, http.StatusBadRequest, "ID layanan masih diperlukan.")
+		return
+	}
+	item, err := h.store.GetHelpDirectoryItemByID(id)
+	if err != nil || item.UniversityID != admin.UniversityID {
+		writeDirectoryError(w, http.StatusNotFound, "Direktori bantuan di universitas ini tidak ditemukan.")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"success": true,
+		"data":    item,
 	})
 }
 
