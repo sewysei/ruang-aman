@@ -221,7 +221,7 @@ func TestUniversityAdminCreatesSatgasOnlyForOwnUniversity(t *testing.T) {
 	}
 }
 
-func TestUniversityAdminAssignmentKeepsOneActiveAdmin(t *testing.T) {
+func TestUniversityAdminAssignmentAndToggleRules(t *testing.T) {
 	store, err := database.NewStore(&config.Config{})
 	if err != nil {
 		t.Fatal(err)
@@ -232,14 +232,17 @@ func TestUniversityAdminAssignmentKeepsOneActiveAdmin(t *testing.T) {
 	}
 	first := &models.User{Username: "first_admin_test", DisplayName: "First Admin", Role: models.RoleAdmin}
 	second := &models.User{Username: "second_admin_test", DisplayName: "Second Admin", Role: models.RoleAdmin}
-	for _, admin := range []*models.User{first, second} {
+	third := &models.User{Username: "third_admin_test", DisplayName: "Third Admin", Role: models.RoleAdmin}
+	for _, admin := range []*models.User{first, second, third} {
 		if err := store.CreateUser(admin); err != nil {
 			t.Fatal(err)
 		}
 	}
+	// 1. Assign admin pertama -> berhasil (1 admin aktif)
 	if err := store.AssignUniversityAdmin(first.ID, university[0].ID); err != nil {
 		t.Fatal(err)
 	}
+	// 2. Assign admin kedua -> berhasil (2 admin aktif)
 	if err := store.AssignUniversityAdmin(second.ID, university[0].ID); err != nil {
 		t.Fatal(err)
 	}
@@ -251,9 +254,31 @@ func TestUniversityAdminAssignmentKeepsOneActiveAdmin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if firstStored.IsActive || !secondStored.IsActive || secondStored.UniversityID != university[0].ID {
-		t.Fatalf("expected replacement admin to be active and previous admin inactive: first=%+v second=%+v",
-			firstStored, secondStored)
+	if !firstStored.IsActive || !secondStored.IsActive {
+		t.Fatalf("expected both admins to be active, got first=%v second=%v", firstStored.IsActive, secondStored.IsActive)
+	}
+
+	// 3. Assign admin ketiga saat sudah ada 2 admin aktif -> harus ditolak
+	if err := store.AssignUniversityAdmin(third.ID, university[0].ID); err == nil {
+		t.Fatal("expected third admin assignment to fail when 2 admins are already active")
+	}
+
+	// 4. Menonaktifkan salah satu admin saat ada 2 admin aktif -> harus berhasil (tersisa 1 admin)
+	activeStatus, err := store.ToggleUserActive(first.ID)
+	if err != nil || activeStatus != false {
+		t.Fatalf("expected deactivation of first admin to succeed when 2 admins exist, got %v: %v", activeStatus, err)
+	}
+
+	// 5. Menonaktifkan admin yang tersisa saat cuma ada 1 admin aktif -> harus ditolak
+	activeStatus, err = store.ToggleUserActive(second.ID)
+	if err == nil {
+		t.Fatalf("expected deactivation of the only active admin to fail, got status=%v", activeStatus)
+	}
+
+	// 6. Mengaktifkan kembali admin pertama -> harus berhasil (kembali 2 admin aktif)
+	activeStatus, err = store.ToggleUserActive(first.ID)
+	if err != nil || activeStatus != true {
+		t.Fatalf("expected reactivation of first admin to succeed, got %v: %v", activeStatus, err)
 	}
 }
 

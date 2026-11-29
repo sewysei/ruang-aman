@@ -109,7 +109,7 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 - `pelapor`: akses riwayat akun dan laporan teridentifikasi milik akun.
 - `saksi`: dapat membuat laporan dengan relasi saksi.
 - `satgas`: wajib memiliki `university_id`; hanya dapat melihat dan menangani laporan dari universitas afiliasinya.
-- `admin`: tepat satu akun admin aktif untuk setiap universitas aktif; hanya mengelola akun Satgas, direktori, dan master lokasi kejadian pada universitasnya. Admin tidak dapat mengakses data universitas lain atau endpoint `/api/superadmin/*`.
+- `admin`: maksimal dua akun admin aktif dan minimal satu admin aktif untuk setiap universitas aktif; hanya mengelola akun Satgas, direktori, dan master lokasi kejadian pada universitasnya. Admin tidak dapat mengakses data universitas lain atau endpoint `/api/superadmin/*`.
 - `super_admin`: dapat melihat semua universitas, mengakses `/api/satgas/*` lintas universitas, dan seluruh `/api/superadmin/*`; dapat menetapkan atau mengganti admin universitas serta mengelola direktori dan lokasi kejadian seluruh kampus.
 - Setiap universitas baru dibuat bersama admin aktif atau melalui persetujuan pengajuan. Universitas lama yang belum memiliki admin harus ditetapkan melalui endpoint Super Admin.
 - Admin universitas tidak otomatis memperoleh akses penanganan laporan sebagai Satgas. Pengurangan Satgas dilakukan dengan menonaktifkan akun agar jejak audit dan riwayat penanganan tetap utuh.
@@ -117,7 +117,7 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 - Master wilayah menyimpan relasi kabupaten/kota ke provinsi. Universitas menggunakan `city_id` dan `province_id` tervalidasi; jika lokasi disertakan, kedua ID harus cocok.
 - Pengajuan universitas bersifat publik dan sekaligus mendaftarkan akun admin kampus serta mengunggah dokumen persetujuan bertanda tangan. Akun disimpan nonaktif dan tidak dapat login sampai persetujuan Super Admin.
 - Persetujuan membuat universitas dan mengaktifkan pemohon sebagai `admin` universitas tersebut; penolakan membiarkan akun nonaktif. Universitas lama memerlukan penetapan admin secara manual oleh Super Admin.
-- Setiap universitas hanya boleh memiliki satu admin aktif. Pembuatan, penggantian, dan penonaktifan admin dilakukan Super Admin serta dicatat pada audit trail.
+- Setiap universitas dapat memiliki maksimal dua admin aktif dan wajib memiliki minimal satu admin aktif. Penambahan akun admin baru saat sudah ada dua admin aktif akan ditolak sampai salah satu dinonaktifkan. Penonaktifan admin melalui endpoint toggle memerlukan minimal satu admin pengganti tetap aktif. Pembuatan, aktivasi, dan penonaktifan admin dicatat pada audit trail.
 - Email keputusan pengajuan dikirim melalui SMTP. Jika email gagal dikirim, Super Admin dapat mengirim ulang.
 - Dokumen pengajuan dibatasi ke PDF/JPEG/PNG dan disimpan privat, tidak melalui URL berkas publik.
 

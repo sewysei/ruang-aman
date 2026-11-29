@@ -161,7 +161,7 @@ func (h *AdminHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
 
 	if err := h.store.CreateUser(newUser); err != nil {
 		if errors.Is(err, database.ErrUniversityAdminAlreadyAssigned) {
-			writeAdminError(w, http.StatusConflict, "Universitas tersebut sudah memiliki admin aktif.")
+			writeAdminError(w, http.StatusConflict, "Universitas tersebut sudah memiliki 2 admin aktif. Nonaktifkan salah satu admin terlebih dahulu untuk menambahkan akun baru.")
 			return
 		}
 		if errors.Is(err, database.ErrUsernameAlreadyExists) {
@@ -201,7 +201,7 @@ func (h *AdminHandler) SetUniversityAdmin(w http.ResponseWriter, r *http.Request
 		case errors.Is(err, database.ErrUserNotEligibleForUniversityAdmin):
 			writeAdminError(w, http.StatusBadRequest, "Akun yang dipilih belum dapat ditetapkan sebagai admin universitas.")
 		case errors.Is(err, database.ErrUniversityAdminAlreadyAssigned):
-			writeAdminError(w, http.StatusConflict, "Universitas tersebut sudah memiliki admin aktif.")
+			writeAdminError(w, http.StatusConflict, "Universitas tersebut sudah memiliki 2 admin aktif. Nonaktifkan salah satu admin terlebih dahulu.")
 		case errors.Is(err, database.ErrUsernameAlreadyExists):
 			writeAdminError(w, http.StatusConflict, "Akun tersebut tidak dapat ditetapkan sebagai admin.")
 		default:
@@ -260,7 +260,7 @@ func (h *AdminHandler) SetSatgasUniversity(w http.ResponseWriter, r *http.Reques
 	})
 }
 
-// ToggleUser mengaktifkan / menonaktifkan akun satgas
+// ToggleUser mengaktifkan / menonaktifkan akun satgas atau admin universitas
 func (h *AdminHandler) ToggleUser(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		UserID string `json:"user_id"`
@@ -274,14 +274,21 @@ func (h *AdminHandler) ToggleUser(w http.ResponseWriter, r *http.Request) {
 		writeAdminError(w, http.StatusNotFound, "Akun yang dipilih tidak ditemukan.")
 		return
 	}
-	if user.Role == models.RoleAdmin {
-		writeAdminError(w, http.StatusConflict, "Admin universitas hanya dapat dinonaktifkan saat penggantinya ditetapkan.")
+	if user.Role == models.RoleSuperAdmin {
+		writeAdminError(w, http.StatusBadRequest, "Akun Super Admin tidak dapat dinonaktifkan melalui endpoint ini.")
 		return
 	}
 
 	isActive, err := h.store.ToggleUserActive(req.UserID)
 	if err != nil {
-		writeAdminError(w, http.StatusInternalServerError, "Status akun belum dapat diperbarui. Silakan coba kembali.")
+		switch {
+		case errors.Is(err, database.ErrUniversityAdminReplacementRequired):
+			writeAdminError(w, http.StatusConflict, "Universitas harus memiliki minimal 1 admin aktif. Tambahkan admin baru terlebih dahulu sebelum menonaktifkan akun ini.")
+		case errors.Is(err, database.ErrUniversityAdminAlreadyAssigned):
+			writeAdminError(w, http.StatusConflict, "Universitas tersebut sudah memiliki 2 admin aktif. Nonaktifkan salah satu admin terlebih dahulu sebelum mengaktifkan akun ini.")
+		default:
+			writeAdminError(w, http.StatusInternalServerError, "Status akun belum dapat diperbarui. Silakan coba kembali.")
+		}
 		return
 	}
 

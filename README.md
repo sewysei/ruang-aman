@@ -141,7 +141,7 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 - Persetujuan mengaktifkan pemohon sebagai admin universitas dan mengirim email status; akun tersebut dapat mengelola Satgas, direktori, dan lokasi kejadian di kampusnya.
 - Setiap entri direktori bantuan dan master lokasi kejadian memiliki `university_id`; endpoint publik mewajibkan parameter `university_id` sehingga data antaruniversitas tidak tercampur.
 - Admin universitas mengelola master lokasi kejadian kampusnya (`/api/admin/locations`). Pelapor memilih lokasi kejadian terdaftar saat membuat laporan, dan peta panas publik (`/api/public/heatmap`) mengagregasikan frekuensi laporan per titik lokasi kejadian kampus dengan menerapkan ambang privasi k-anonymity.
-- Super Admin melihat semua universitas dan dapat menetapkan/mengganti satu admin aktif per universitas. Universitas lama yang belum memiliki admin harus ditetapkan melalui endpoint Super Admin.
+- Super Admin melihat semua universitas dan dapat mengelola hingga maksimal 2 admin aktif per universitas (dengan minimal 1 admin aktif selalu tersedia). Universitas lama yang belum memiliki admin harus ditetapkan melalui endpoint Super Admin.
 - Notifikasi email menggunakan SMTP; atur `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`, dan `SMTP_FROM_NAME` pada environment deployment.
 - Respons dan validasi memakai bahasa empatik, non-victim-blaming, dan tidak memaksa.
 

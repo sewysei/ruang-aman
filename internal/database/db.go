@@ -165,9 +165,7 @@ func (s *Store) migrate() error {
 			created_at_iso VARCHAR(50) NOT NULL
 		);`,
 		`ALTER TABLE users ADD COLUMN IF NOT EXISTS university_id VARCHAR(50);`,
-		`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_one_active_university_admin
-			ON users (university_id)
-			WHERE role = 'admin' AND is_active = TRUE AND university_id IS NOT NULL AND university_id <> '';`,
+		`DROP INDEX IF EXISTS idx_users_one_active_university_admin;`,
 		`CREATE TABLE IF NOT EXISTS provinces (
 			id VARCHAR(2) PRIMARY KEY,
 			name VARCHAR(100) NOT NULL UNIQUE
@@ -1189,12 +1187,21 @@ func (s *Store) AssignUniversityAdmin(userID, universityID string) error {
 			(admin.UniversityID != "" && admin.UniversityID != universityID) {
 			return ErrUserNotEligibleForUniversityAdmin
 		}
-		for username, user := range s.memory.Users {
+
+		if admin.UniversityID == universityID && admin.IsActive {
+			return nil
+		}
+
+		activeAdminCount := 0
+		for _, user := range s.memory.Users {
 			if user.Role == models.RoleAdmin && user.UniversityID == universityID && user.IsActive && user.ID != userID {
-				user.IsActive = false
-				s.memory.Users[username] = user
+				activeAdminCount++
 			}
 		}
+		if activeAdminCount >= 2 {
+			return ErrUniversityAdminAlreadyAssigned
+		}
+
 		admin.UniversityID = universityID
 		admin.IsActive = true
 		s.memory.Users[adminUsername] = admin
@@ -1219,8 +1226,9 @@ func (s *Store) AssignUniversityAdmin(userID, universityID string) error {
 	}
 	var role string
 	var currentUniversityID sql.NullString
-	err = tx.QueryRow(`SELECT role, university_id FROM users WHERE id = $1 FOR UPDATE`, userID).
-		Scan(&role, &currentUniversityID)
+	var currentIsActive bool
+	err = tx.QueryRow(`SELECT role, university_id, is_active FROM users WHERE id = $1 FOR UPDATE`, userID).
+		Scan(&role, &currentUniversityID, &currentIsActive)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && (role != models.RoleAdmin ||
 		(currentUniversityID.Valid && currentUniversityID.String != "" && currentUniversityID.String != universityID))) {
 		return ErrUserNotEligibleForUniversityAdmin
@@ -1228,18 +1236,25 @@ func (s *Store) AssignUniversityAdmin(userID, universityID string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`UPDATE users SET is_active = FALSE
-		WHERE role = $1 AND university_id = $2 AND is_active = TRUE AND id <> $3`,
-		models.RoleAdmin, universityID, userID); err != nil {
+
+	if currentUniversityID.Valid && currentUniversityID.String == universityID && currentIsActive {
+		return nil
+	}
+
+	var activeAdminCount int
+	err = tx.QueryRow(`SELECT COUNT(*) FROM users WHERE role = $1 AND university_id = $2 AND is_active = TRUE AND id <> $3`,
+		models.RoleAdmin, universityID, userID).Scan(&activeAdminCount)
+	if err != nil {
 		return err
 	}
+	if activeAdminCount >= 2 {
+		return ErrUniversityAdminAlreadyAssigned
+	}
+
 	result, err := tx.Exec(`UPDATE users SET university_id = $1, is_active = TRUE
 		WHERE id = $2 AND role = $3`,
 		universityID, userID, models.RoleAdmin)
 	if err != nil {
-		if isUniqueConstraintError(err, "idx_users_one_active_university_admin") {
-			return ErrUniversityAdminAlreadyAssigned
-		}
 		return err
 	}
 	affected, err := result.RowsAffected()
@@ -1738,27 +1753,50 @@ func (s *Store) CreateUser(u *models.User) error {
 			return ErrUsernameAlreadyExists
 		}
 		if u.Role == models.RoleAdmin && u.IsActive && u.UniversityID != "" {
+			activeAdminCount := 0
 			for _, existing := range s.memory.Users {
 				if existing.Role == models.RoleAdmin && existing.IsActive && existing.UniversityID == u.UniversityID {
-					return ErrUniversityAdminAlreadyAssigned
+					activeAdminCount++
 				}
+			}
+			if activeAdminCount >= 2 {
+				return ErrUniversityAdminAlreadyAssigned
 			}
 		}
 		s.memory.Users[u.Username] = *u
 		return nil
 	}
 
-	_, err := s.db.Exec(`INSERT INTO users (
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if u.Role == models.RoleAdmin && u.IsActive && u.UniversityID != "" {
+		var activeAdminCount int
+		err := tx.QueryRow(`SELECT COUNT(*) FROM users WHERE role = $1 AND university_id = $2 AND is_active = TRUE`,
+			models.RoleAdmin, u.UniversityID).Scan(&activeAdminCount)
+		if err != nil {
+			return err
+		}
+		if activeAdminCount >= 2 {
+			return ErrUniversityAdminAlreadyAssigned
+		}
+	}
+
+	_, err = tx.Exec(`INSERT INTO users (
 		id, username, display_name, email, phone, password_hash, role, unit, location_id, university_id, is_active, disguised_notification, history_lock_pin_set, created_at_iso
 	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
 		u.ID, u.Username, u.DisplayName, u.Email, u.Phone, u.PasswordHash, u.Role, u.Unit, u.LocationID, u.UniversityID, u.IsActive, u.DisguisedNotification, u.HistoryLockPINSet, u.CreatedAt)
-	if isUniqueConstraintError(err, "users_username_key") {
-		return ErrUsernameAlreadyExists
+	if err != nil {
+		if isUniqueConstraintError(err, "users_username_key") {
+			return ErrUsernameAlreadyExists
+		}
+		return err
 	}
-	if isUniqueConstraintError(err, "idx_users_one_active_university_admin") {
-		return ErrUniversityAdminAlreadyAssigned
-	}
-	return err
+
+	return tx.Commit()
 }
 
 // CreateReport menyimpan laporan baru dan mengembalikan objek lengkap dengan EvidenceFiles & StatusHistory
@@ -3770,7 +3808,7 @@ func (s *Store) ToggleSatgasForUniversity(userID, universityID string) (bool, er
 	return isActive, err
 }
 
-// ToggleUserActive mengubah status aktif anggota Satgas
+// ToggleUserActive mengubah status aktif pengguna (Satgas atau Admin Universitas)
 func (s *Store) ToggleUserActive(userID string) (bool, error) {
 	if s.db == nil {
 		s.mu.Lock()
@@ -3778,7 +3816,23 @@ func (s *Store) ToggleUserActive(userID string) (bool, error) {
 		for uname, u := range s.memory.Users {
 			if u.ID == userID {
 				if u.Role == models.RoleAdmin {
-					return false, ErrUniversityAdminReplacementRequired
+					activeAdminCount := 0
+					for _, other := range s.memory.Users {
+						if other.Role == models.RoleAdmin && other.UniversityID == u.UniversityID && other.IsActive {
+							activeAdminCount++
+						}
+					}
+					if u.IsActive {
+						// Jika sedang aktif dan ingin dinonaktifkan: minimal harus ada 1 admin aktif yang tersisa
+						if activeAdminCount <= 1 {
+							return false, ErrUniversityAdminReplacementRequired
+						}
+					} else {
+						// Jika sedang nonaktif dan ingin diaktifkan kembali: maksimal 2 admin aktif
+						if activeAdminCount >= 2 {
+							return false, ErrUniversityAdminAlreadyAssigned
+						}
+					}
 				}
 				u.IsActive = !u.IsActive
 				s.memory.Users[uname] = u
@@ -3788,20 +3842,59 @@ func (s *Store) ToggleUserActive(userID string) (bool, error) {
 		return false, errors.New("pengguna tidak ditemukan")
 	}
 
-	var newStatus bool
-	err := s.db.QueryRow(`UPDATE users SET is_active = NOT is_active
-		WHERE id = $1 AND role <> $2 RETURNING is_active`,
-		userID, models.RoleAdmin).Scan(&newStatus)
-	if errors.Is(err, sql.ErrNoRows) {
-		var role string
-		if lookupErr := s.db.QueryRow(`SELECT role FROM users WHERE id=$1`, userID).Scan(&role); lookupErr != nil {
-			return false, lookupErr
+	tx, err := s.db.Begin()
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+
+	var role string
+	var isActive bool
+	var universityID sql.NullString
+	err = tx.QueryRow(`SELECT role, is_active, university_id FROM users WHERE id = $1 FOR UPDATE`, userID).
+		Scan(&role, &isActive, &universityID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, errors.New("pengguna tidak ditemukan")
 		}
-		if role == models.RoleAdmin {
-			return false, ErrUniversityAdminReplacementRequired
+		return false, err
+	}
+
+	if role == models.RoleAdmin {
+		univID := ""
+		if universityID.Valid {
+			univID = universityID.String
+		}
+		var activeAdminCount int
+		err = tx.QueryRow(`SELECT COUNT(*) FROM users WHERE role = $1 AND university_id = $2 AND is_active = TRUE`,
+			models.RoleAdmin, univID).Scan(&activeAdminCount)
+		if err != nil {
+			return false, err
+		}
+
+		if isActive {
+			// Ingin dinonaktifkan: minimal harus ada 1 admin aktif yang tetap ada
+			if activeAdminCount <= 1 {
+				return false, ErrUniversityAdminReplacementRequired
+			}
+		} else {
+			// Ingin diaktifkan kembali: maksimal 2 admin aktif
+			if activeAdminCount >= 2 {
+				return false, ErrUniversityAdminAlreadyAssigned
+			}
 		}
 	}
-	return newStatus, err
+
+	newStatus := !isActive
+	_, err = tx.Exec(`UPDATE users SET is_active = $1 WHERE id = $2`, newStatus, userID)
+	if err != nil {
+		return false, err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return newStatus, nil
 }
 
 // GetAdminStats menghitung statistik global untuk Super Admin tanpa memuat data pribadi (Zero PII).
