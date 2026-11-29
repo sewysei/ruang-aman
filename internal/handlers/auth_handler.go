@@ -30,6 +30,8 @@ type AuthHandler struct {
 	}
 }
 
+const verifiedLoginURL = "https://ruang-aman-project.vercel.app/login"
+
 func NewAuthHandler(store *database.Store, cfg *config.Config) *AuthHandler {
 	return &AuthHandler{store: store, cfg: cfg, verificationSender: email.NewService(cfg)}
 }
@@ -272,12 +274,7 @@ func (h *AuthHandler) VerifyEmail(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"success":        true,
-		"message":        "Email berhasil diverifikasi. Anda kini dapat login ke akun Ruang Aman.",
-		"email_verified": true,
-	})
+	http.Redirect(w, r, verifiedLoginURL, http.StatusSeeOther)
 }
 
 // Login menangani autentikasi akun pengguna atau satgas

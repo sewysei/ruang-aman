@@ -2,6 +2,7 @@ package email
 
 import (
 	"fmt"
+	"html"
 	"strconv"
 	"strings"
 
@@ -32,15 +33,33 @@ func (s *Service) SendVerificationLink(recipient, name, link string) error {
 		return err
 	}
 	message.Subject("Verifikasi email akun Ruang Aman")
-	message.SetBodyString(mail.TypeTextPlain, fmt.Sprintf(
-		"Halo %s,\n\nTerima kasih sudah mendaftar di Ruang Aman. Untuk mengaktifkan login akun, buka tautan ini dalam 30 menit:\n%s\n\nJika Anda tidak mendaftar, abaikan pesan ini. Anda tetap dapat membuat laporan tanpa akun.\n\nSalam,\nTim Ruang Aman",
-		name, link))
+	message.SetBodyString(mail.TypeTextHTML, verificationEmailHTML(name, link))
 	client, err := mail.NewClient(s.cfg.SMTPHost, mail.WithPort(port), mail.WithTLSPolicy(mail.TLSMandatory),
 		mail.WithSMTPAuth(mail.SMTPAuthAutoDiscover), mail.WithUsername(s.cfg.SMTPUsername), mail.WithPassword(s.cfg.SMTPPassword))
 	if err != nil {
 		return err
 	}
 	return client.DialAndSend(message)
+}
+
+func verificationEmailHTML(name, link string) string {
+	escapedName := html.EscapeString(name)
+	escapedLink := html.EscapeString(link)
+	return fmt.Sprintf(`<!doctype html>
+<html lang="id">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:24px;background:#f4f7f6;font-family:Arial,sans-serif;color:#24343a;">
+  <div style="max-width:560px;margin:0 auto;padding:32px;background:#ffffff;border-radius:12px;">
+    <h1 style="font-size:22px;margin:0 0 24px;">Verifikasi email Ruang Aman</h1>
+    <p>Halo %s,</p>
+    <p>Terima kasih sudah mendaftar di Ruang Aman. Untuk mengaktifkan login akun, silakan verifikasi email Anda dalam 30 menit.</p>
+    <p style="margin:30px 0;"><a href="%s" style="display:inline-block;padding:14px 24px;border-radius:8px;background:#176b62;color:#ffffff;text-decoration:none;font-weight:bold;">Verifikasi Email</a></p>
+    <p>Jika tombol tidak terbuka, <a href="%s" style="color:#176b62;">klik di sini</a>.</p>
+    <p style="font-size:14px;color:#5a6c70;">Jika Anda tidak mendaftar, abaikan email ini. Anda tetap dapat membuat laporan tanpa akun.</p>
+    <p>Salam,<br>Tim Ruang Aman</p>
+  </div>
+</body>
+</html>`, escapedName, escapedLink, escapedLink)
 }
 
 func NewService(cfg *config.Config) *Service {

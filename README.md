@@ -49,7 +49,7 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 | POST | `/api/universities/applications` | Publik; data kampus + `email_domain` opsional + akun admin + dokumen bertanda tangan |
 | POST | `/api/auth/register` | Publik; akun baru menunggu verifikasi email, tanpa JWT otomatis |
 | POST | `/api/auth/verification/send` | Publik; kirim ulang tautan verifikasi 30 menit berdasarkan `username` |
-| GET | `/api/auth/verify-email?token=` | Publik; verifikasi email melalui tautan sekali pakai |
+| GET | `/api/auth/verify-email?token=` | Publik; verifikasi email sekali pakai lalu redirect ke halaman login web |
 | POST | `/api/auth/login` | Publik; email akun baru harus terverifikasi |
 | POST | `/api/auth/profile/history-lock` | JWT pengguna; atur / hapus PIN kunci riwayat |
 | PUT | `/api/auth/university` | JWT pelapor/saksi |

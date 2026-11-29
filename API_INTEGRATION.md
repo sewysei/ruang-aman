@@ -37,7 +37,7 @@ Content-Type: application/json
 | POST | `/api/universities/applications` | Publik; data kampus + akun admin + dokumen bertanda tangan |
 | POST | `/api/auth/register` | Publik; membuat akun belum terverifikasi tanpa JWT |
 | POST | `/api/auth/verification/send` | Publik; kirim ulang tautan verifikasi 30 menit |
-| GET | `/api/auth/verify-email?token=` | Publik; aktivasi email melalui tautan sekali pakai |
+| GET | `/api/auth/verify-email?token=` | Publik; aktivasi email sekali pakai lalu redirect ke halaman login |
 | POST | `/api/auth/login` | Publik; akun baru wajib verifikasi email |
 | POST | `/api/auth/profile/history-lock` | JWT pengguna; atur / hapus PIN kunci riwayat |
 | PUT | `/api/auth/university` | JWT pelapor/saksi |
@@ -414,7 +414,7 @@ Kirim body `{"username":"pelapor_aman"}` untuk meminta tautan verifikasi baru. R
 
 ### `GET /api/auth/verify-email?token=<token>`
 
-Tautan dalam email membuka endpoint ini dan mengubah `email_verified` menjadi `true`. Token acak disimpan sebagai hash, hanya berlaku satu kali selama 30 menit. Respons `200` berarti akun dapat login; `400` berarti token tidak valid atau telah dipakai; `410` berarti kedaluwarsa.
+Tautan dalam email membuka endpoint ini dan mengubah `email_verified` menjadi `true`. Token acak disimpan sebagai hash, hanya berlaku satu kali selama 30 menit. Setelah berhasil, server mengembalikan `303 See Other` dengan header `Location: https://ruang-aman-project.vercel.app/login`. Token tidak disertakan dalam URL tujuan. Respons `400` berarti token tidak valid atau telah dipakai; `410` berarti kedaluwarsa.
 
 ### `POST /api/auth/login`
 

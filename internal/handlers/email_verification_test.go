@@ -80,7 +80,7 @@ func TestEmailVerificationControlsLoginAndExpires(t *testing.T) {
 		t.Fatalf("old link should be invalid after resend: %d", old.Code)
 	}
 	verified := request(http.MethodGet, mail.links[1], nil, h.VerifyEmail)
-	if verified.Code != http.StatusOK {
+	if verified.Code != http.StatusSeeOther || verified.Header().Get("Location") != verifiedLoginURL {
 		t.Fatalf("verify: %d %s", verified.Code, verified.Body.String())
 	}
 	user, err := store.GetUserByUsername(credentials["username"])
