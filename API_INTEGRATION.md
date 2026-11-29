@@ -793,7 +793,7 @@ Response:
           "Malam": 4,
           "Sore": 2
         },
-        "risk_level": "Tinggi",
+        "risk_level": "Sedang",
         "lat_offset": 0.0012,
         "lng_offset": -0.0008
       }
