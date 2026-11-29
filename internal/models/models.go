@@ -25,21 +25,23 @@ const (
 )
 
 type User struct {
-	ID                    string `json:"id"`
-	Username              string `json:"username"`
-	DisplayName           string `json:"display_name"`
-	Email                 string `json:"email,omitempty"`
-	Phone                 string `json:"phone,omitempty"`
-	PasswordHash          string `json:"-"`
-	Role                  string `json:"role"` // pelapor, saksi, satgas, admin, super_admin
-	Unit                  string `json:"unit,omitempty"`
-	LocationID            string `json:"location_id,omitempty"`
-	UniversityID          string `json:"university_id,omitempty"`
-	IsActive              bool   `json:"is_active"`
-	DisguisedNotification bool   `json:"disguised_notification"`
-	HistoryLockPINSet     bool   `json:"history_lock_pin_set"`
-	HistoryLockPINHash    string `json:"-"`
-	CreatedAt             string `json:"created_at"`
+	ID                        string `json:"id"`
+	Username                  string `json:"username"`
+	DisplayName               string `json:"display_name"`
+	Email                     string `json:"email,omitempty"`
+	Phone                     string `json:"phone,omitempty"`
+	PasswordHash              string `json:"-"`
+	Role                      string `json:"role"` // pelapor, saksi, satgas, admin, super_admin
+	Unit                      string `json:"unit,omitempty"`
+	LocationID                string `json:"location_id,omitempty"`
+	UniversityID              string `json:"university_id,omitempty"`
+	IsActive                  bool   `json:"is_active"`
+	EmailVerified             bool   `json:"email_verified"`
+	RequiresEmailVerification bool   `json:"-"`
+	DisguisedNotification     bool   `json:"disguised_notification"`
+	HistoryLockPINSet         bool   `json:"history_lock_pin_set"`
+	HistoryLockPINHash        string `json:"-"`
+	CreatedAt                 string `json:"created_at"`
 }
 
 type Province struct {

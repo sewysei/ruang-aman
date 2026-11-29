@@ -35,8 +35,10 @@ Content-Type: application/json
 | GET | `/api/universities?page=&limit=` | Publik; daftar universitas aktif; pagination |
 | GET | `/api/universities/applications/template` | Publik; template DOCX |
 | POST | `/api/universities/applications` | Publik; data kampus + akun admin + dokumen bertanda tangan |
-| POST | `/api/auth/register` | Publik (seluruh field wajib tervalidasi) |
-| POST | `/api/auth/login` | Publik |
+| POST | `/api/auth/register` | Publik; membuat akun belum terverifikasi tanpa JWT |
+| POST | `/api/auth/verification/send` | Publik; kirim ulang tautan verifikasi 30 menit |
+| GET | `/api/auth/verify-email?token=` | Publik; aktivasi email melalui tautan sekali pakai |
+| POST | `/api/auth/login` | Publik; akun baru wajib verifikasi email |
 | POST | `/api/auth/profile/history-lock` | JWT pengguna; atur / hapus PIN kunci riwayat |
 | PUT | `/api/auth/university` | JWT pelapor/saksi |
 | POST | `/api/reports/create` | Publik atau JWT; dukungan `location_id` & multi `vault_keys` |
@@ -383,15 +385,16 @@ Semua field pada body request bersifat **wajib (required)**:
 - `email` (wajib): format alamat email valid, maksimal 100 karakter. Jika universitas memiliki `email_domain`, domain email harus sama atau subdomainnya (tanpa membedakan huruf besar/kecil), misalnya `nama@ubaya.ac.id` atau `nama@student.ubaya.ac.id`. Email `nama@ubaya.ac.id.evil.com` dan `nama@fakeubaya.ac.id` ditolak. Jika `email_domain` kosong, email umum diterima. Kegagalan validasi menghasilkan `400`.
 - `phone` (wajib): nomor kontak aktif (8 hingga 20 karakter).
 - `university_id` (wajib): ID universitas aktif dari `GET /api/universities`.
-- Pendaftaran menghasilkan token JWT otomatis (`201 Created`).
+- Pendaftaran menghasilkan `201 Created` tanpa JWT. Akun baru berstatus `email_verified: false`; tautan verifikasi email berlaku 30 menit. Jika SMTP belum dapat mengirim, respons tetap `201` dengan `verification_email_sent: false`; akun tetap tersimpan dan pengguna dapat meminta tautan ulang.
 
 Response `201`:
 
 ```json
 {
   "success": true,
-  "message": "Pendaftaran akun Ruang Aman berhasil.",
-  "token": "<jwt>",
+  "message": "Pendaftaran diterima. Silakan buka tautan verifikasi yang dikirim ke email Anda dalam 30 menit sebelum login.",
+  "email_verified": false,
+  "verification_email_sent": true,
   "user": {
     "id": "usr_123",
     "username": "pelapor_aman",
@@ -405,7 +408,17 @@ Response `201`:
 
 Error khusus: `409` untuk username sudah digunakan.
 
+### `POST /api/auth/verification/send`
+
+Kirim body `{"username":"pelapor_aman"}` untuk meminta tautan verifikasi baru. Respons `200` bersifat umum agar status akun tidak terungkap. Tautan baru membatalkan tautan sebelumnya. Tautan dikirim hanya untuk akun pelapor/saksi aktif yang belum terverifikasi.
+
+### `GET /api/auth/verify-email?token=<token>`
+
+Tautan dalam email membuka endpoint ini dan mengubah `email_verified` menjadi `true`. Token acak disimpan sebagai hash, hanya berlaku satu kali selama 30 menit. Respons `200` berarti akun dapat login; `400` berarti token tidak valid atau telah dipakai; `410` berarti kedaluwarsa.
+
 ### `POST /api/auth/login`
+
+Login akun baru ditolak dengan `403` selama email belum terverifikasi. Setelah verifikasi, login menghasilkan JWT seperti contoh berikut. Pelaporan tanpa akun tetap dapat dilakukan.
 
 ```json
 {

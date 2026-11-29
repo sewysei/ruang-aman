@@ -86,6 +86,8 @@ func New() (*App, error) {
 	mux.HandleFunc("DELETE /api/reports/delete", reportHandler.DeleteReport)
 	mux.HandleFunc("/api/auth/register", authHandler.Register) // POST: Registrasi Akun Pelapor Baru (Opsional)
 	mux.HandleFunc("/api/auth/login", authHandler.Login)       // POST: Login Pengguna / Satgas / Admin
+	mux.HandleFunc("POST /api/auth/verification/send", authHandler.SendVerificationEmail)
+	mux.HandleFunc("GET /api/auth/verify-email", authHandler.VerifyEmail)
 	mux.HandleFunc("POST /api/auth/profile/history-lock",
 		middleware.RequireRole("pelapor", "saksi", "satgas", "admin", "super_admin")(authHandler.SetHistoryLock))
 	mux.HandleFunc("PUT /api/auth/university",

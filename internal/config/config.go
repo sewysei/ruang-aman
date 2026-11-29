@@ -24,6 +24,7 @@ type Config struct {
 	SMTPPassword        string
 	SMTPFromEmail       string
 	SMTPFromName        string
+	PublicAPIBaseURL    string
 }
 
 func Load() *Config {
@@ -93,7 +94,18 @@ func Load() *Config {
 		SMTPPassword:        os.Getenv("SMTP_PASSWORD"),
 		SMTPFromEmail:       strings.TrimSpace(os.Getenv("SMTP_FROM_EMAIL")),
 		SMTPFromName:        strings.TrimSpace(os.Getenv("SMTP_FROM_NAME")),
+		PublicAPIBaseURL:    verificationBaseURL(port),
 	}
+}
+
+func verificationBaseURL(port string) string {
+	if configured := strings.TrimRight(strings.TrimSpace(os.Getenv("PUBLIC_API_BASE_URL")), "/"); configured != "" {
+		return configured
+	}
+	if host := strings.TrimSpace(os.Getenv("VERCEL_URL")); host != "" {
+		return "https://" + host
+	}
+	return "http://localhost:" + port
 }
 
 func (c *Config) HasCloudinary() bool {

@@ -14,6 +14,35 @@ type Service struct {
 	cfg *config.Config
 }
 
+// SendVerificationLink mengirim tautan aktivasi akun tanpa data laporan atau identitas kasus.
+func (s *Service) SendVerificationLink(recipient, name, link string) error {
+	if s.cfg.SMTPHost == "" || s.cfg.SMTPUsername == "" || s.cfg.SMTPPassword == "" ||
+		s.cfg.SMTPFromEmail == "" || s.cfg.SMTPFromName == "" {
+		return fmt.Errorf("konfigurasi SMTP belum lengkap")
+	}
+	port, err := strconv.Atoi(s.cfg.SMTPPort)
+	if err != nil {
+		return fmt.Errorf("SMTP_PORT tidak valid: %w", err)
+	}
+	message := mail.NewMsg()
+	if err := message.FromFormat(s.cfg.SMTPFromName, s.cfg.SMTPFromEmail); err != nil {
+		return err
+	}
+	if err := message.To(recipient); err != nil {
+		return err
+	}
+	message.Subject("Verifikasi email akun Ruang Aman")
+	message.SetBodyString(mail.TypeTextPlain, fmt.Sprintf(
+		"Halo %s,\n\nTerima kasih sudah mendaftar di Ruang Aman. Untuk mengaktifkan login akun, buka tautan ini dalam 30 menit:\n%s\n\nJika Anda tidak mendaftar, abaikan pesan ini. Anda tetap dapat membuat laporan tanpa akun.\n\nSalam,\nTim Ruang Aman",
+		name, link))
+	client, err := mail.NewClient(s.cfg.SMTPHost, mail.WithPort(port), mail.WithTLSPolicy(mail.TLSMandatory),
+		mail.WithSMTPAuth(mail.SMTPAuthAutoDiscover), mail.WithUsername(s.cfg.SMTPUsername), mail.WithPassword(s.cfg.SMTPPassword))
+	if err != nil {
+		return err
+	}
+	return client.DialAndSend(message)
+}
+
 func NewService(cfg *config.Config) *Service {
 	return &Service{cfg: cfg}
 }

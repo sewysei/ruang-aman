@@ -14,6 +14,7 @@ import (
 func TestRegisterRequiredValidations(t *testing.T) {
 	t.Setenv("DATABASE_URL", "")
 	t.Setenv("JWT_SECRET", "test-secret-auth-suite")
+	t.Setenv("SMTP_HOST", "")
 
 	application, err := app.New()
 	if err != nil {
@@ -188,7 +189,7 @@ func TestRegisterRequiredValidations(t *testing.T) {
 				"university_id": uni.ID,
 			},
 			expectedStatus: http.StatusCreated,
-			expectedMsg:    "Pendaftaran akun Ruang Aman berhasil.",
+			expectedMsg:    "Akun tersimpan, tetapi tautan verifikasi belum dapat dikirim. Silakan coba kirim ulang melalui endpoint verifikasi email. Anda tetap dapat melapor tanpa login.",
 		},
 		{
 			name: "Username duplikat",
@@ -227,8 +228,8 @@ func TestRegisterRequiredValidations(t *testing.T) {
 			if tc.expectedMsg != "" && resp.Message != tc.expectedMsg {
 				t.Fatalf("expected message %q, got %q", tc.expectedMsg, resp.Message)
 			}
-			if tc.expectedStatus == http.StatusCreated && resp.Token == "" {
-				t.Fatalf("expected token in successful register response, got empty")
+			if tc.expectedStatus == http.StatusCreated && resp.Token != "" {
+				t.Fatalf("registration must not create a login token")
 			}
 		})
 	}

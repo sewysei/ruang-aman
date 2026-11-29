@@ -62,46 +62,48 @@ func isUniqueConstraintError(err error, constraint string) bool {
 
 // inMemoryFallback digunakan hanya jika Neon DB gagal terhubung (misalnya saat pengembangan awal)
 type inMemoryFallback struct {
-	Reports       map[string]models.Report
-	Users         map[string]models.User
-	Provinces     map[string]models.Province
-	Cities        map[string]models.AdministrativeCity
-	Universities  map[string]models.University
-	Applications  map[string]models.UniversityApplication
-	AuditLogs           []models.AuditLog
-	Directory           []models.HelpDirectoryItem
-	DirectoryCategories map[string]models.HelpDirectoryCategory
-	IncidentCategories  map[string]models.IncidentCategory
-	Locations           map[string]models.CampusLocation
-	Articles      map[string]models.Article
-	Categories    map[string]models.ArticleCategory
-	InternalNotes map[string][]models.InternalNote
-	ChatMessages  map[string][]models.ChatMessage
-	EvidenceFiles map[string][]models.EvidenceFile
-	OrphanFiles   []models.OrphanFile
+	Reports                 map[string]models.Report
+	Users                   map[string]models.User
+	EmailVerificationTokens map[string]emailVerificationToken
+	Provinces               map[string]models.Province
+	Cities                  map[string]models.AdministrativeCity
+	Universities            map[string]models.University
+	Applications            map[string]models.UniversityApplication
+	AuditLogs               []models.AuditLog
+	Directory               []models.HelpDirectoryItem
+	DirectoryCategories     map[string]models.HelpDirectoryCategory
+	IncidentCategories      map[string]models.IncidentCategory
+	Locations               map[string]models.CampusLocation
+	Articles                map[string]models.Article
+	Categories              map[string]models.ArticleCategory
+	InternalNotes           map[string][]models.InternalNote
+	ChatMessages            map[string][]models.ChatMessage
+	EvidenceFiles           map[string][]models.EvidenceFile
+	OrphanFiles             []models.OrphanFile
 }
 
 func NewStore(cfg *config.Config) (*Store, error) {
 	s := &Store{
 		cfg: cfg,
 		memory: &inMemoryFallback{
-			Reports:       make(map[string]models.Report),
-			Users:         make(map[string]models.User),
-			Provinces:     make(map[string]models.Province),
-			Cities:        make(map[string]models.AdministrativeCity),
-			Universities:  make(map[string]models.University),
-			Applications:  make(map[string]models.UniversityApplication),
-			AuditLogs:           make([]models.AuditLog, 0),
-			Directory:           make([]models.HelpDirectoryItem, 0),
-			DirectoryCategories: make(map[string]models.HelpDirectoryCategory),
-			IncidentCategories:  make(map[string]models.IncidentCategory),
-			Locations:           make(map[string]models.CampusLocation),
-			Articles:      make(map[string]models.Article),
-			Categories:    make(map[string]models.ArticleCategory),
-			InternalNotes: make(map[string][]models.InternalNote),
-			ChatMessages:  make(map[string][]models.ChatMessage),
-			EvidenceFiles: make(map[string][]models.EvidenceFile),
-			OrphanFiles:   make([]models.OrphanFile, 0),
+			Reports:                 make(map[string]models.Report),
+			Users:                   make(map[string]models.User),
+			EmailVerificationTokens: make(map[string]emailVerificationToken),
+			Provinces:               make(map[string]models.Province),
+			Cities:                  make(map[string]models.AdministrativeCity),
+			Universities:            make(map[string]models.University),
+			Applications:            make(map[string]models.UniversityApplication),
+			AuditLogs:               make([]models.AuditLog, 0),
+			Directory:               make([]models.HelpDirectoryItem, 0),
+			DirectoryCategories:     make(map[string]models.HelpDirectoryCategory),
+			IncidentCategories:      make(map[string]models.IncidentCategory),
+			Locations:               make(map[string]models.CampusLocation),
+			Articles:                make(map[string]models.Article),
+			Categories:              make(map[string]models.ArticleCategory),
+			InternalNotes:           make(map[string][]models.InternalNote),
+			ChatMessages:            make(map[string][]models.ChatMessage),
+			EvidenceFiles:           make(map[string][]models.EvidenceFile),
+			OrphanFiles:             make([]models.OrphanFile, 0),
 		},
 	}
 
@@ -160,11 +162,18 @@ func (s *Store) migrate() error {
 			unit VARCHAR(100),
 			university_id VARCHAR(50),
 			is_active BOOLEAN DEFAULT TRUE,
+			email_verified BOOLEAN NOT NULL DEFAULT TRUE,
 			disguised_notification BOOLEAN DEFAULT FALSE,
 			history_lock_pin_set BOOLEAN DEFAULT FALSE,
 			created_at_iso VARCHAR(50) NOT NULL
 		);`,
 		`ALTER TABLE users ADD COLUMN IF NOT EXISTS university_id VARCHAR(50);`,
+		`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT TRUE;`,
+		`CREATE TABLE IF NOT EXISTS email_verification_tokens (
+			user_id VARCHAR(50) PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+			token_hash VARCHAR(64) NOT NULL UNIQUE,
+			expires_at TIMESTAMPTZ NOT NULL
+		);`,
 		`DROP INDEX IF EXISTS idx_users_one_active_university_admin;`,
 		`CREATE TABLE IF NOT EXISTS provinces (
 			id VARCHAR(2) PRIMARY KEY,
@@ -508,23 +517,25 @@ func (s *Store) seedInMemory() error {
 		IsActive: true, CreatedAt: now,
 	}
 	s.memory.Users["satgas_pusat"] = models.User{
-		ID:           security.GenerateID("usr"),
-		Username:     "satgas_pusat",
-		DisplayName:  "Satgas PPKS Kampus",
-		Role:         models.RoleSatgas,
-		UniversityID: universityID,
-		PasswordHash: hash1,
-		IsActive:     true,
-		CreatedAt:    now,
+		ID:            security.GenerateID("usr"),
+		Username:      "satgas_pusat",
+		DisplayName:   "Satgas PPKS Kampus",
+		Role:          models.RoleSatgas,
+		UniversityID:  universityID,
+		PasswordHash:  hash1,
+		IsActive:      true,
+		EmailVerified: true,
+		CreatedAt:     now,
 	}
 	s.memory.Users["superadmin"] = models.User{
-		ID:           security.GenerateID("usr"),
-		Username:     "superadmin",
-		DisplayName:  "Rektorat / Super Admin",
-		Role:         models.RoleSuperAdmin,
-		PasswordHash: hash2,
-		IsActive:     true,
-		CreatedAt:    now,
+		ID:            security.GenerateID("usr"),
+		Username:      "superadmin",
+		DisplayName:   "Rektorat / Super Admin",
+		Role:          models.RoleSuperAdmin,
+		PasswordHash:  hash2,
+		IsActive:      true,
+		EmailVerified: true,
+		CreatedAt:     now,
 	}
 	s.memory.Directory = append(s.memory.Directory, models.HelpDirectoryItem{
 		ID:           security.GenerateID("dir"),
@@ -902,8 +913,8 @@ func (s *Store) GetUserByUsername(username string) (*models.User, error) {
 
 	u := &models.User{}
 	var email, phone, unit, locationID, universityID sql.NullString
-	err := s.db.QueryRow(`SELECT id, username, display_name, email, phone, password_hash, role, unit, location_id, university_id, is_active, disguised_notification, history_lock_pin_set, COALESCE(history_lock_pin_hash, ''), created_at_iso FROM users WHERE username = $1`, username).
-		Scan(&u.ID, &u.Username, &u.DisplayName, &email, &phone, &u.PasswordHash, &u.Role, &unit, &locationID, &universityID, &u.IsActive, &u.DisguisedNotification, &u.HistoryLockPINSet, &u.HistoryLockPINHash, &u.CreatedAt)
+	err := s.db.QueryRow(`SELECT id, username, display_name, email, phone, password_hash, role, unit, location_id, university_id, is_active, email_verified, disguised_notification, history_lock_pin_set, COALESCE(history_lock_pin_hash, ''), created_at_iso FROM users WHERE username = $1`, username).
+		Scan(&u.ID, &u.Username, &u.DisplayName, &email, &phone, &u.PasswordHash, &u.Role, &unit, &locationID, &universityID, &u.IsActive, &u.EmailVerified, &u.DisguisedNotification, &u.HistoryLockPINSet, &u.HistoryLockPINHash, &u.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -929,8 +940,8 @@ func (s *Store) GetUserByID(userID string) (*models.User, error) {
 
 	u := &models.User{}
 	var email, phone, unit, locationID, universityID sql.NullString
-	err := s.db.QueryRow(`SELECT id, username, display_name, email, phone, password_hash, role, unit, location_id, university_id, is_active, disguised_notification, history_lock_pin_set, COALESCE(history_lock_pin_hash, ''), created_at_iso FROM users WHERE id = $1`, userID).
-		Scan(&u.ID, &u.Username, &u.DisplayName, &email, &phone, &u.PasswordHash, &u.Role, &unit, &locationID, &universityID, &u.IsActive, &u.DisguisedNotification, &u.HistoryLockPINSet, &u.HistoryLockPINHash, &u.CreatedAt)
+	err := s.db.QueryRow(`SELECT id, username, display_name, email, phone, password_hash, role, unit, location_id, university_id, is_active, email_verified, disguised_notification, history_lock_pin_set, COALESCE(history_lock_pin_hash, ''), created_at_iso FROM users WHERE id = $1`, userID).
+		Scan(&u.ID, &u.Username, &u.DisplayName, &email, &phone, &u.PasswordHash, &u.Role, &unit, &locationID, &universityID, &u.IsActive, &u.EmailVerified, &u.DisguisedNotification, &u.HistoryLockPINSet, &u.HistoryLockPINHash, &u.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -1342,6 +1353,7 @@ func (s *Store) CreateUniversityApplication(application *models.UniversityApplic
 	}
 	applicant.Role = models.RoleAdmin
 	applicant.IsActive = false
+	applicant.EmailVerified = true
 	if s.db == nil {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -1735,6 +1747,7 @@ func (s *Store) ReviewUniversityApplication(id, decision, reviewNote string) (*m
 
 // CreateUser mendaftarkan pengguna baru ke database atau in-memory fallback
 func (s *Store) CreateUser(u *models.User) error {
+	u.EmailVerified = !u.RequiresEmailVerification
 	u.CreatedAt = time.Now().UTC().Format(time.RFC3339)
 	if u.ID == "" {
 		u.ID = security.GenerateID("usr")
@@ -1786,9 +1799,9 @@ func (s *Store) CreateUser(u *models.User) error {
 	}
 
 	_, err = tx.Exec(`INSERT INTO users (
-		id, username, display_name, email, phone, password_hash, role, unit, location_id, university_id, is_active, disguised_notification, history_lock_pin_set, created_at_iso
-	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-		u.ID, u.Username, u.DisplayName, u.Email, u.Phone, u.PasswordHash, u.Role, u.Unit, u.LocationID, u.UniversityID, u.IsActive, u.DisguisedNotification, u.HistoryLockPINSet, u.CreatedAt)
+		id, username, display_name, email, phone, password_hash, role, unit, location_id, university_id, is_active, email_verified, disguised_notification, history_lock_pin_set, created_at_iso
+	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+		u.ID, u.Username, u.DisplayName, u.Email, u.Phone, u.PasswordHash, u.Role, u.Unit, u.LocationID, u.UniversityID, u.IsActive, u.EmailVerified, u.DisguisedNotification, u.HistoryLockPINSet, u.CreatedAt)
 	if err != nil {
 		if isUniqueConstraintError(err, "users_username_key") {
 			return ErrUsernameAlreadyExists
@@ -2657,7 +2670,7 @@ func (s *Store) DeleteHelpDirectoryItemForUniversity(id, universityID string) er
 }
 
 // ListHelpDirectoryCategories mengembalikan daftar kategori direktori.
-// Jika universityID diisi, mengembalikan kategori global (university_id = '') + kategori kampus tersebut.
+// Jika universityID diisi, mengembalikan kategori global (university_id = ”) + kategori kampus tersebut.
 // Jika universityID kosong, mengembalikan seluruh kategori (untuk Super Admin).
 func (s *Store) ListHelpDirectoryCategories(universityID string) ([]models.HelpDirectoryCategory, error) {
 	if s.db == nil {

@@ -1,28 +1,51 @@
 package handlers
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/mail"
+	"net/url"
 	"strings"
 	"time"
 
 	"ruangaman/internal/config"
 	"ruangaman/internal/database"
+	"ruangaman/internal/email"
 	"ruangaman/internal/middleware"
 	"ruangaman/internal/models"
 	"ruangaman/internal/security"
 )
 
 type AuthHandler struct {
-	store *database.Store
-	cfg   *config.Config
+	store              *database.Store
+	cfg                *config.Config
+	verificationSender interface {
+		SendVerificationLink(recipient, name, link string) error
+	}
 }
 
 func NewAuthHandler(store *database.Store, cfg *config.Config) *AuthHandler {
-	return &AuthHandler{store: store, cfg: cfg}
+	return &AuthHandler{store: store, cfg: cfg, verificationSender: email.NewService(cfg)}
+}
+
+func (h *AuthHandler) sendVerificationLink(user *models.User) error {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return err
+	}
+	token := base64.RawURLEncoding.EncodeToString(raw)
+	hash := sha256.Sum256([]byte(token))
+	if err := h.store.IssueEmailVerification(user.ID, hex.EncodeToString(hash[:]), time.Now().UTC().Add(30*time.Minute)); err != nil {
+		return err
+	}
+	link := strings.TrimRight(h.cfg.PublicAPIBaseURL, "/") + "/api/auth/verify-email?token=" + url.QueryEscape(token)
+	return h.verificationSender.SendVerificationLink(user.Email, user.DisplayName, link)
 }
 
 func writeAuthError(w http.ResponseWriter, status int, message string) {
@@ -153,37 +176,38 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	}
 
 	newUser := &models.User{
-		ID:           security.GenerateID("usr"),
-		Username:     req.Username,
-		DisplayName:  req.DisplayName,
-		Email:        req.Email,
-		Phone:        req.Phone,
-		PasswordHash: pwHash,
-		Role:         models.RolePelapor,
-		UniversityID: req.UniversityID,
-		IsActive:     true,
+		ID:                        security.GenerateID("usr"),
+		Username:                  req.Username,
+		DisplayName:               req.DisplayName,
+		Email:                     req.Email,
+		Phone:                     req.Phone,
+		PasswordHash:              pwHash,
+		Role:                      models.RolePelapor,
+		UniversityID:              req.UniversityID,
+		IsActive:                  true,
+		RequiresEmailVerification: true,
 	}
 
 	if err := h.store.CreateUser(newUser); err != nil {
-		writeAuthError(w, http.StatusInternalServerError, "Gagal menyimpan akun pengguna: "+err.Error())
+		writeAuthError(w, http.StatusInternalServerError, "Akun belum dapat disimpan. Silakan coba kembali.")
 		return
 	}
 
-	// Buat token JWT otomatis agar pengguna langsung login setelah registrasi
-	token, err := security.GenerateJWT(newUser.ID, newUser.Username, newUser.DisplayName, newUser.Role, h.cfg.JWTSecret, 48*time.Hour)
-	if err != nil {
-		writeAuthError(w, http.StatusInternalServerError, "Akun berhasil dibuat namun gagal menghasilkan sesi login.")
-		return
-	}
+	mailErr := h.sendVerificationLink(newUser)
 
 	h.store.AppendAuditLog(newUser.ID, newUser.DisplayName, newUser.Role, "REGISTER", "", "Pendaftaran akun baru")
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
+	message := "Pendaftaran diterima. Silakan buka tautan verifikasi yang dikirim ke email Anda dalam 30 menit sebelum login."
+	if mailErr != nil {
+		message = "Akun tersimpan, tetapi tautan verifikasi belum dapat dikirim. Silakan coba kirim ulang melalui endpoint verifikasi email. Anda tetap dapat melapor tanpa login."
+	}
 	json.NewEncoder(w).Encode(map[string]interface{}{
-		"success": true,
-		"message": "Pendaftaran akun Ruang Aman berhasil.",
-		"token":   token,
+		"success":                 true,
+		"message":                 message,
+		"email_verified":          false,
+		"verification_email_sent": mailErr == nil,
 		"user": map[string]interface{}{
 			"id":            newUser.ID,
 			"username":      newUser.Username,
@@ -196,10 +220,70 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// SendVerificationEmail mengirim ulang tautan untuk akun pelapor/saksi yang belum terverifikasi.
+func (h *AuthHandler) SendVerificationEmail(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeAuthError(w, http.StatusMethodNotAllowed, "Silakan gunakan POST untuk meminta tautan verifikasi.")
+		return
+	}
+	var req struct {
+		Username string `json:"username"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Username) == "" {
+		writeAuthError(w, http.StatusBadRequest, "Isi username akun agar kami dapat membantu mengirim tautan verifikasi.")
+		return
+	}
+	user, err := h.store.GetUserByUsername(strings.ToLower(strings.TrimSpace(req.Username)))
+	if err == nil && user.IsActive && !user.EmailVerified && user.Email != "" &&
+		(user.Role == models.RolePelapor || user.Role == models.RoleSaksi) {
+		_ = h.sendVerificationLink(user)
+	} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		writeAuthError(w, http.StatusServiceUnavailable, "Permintaan belum dapat diproses. Silakan coba kembali.")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"success": true,
+		"message": "Jika akun membutuhkan verifikasi, tautan baru akan dikirim ke email yang terdaftar dan berlaku selama 30 menit.",
+	})
+}
+
+// VerifyEmail menggunakan tautan satu kali untuk mengubah status verifikasi akun.
+func (h *AuthHandler) VerifyEmail(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeAuthError(w, http.StatusMethodNotAllowed, "Silakan buka tautan verifikasi yang dikirim melalui email.")
+		return
+	}
+	token := strings.TrimSpace(r.URL.Query().Get("token"))
+	if len(token) != 43 {
+		writeAuthError(w, http.StatusBadRequest, "Tautan verifikasi tidak valid. Silakan minta tautan baru.")
+		return
+	}
+	hash := sha256.Sum256([]byte(token))
+	err := h.store.VerifyEmail(hex.EncodeToString(hash[:]), time.Now().UTC())
+	if err != nil {
+		switch {
+		case errors.Is(err, database.ErrEmailVerificationExpired):
+			writeAuthError(w, http.StatusGone, "Tautan verifikasi sudah kedaluwarsa. Silakan minta tautan baru.")
+		case errors.Is(err, database.ErrEmailVerificationInvalid):
+			writeAuthError(w, http.StatusBadRequest, "Tautan verifikasi tidak valid atau sudah digunakan. Silakan minta tautan baru bila diperlukan.")
+		default:
+			writeAuthError(w, http.StatusServiceUnavailable, "Verifikasi belum dapat diselesaikan. Silakan coba kembali.")
+		}
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"success":        true,
+		"message":        "Email berhasil diverifikasi. Anda kini dapat login ke akun Ruang Aman.",
+		"email_verified": true,
+	})
+}
+
 // Login menangani autentikasi akun pengguna atau satgas
 func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "Metode tidak diizinkan", http.StatusMethodNotAllowed)
+		writeAuthError(w, http.StatusMethodNotAllowed, "Silakan gunakan POST untuk login.")
 		return
 	}
 
@@ -208,24 +292,28 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		Password string `json:"password"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Format permintaan tidak valid", http.StatusBadRequest)
+		writeAuthError(w, http.StatusBadRequest, "Format permintaan belum sesuai. Silakan periksa kembali.")
 		return
 	}
 
 	req.Username = strings.ToLower(strings.TrimSpace(req.Username))
 	user, err := h.store.GetUserByUsername(req.Username)
 	if err != nil || !security.VerifyPassword(req.Password, user.PasswordHash) {
-		http.Error(w, "Kredensial tidak valid", http.StatusUnauthorized)
+		writeAuthError(w, http.StatusUnauthorized, "Username atau kata sandi belum sesuai. Silakan coba kembali.")
 		return
 	}
 	if !user.IsActive {
-		http.Error(w, "Akun dinonaktifkan", http.StatusForbidden)
+		writeAuthError(w, http.StatusForbidden, "Akun saat ini belum aktif. Silakan hubungi pengelola jika memerlukan bantuan.")
+		return
+	}
+	if !user.EmailVerified {
+		writeAuthError(w, http.StatusForbidden, "Email akun belum diverifikasi. Silakan buka tautan yang dikirim ke email Anda atau minta tautan baru. Anda tetap dapat melapor tanpa login.")
 		return
 	}
 
 	token, err := security.GenerateJWT(user.ID, user.Username, user.DisplayName, user.Role, h.cfg.JWTSecret, 48*time.Hour)
 	if err != nil {
-		http.Error(w, "Gagal membuat sesi", http.StatusInternalServerError)
+		writeAuthError(w, http.StatusInternalServerError, "Sesi belum dapat dibuat. Silakan coba kembali.")
 		return
 	}
 

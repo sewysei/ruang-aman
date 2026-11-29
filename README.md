@@ -47,8 +47,10 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 | GET | `/api/universities` | Publik; universitas aktif, termasuk `email_domain` jika ditetapkan |
 | GET | `/api/universities/applications/template` | Publik; unduh template DOCX |
 | POST | `/api/universities/applications` | Publik; data kampus + `email_domain` opsional + akun admin + dokumen bertanda tangan |
-| POST | `/api/auth/register` | Publik; email sesuai domain kampus jika universitas menetapkannya |
-| POST | `/api/auth/login` | Publik |
+| POST | `/api/auth/register` | Publik; akun baru menunggu verifikasi email, tanpa JWT otomatis |
+| POST | `/api/auth/verification/send` | Publik; kirim ulang tautan verifikasi 30 menit berdasarkan `username` |
+| GET | `/api/auth/verify-email?token=` | Publik; verifikasi email melalui tautan sekali pakai |
+| POST | `/api/auth/login` | Publik; email akun baru harus terverifikasi |
 | POST | `/api/auth/profile/history-lock` | JWT pengguna; atur / hapus PIN kunci riwayat |
 | PUT | `/api/auth/university` | JWT pelapor/saksi |
 | POST | `/api/reports/create` | Publik atau JWT; dukungan `location_id` & multi `vault_keys` |
@@ -146,6 +148,7 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 - Admin universitas mengelola master lokasi kejadian kampusnya (`/api/admin/locations`). Pelapor memilih lokasi kejadian terdaftar saat membuat laporan, dan peta panas pada jalur `/api/user/heatmap`, `/api/satgas/heatmap`, `/api/admin/heatmap`, atau `/api/superadmin/heatmap` mengagregasikan frekuensi laporan per titik dengan ambang privasi k-anonymity. Akses memerlukan login; pelapor/saksi, Satgas, dan admin memakai afiliasi universitas akun, sedangkan Super Admin wajib memilih universitas. Jalur lama `/api/public/heatmap` mengembalikan 404.
 - Super Admin melihat semua universitas dan dapat mengelola hingga maksimal 2 admin aktif per universitas (dengan minimal 1 admin aktif selalu tersedia). Universitas lama yang belum memiliki admin harus ditetapkan melalui endpoint Super Admin.
 - Notifikasi email menggunakan SMTP; atur `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`, dan `SMTP_FROM_NAME` pada environment deployment.
+- Tautan verifikasi email akun baru menggunakan `PUBLIC_API_BASE_URL` sebagai alamat backend publik. Tautan berlaku 30 menit; jika pengiriman gagal, akun tetap tersimpan dan tautan dapat diminta ulang. Pelaporan tanpa akun tetap tersedia.
 - Respons dan validasi memakai bahasa empatik, non-victim-blaming, dan tidak memaksa.
 
 ## Namespace Endpoint Role

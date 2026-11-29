@@ -25,8 +25,10 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 | Universitas | `GET /api/universities` | Diperbarui | Publik; hanya universitas aktif; menampilkan `email_domain` jika kampus menentukan domain email. |
 | Template Pengajuan Universitas | `GET /api/universities/applications/template` | Selesai | Publik; mengunduh formulir DOCX untuk diisi dan ditandatangani. |
 | Pengajuan Universitas | `POST /api/universities/applications` | Diperbarui | Publik; domain email kampus (`email_domain`) opsional, selain data universitas, akun admin dan dokumen. Akun nonaktif sampai disetujui. |
-| Registrasi | `POST /api/auth/register` | Diperbarui | Opsional; email pelapor harus memakai domain email kampus bila universitas menetapkannya. Tidak memengaruhi laporan anonim. |
-| Login | `POST /api/auth/login` | Selesai | Mendukung role pelapor, saksi, satgas, admin, super_admin. |
+| Registrasi | `POST /api/auth/register` | Diperbarui | Opsional; membuat akun pelapor dengan `email_verified=false`, mengirim tautan verifikasi 30 menit, dan tidak mengembalikan JWT. Email harus memakai domain kampus bila ditetapkan. Pelaporan anonim tetap tersedia. |
+| Kirim Ulang Verifikasi | `POST /api/auth/verification/send` | Baru | Publik; body `username`; mengirim tautan baru ke email terdaftar untuk akun pelapor/saksi yang belum terverifikasi. Tautan lama tidak berlaku. |
+| Verifikasi Email | `GET /api/auth/verify-email?token=` | Baru | Publik; tautan sekali pakai berlaku 30 menit dan mengubah `email_verified` menjadi `true`. |
+| Login | `POST /api/auth/login` | Diperbarui | Mendukung semua role; akun pelapor/saksi baru harus memverifikasi email sebelum mendapat JWT. |
 | Kunci Riwayat (PIN) | `POST /api/auth/profile/history-lock` | Baru | JWT login; mengatur / menghapus PIN kunci riwayat (4-6 digit). |
 | Pilih Universitas Akun | `PUT /api/auth/university` | Selesai | JWT pelapor/saksi; mengatur universitas untuk laporan berikutnya. |
 | Buat Laporan | `POST /api/reports/create` | Diperbarui | `multipart/form-data`; wajib memilih universitas dan lokasi kejadian (`location_id`); mendukung multi `vault_keys` & validasi MIME bukti. |
