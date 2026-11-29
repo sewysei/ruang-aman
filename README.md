@@ -66,7 +66,10 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 | GET | `/api/articles?category=` | Publik |
 | GET | `/api/articles/{id}` | Publik |
 | GET | `/api/public/education?category=` | Publik |
-| GET | `/api/public/heatmap?university_id=&k=5` | Publik; agregasi lokasi kejadian k-anonymity |
+| GET | `/api/user/heatmap?k=5` | JWT pelapor/saksi; universitas afiliasi akun |
+| GET | `/api/satgas/heatmap?k=5` | JWT Satgas; universitas afiliasi akun |
+| GET | `/api/admin/heatmap?k=5` | JWT admin; universitas afiliasi akun |
+| GET | `/api/superadmin/heatmap?university_id=&k=5` | JWT Super Admin; `university_id` wajib |
 | GET | `/api/incident-categories` | Publik / Read-only; master kategori pelaporan kasus |
 | GET | `/api/satgas/reports?page=&limit=&search=` | JWT `satgas` atau `super_admin`; filter, pencarian, & paginasi |
 | GET | `/api/satgas/reports/export?year=&status=&priority=&category=&search=` | JWT `satgas` atau `super_admin`; unduh CSV kepatuhan Kemendikbudristek sesuai filter aktif |
@@ -140,7 +143,7 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 - Akun pelapor/saksi dapat memilih universitas. Pengajuan universitas publik sekaligus mendaftarkan akun admin kampus dan mengunggah dokumen bertanda tangan; akun tidak dapat digunakan sebelum disetujui Super Admin.
 - Persetujuan mengaktifkan pemohon sebagai admin universitas dan mengirim email status; akun tersebut dapat mengelola Satgas, direktori, dan lokasi kejadian di kampusnya.
 - Setiap entri direktori bantuan dan master lokasi kejadian memiliki `university_id`; endpoint publik mewajibkan parameter `university_id` sehingga data antaruniversitas tidak tercampur.
-- Admin universitas mengelola master lokasi kejadian kampusnya (`/api/admin/locations`). Pelapor memilih lokasi kejadian terdaftar saat membuat laporan, dan peta panas publik (`/api/public/heatmap`) mengagregasikan frekuensi laporan per titik lokasi kejadian kampus dengan menerapkan ambang privasi k-anonymity.
+- Admin universitas mengelola master lokasi kejadian kampusnya (`/api/admin/locations`). Pelapor memilih lokasi kejadian terdaftar saat membuat laporan, dan peta panas pada jalur `/api/user/heatmap`, `/api/satgas/heatmap`, `/api/admin/heatmap`, atau `/api/superadmin/heatmap` mengagregasikan frekuensi laporan per titik dengan ambang privasi k-anonymity. Akses memerlukan login; pelapor/saksi, Satgas, dan admin memakai afiliasi universitas akun, sedangkan Super Admin wajib memilih universitas. Jalur lama `/api/public/heatmap` mengembalikan 404.
 - Super Admin melihat semua universitas dan dapat mengelola hingga maksimal 2 admin aktif per universitas (dengan minimal 1 admin aktif selalu tersedia). Universitas lama yang belum memiliki admin harus ditetapkan melalui endpoint Super Admin.
 - Notifikasi email menggunakan SMTP; atur `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`, dan `SMTP_FROM_NAME` pada environment deployment.
 - Respons dan validasi memakai bahasa empatik, non-victim-blaming, dan tidak memaksa.

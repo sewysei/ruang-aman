@@ -79,6 +79,12 @@ func TestCampusLocationCRUDAndHeatmap(t *testing.T) {
 	superAdminToken := loginLocationTestUser(t, application, "superadmin", "admin123")
 	adminAToken := loginLocationTestUser(t, application, adminA.Username, "password123")
 	adminBToken := loginLocationTestUser(t, application, adminB.Username, "password123")
+	satgasA := createLocationTestUser(t, application, "satgas_loc_a", "password123", models.RoleSatgas, uniA.ID)
+	userA := createLocationTestUser(t, application, "user_loc_a", "password123", models.RolePelapor, uniA.ID)
+	userWithoutUniversity := createLocationTestUser(t, application, "user_loc_no_uni", "password123", models.RolePelapor, "")
+	satgasAToken := loginLocationTestUser(t, application, satgasA.Username, "password123")
+	userAToken := loginLocationTestUser(t, application, userA.Username, "password123")
+	userWithoutUniversityToken := loginLocationTestUser(t, application, userWithoutUniversity.Username, "password123")
 
 	// 1. Public GET /api/locations tanpa university_id -> 400
 	req := httptest.NewRequest(http.MethodGet, "/api/locations", nil)
@@ -263,7 +269,8 @@ func TestCampusLocationCRUDAndHeatmap(t *testing.T) {
 	}
 
 	// 6. Heatmap dengan university_id=uniA dan k=2 -> locA tampil, locB tidak ikut
-	req = httptest.NewRequest(http.MethodGet, "/api/public/heatmap?university_id="+uniA.ID+"&k=2", nil)
+	req = httptest.NewRequest(http.MethodGet, "/api/admin/heatmap?university_id="+uniA.ID+"&k=2", nil)
+	req.Header.Set("Authorization", "Bearer "+adminAToken)
 	rec = httptest.NewRecorder()
 	application.Handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -288,7 +295,8 @@ func TestCampusLocationCRUDAndHeatmap(t *testing.T) {
 	}
 
 	// Heatmap dengan k=3 -> locA tersamarkan oleh k-anonymity
-	req = httptest.NewRequest(http.MethodGet, "/api/public/heatmap?university_id="+uniA.ID+"&k=3", nil)
+	req = httptest.NewRequest(http.MethodGet, "/api/admin/heatmap?university_id="+uniA.ID+"&k=3", nil)
+	req.Header.Set("Authorization", "Bearer "+adminAToken)
 	rec = httptest.NewRecorder()
 	application.Handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -297,5 +305,53 @@ func TestCampusLocationCRUDAndHeatmap(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &hmResp)
 	if len(hmResp.Data.VisibleAreas) != 0 || hmResp.Data.MaskedAreasCount != 1 || hmResp.Data.MaskedReportsTotal != 2 {
 		t.Fatalf("expected masked area for k=3, got %+v", hmResp.Data)
+	}
+
+	// Akses selalu memerlukan login; setiap peran hanya melihat kampusnya.
+	for _, tc := range []struct {
+		name, route, token, universityID string
+		wantStatus                       int
+		wantReports                      int
+	}{
+		{"guest", "/api/user/heatmap", "", uniA.ID, http.StatusUnauthorized, 0},
+		{"former public route", "/api/public/heatmap", userAToken, uniA.ID, http.StatusNotFound, 0},
+		{"user affiliated", "/api/user/heatmap", userAToken, "", http.StatusOK, 2},
+		{"satgas affiliated", "/api/satgas/heatmap", satgasAToken, "", http.StatusOK, 2},
+		{"admin affiliated", "/api/admin/heatmap", adminAToken, "", http.StatusOK, 2},
+		{"other campus rejected", "/api/admin/heatmap", adminBToken, uniA.ID, http.StatusForbidden, 0},
+		{"user other campus rejected", "/api/user/heatmap", userAToken, uniB.ID, http.StatusForbidden, 0},
+		{"user without affiliation", "/api/user/heatmap", userWithoutUniversityToken, "", http.StatusForbidden, 0},
+		{"user cannot access admin route", "/api/admin/heatmap", userAToken, "", http.StatusForbidden, 0},
+		{"admin cannot access satgas route", "/api/satgas/heatmap", adminAToken, "", http.StatusForbidden, 0},
+		{"satgas cannot access superadmin route", "/api/superadmin/heatmap", satgasAToken, uniA.ID, http.StatusForbidden, 0},
+		{"superadmin must select campus", "/api/superadmin/heatmap", superAdminToken, "", http.StatusBadRequest, 0},
+		{"superadmin campus B", "/api/superadmin/heatmap", superAdminToken, uniB.ID, http.StatusOK, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := tc.route + "?k=2"
+			if tc.universityID != "" {
+				path += "&university_id=" + tc.universityID
+			}
+			request := httptest.NewRequest(http.MethodGet, path, nil)
+			if tc.token != "" {
+				request.Header.Set("Authorization", "Bearer "+tc.token)
+			}
+			response := httptest.NewRecorder()
+			application.Handler.ServeHTTP(response, request)
+			if response.Code != tc.wantStatus {
+				t.Fatalf("expected %d, got %d: %s", tc.wantStatus, response.Code, response.Body.String())
+			}
+			if tc.wantStatus == http.StatusOK {
+				var result struct {
+					Data models.HeatmapResponse `json:"data"`
+				}
+				if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+					t.Fatal(err)
+				}
+				if result.Data.TotalReports != tc.wantReports {
+					t.Fatalf("expected %d reports, got %d", tc.wantReports, result.Data.TotalReports)
+				}
+			}
+		})
 	}
 }

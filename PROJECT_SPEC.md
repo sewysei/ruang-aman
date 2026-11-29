@@ -44,7 +44,7 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 | Artikel Publik | `GET /api/articles?category=` | Selesai | Daftar artikel, filter kategori opsional. |
 | Detail Artikel | `GET /api/articles/{id}` | Selesai | Detail artikel publik. |
 | Edukasi Publik | `GET /api/public/education?category=` | Selesai | Mengembalikan daftar artikel edukasi. |
-| Peta Panas | `GET /api/public/heatmap?university_id=&k=5` | Diperbarui | Peta panas dihitung per titik lokasi kejadian kampus pilihan pelapor; filter `university_id` opsional; hanya area memenuhi ambang k-anonymity ditampilkan. |
+| Peta Panas | `GET /api/user/heatmap`, `/api/satgas/heatmap`, `/api/admin/heatmap`, `/api/superadmin/heatmap` | Diperbarui | JWT sesuai namespace peran; tiga jalur pertama memakai afiliasi universitas akun, sedangkan Super Admin wajib memilih `university_id`. Route lama `/api/public/heatmap` mengembalikan 404. Hanya area yang memenuhi ambang k-anonymity ditampilkan. |
 | Satgas - Daftar | `GET /api/satgas/reports?page=&limit=&search=` | Diperbarui | JWT `satgas` atau `super_admin`; paginasi (`total_items`, `total_pages`), filter, & pencarian kata kunci. |
 | Satgas - Ekspor CSV | `GET /api/satgas/reports/export?year=&status=&priority=&category=&search=` | Diperbarui | JWT `satgas` atau `super_admin`; unduh rekapitulasi kepatuhan Kemendikbudristek tanpa PII sesuai filter aktif. |
 | Satgas - Detail | `GET /api/satgas/reports/{case_code}` | Selesai | JWT `satgas` atau `super_admin`. |
@@ -99,8 +99,8 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 - Mode lapor anonim tidak boleh mencatat IP, User-Agent, atau sidik jari browser.
 - Chat tidak boleh mengirim data kasus ke analitik pihak ketiga.
 - Master lokasi kejadian kampus mencakup `id`, `university_id`, `name`, `latitude`, `longitude`, dan `description`. Pelapor dapat memilih lokasi kejadian terdaftar (`location_id`) pada laporan.
-- Peta Panas (`/api/public/heatmap`) dihitung per titik lokasi kejadian kampus:
-  - Mengagregasikan total laporan untuk setiap lokasi yang dipilih pelapor pada `university_id` (opsional filter universitas).
+- Peta Panas (`/api/user/heatmap`, `/api/satgas/heatmap`, `/api/admin/heatmap`, `/api/superadmin/heatmap`) dihitung per titik lokasi kejadian kampus:
+  - Mengagregasikan total laporan untuk setiap lokasi yang dipilih pelapor pada satu universitas. Pelapor/saksi, Satgas, dan admin menggunakan `university_id` akun; Super Admin wajib mengirim `university_id` universitas yang ingin dilihat.
   - Menerapkan privasi k-anonymity (ambang batas $k$, default 5). Lokasi dengan frekuensi laporan $< k$ disamarkan ke dalam `masked_areas_count` dan `masked_reports_total`.
   - Lokasi yang memenuhi ambang menampilkan `campus_area`, koordinat dengan penyesuaian offset acak (`lat_offset`, `lng_offset`) agar tidak mengekspos titik persis, tingkat risiko (`risk_level`), dan distribusi waktu kejadian.
 

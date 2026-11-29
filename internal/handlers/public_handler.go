@@ -1,12 +1,16 @@
 package handlers
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"ruangaman/internal/database"
+	"ruangaman/internal/middleware"
+	"ruangaman/internal/models"
 )
 
 type PublicHandler struct {
@@ -67,17 +71,50 @@ func (h *PublicHandler) GetHeatmap(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	universityID := strings.TrimSpace(r.URL.Query().Get("university_id"))
-	if universityID != "" {
-		if _, err := h.store.GetUniversityByID(universityID, true); err != nil {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusNotFound)
-			_ = json.NewEncoder(w).Encode(map[string]interface{}{
-				"success": false,
-				"message": "Universitas yang dipilih belum tersedia.",
-			})
+	claims := middleware.GetClaims(r)
+	if claims == nil {
+		writeDirectoryError(w, http.StatusUnauthorized, "Silakan login untuk melihat peta panas kampus.")
+		return
+	}
+	user, err := h.store.GetUserByID(claims.UserID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			writeDirectoryError(w, http.StatusUnauthorized, "Sesi Anda tidak lagi tersedia. Silakan login kembali.")
+		} else {
+			writeDirectoryError(w, http.StatusServiceUnavailable, "Data akun belum dapat diperiksa. Silakan coba kembali.")
+		}
+		return
+	}
+	if !user.IsActive || user.Role != claims.Role {
+		writeDirectoryError(w, http.StatusForbidden, "Akses peta panas belum tersedia untuk akun ini. Silakan hubungi administrator bila memerlukan bantuan.")
+		return
+	}
+
+	requestedUniversityID := strings.TrimSpace(r.URL.Query().Get("university_id"))
+	universityID := requestedUniversityID
+	if user.Role == models.RoleSuperAdmin {
+		if universityID == "" {
+			writeDirectoryError(w, http.StatusBadRequest, "Pilih universitas terlebih dahulu untuk melihat peta panas.")
 			return
 		}
+	} else {
+		universityID = strings.TrimSpace(user.UniversityID)
+		if universityID == "" {
+			writeDirectoryError(w, http.StatusForbidden, "Afiliasi universitas akun Anda belum tersedia. Silakan pilih universitas pada profil atau hubungi administrator.")
+			return
+		}
+		if requestedUniversityID != "" && requestedUniversityID != universityID {
+			writeDirectoryError(w, http.StatusForbidden, "Peta panas hanya dapat ditampilkan untuk universitas yang terhubung dengan akun Anda.")
+			return
+		}
+	}
+	if _, err := h.store.GetUniversityByID(universityID, user.Role != models.RoleSuperAdmin); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			writeDirectoryError(w, http.StatusNotFound, "Universitas yang dipilih belum tersedia.")
+		} else {
+			writeDirectoryError(w, http.StatusServiceUnavailable, "Universitas belum dapat diperiksa. Silakan coba kembali.")
+		}
+		return
 	}
 
 	kThreshold := 5

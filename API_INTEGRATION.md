@@ -55,7 +55,10 @@ Content-Type: application/json
 | GET | `/api/articles?category=&page=&limit=` | Publik; pagination |
 | GET | `/api/articles/{id}` | Publik |
 | GET | `/api/public/education?category=&page=&limit=` | Publik; pagination |
-| GET | `/api/public/heatmap?university_id=&k=5` | Publik; agregasi per lokasi kejadian k-anonymity |
+| GET | `/api/user/heatmap?k=5` | JWT pelapor/saksi; universitas afiliasi akun |
+| GET | `/api/satgas/heatmap?k=5` | JWT Satgas; universitas afiliasi akun |
+| GET | `/api/admin/heatmap?k=5` | JWT admin; universitas afiliasi akun |
+| GET | `/api/superadmin/heatmap?university_id=&k=5` | JWT Super Admin; `university_id` wajib |
 | GET | `/api/satgas/stats` | JWT `satgas`; statistik universitas afiliasi tanpa `total_satgas_users` |
 | GET | `/api/satgas/reports?page=&limit=&search=` | JWT `satgas` atau `super_admin`; pagination, filter, pencarian, & metadata paginasi |
 | GET | `/api/satgas/reports/export?year=` | JWT `satgas` atau `super_admin`; unduh CSV agregat kasus tanpa PII |
@@ -743,18 +746,21 @@ Menghapus artikel publik. Mengembalikan `success: true`.
 
 ## Peta Panas
 
-### `GET /api/public/heatmap`
+### `GET /api/user/heatmap`, `/api/satgas/heatmap`, `/api/admin/heatmap`, `/api/superadmin/heatmap`
 
 Data peta panas dihitung berdasarkan frekuensi laporan pada titik lokasi kejadian yang dipilih oleh pelapor (`location_id`) pada saat melapor.
 
+Endpoint memerlukan header `Authorization: Bearer <token>` dan jalur yang sesuai dengan peran. Pelapor/saksi, Satgas, dan admin memakai `university_id` afiliasi akun; parameter `university_id` boleh dihilangkan, tetapi jika dikirim harus sama dengan afiliasi. Super Admin wajib mengirim `university_id` untuk memilih satu universitas. Tamu mendapat HTTP 401; peran yang salah, permintaan lintas universitas, atau akun tanpa afiliasi mendapat HTTP 403; Super Admin tanpa pilihan universitas mendapat HTTP 400. Jalur lama `/api/public/heatmap` mengembalikan HTTP 404.
+
 Query parameters:
-- `university_id` (opsional, disarankan): memfilter titik peta panas untuk universitas tertentu. Jika dikosongkan, menampilkan agregasi umum seluruh universitas.
+- `university_id`: wajib untuk Super Admin; opsional untuk peran lain dan harus sesuai dengan afiliasi akun jika diberikan.
 - `k` (opsional): ambang batas k-anonymity (harus bilangan bulat positif, default `5`).
 
 Contoh request:
 
 ```text
-GET /api/public/heatmap?university_id=uni_123&k=5
+GET /api/superadmin/heatmap?university_id=uni_123&k=5
+Authorization: Bearer <token>
 ```
 
 Response:
@@ -1181,4 +1187,4 @@ updated_at_iso
 7. Simpan JWT hanya untuk sesi akun yang benar-benar teridentifikasi.
 8. Jangan mengirim PIN, narasi, atau data chat ke analytics pihak ketiga.
 9. Gunakan `/api/vault/upload` untuk bukti pra-lapor, lalu kaitkan `vault_key` saat membuat laporan.
-10. Tampilkan agregat titik rawan kampus melalui `/api/public/heatmap?university_id=...` yang dihitung berdasarkan akumulasi laporan per lokasi kejadian berprinsip k-anonymity.
+10. Setelah login, tampilkan agregat titik rawan kampus melalui `/api/user/heatmap`, `/api/satgas/heatmap`, atau `/api/admin/heatmap` sesuai peran dan afiliasi akun. Super Admin memakai `/api/superadmin/heatmap?university_id=...`. Agregasi mengikuti prinsip k-anonymity.

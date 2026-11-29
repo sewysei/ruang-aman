@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"log"
 	"net/http"
 	"os"
@@ -98,7 +99,22 @@ func New() (*App, error) {
 	mux.HandleFunc("GET /api/articles", articleHandler.GetArticles)
 	mux.HandleFunc("GET /api/articles/{id}", articleHandler.GetArticle)
 	mux.HandleFunc("GET /api/public/education", articleHandler.GetArticles)
-	mux.HandleFunc("GET /api/public/heatmap", publicHandler.GetHeatmap)
+	mux.HandleFunc("GET /api/public/heatmap", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
+			"success": false,
+			"message": "Peta panas tersedia melalui jalur sesuai peran akun Anda. Silakan gunakan jalur tersebut setelah login.",
+		})
+	})
+	mux.HandleFunc("GET /api/user/heatmap",
+		middleware.RequireRole("pelapor", "saksi")(publicHandler.GetHeatmap))
+	mux.HandleFunc("GET /api/satgas/heatmap",
+		middleware.RequireRole("satgas")(publicHandler.GetHeatmap))
+	mux.HandleFunc("GET /api/admin/heatmap",
+		middleware.RequireRole("admin")(publicHandler.GetHeatmap))
+	mux.HandleFunc("GET /api/superadmin/heatmap",
+		middleware.RequireRole("super_admin")(publicHandler.GetHeatmap))
 	mux.HandleFunc("GET /api/incident-categories", publicHandler.GetIncidentCategories)
 
 	// Panel Satgas: statistik dan laporan hanya untuk Satgas.
