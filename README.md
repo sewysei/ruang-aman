@@ -6,11 +6,9 @@ Repositori ini hanya mencakup backend. Frontend Web/PWA diperlakukan sebagai apl
 
 ## Dokumentasi
 
-- [PROJECT_SPEC.md](PROJECT_SPEC.md) - status implementasi dan matriks spesifikasi
-- [GEMINI.md](GEMINI.md) - aturan pengembangan dan trauma-informed design
-- [AGENTS.md](AGENTS.md) - instruksi otomatis untuk AI agent
+- [PROJECT_SPEC.md](PROJECT_SPEC.md) - status implementasi dan matriks spesifikasi teknis
 - [API_INTEGRATION.md](API_INTEGRATION.md) - kontrak API untuk integrasi frontend
-- [postman_collection.json](postman_collection.json) - koleksi Postman
+- [postman_collection.json](postman_collection.json) - koleksi Postman untuk pengujian endpoint
 
 ## Cara Menjalankan
 
