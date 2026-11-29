@@ -1,7 +1,7 @@
 package handler
 
 import (
-	"fmt"
+	"encoding/json"
 	"log"
 	"net/http"
 	"sync"
@@ -19,7 +19,7 @@ func getApp() (*app.App, error) {
 	initOnce.Do(func() {
 		application, initErr = app.New()
 		if initErr != nil {
-			log.Printf("[VERCEL ERROR] Inisialisasi aplikasi gagal: %v\n", initErr)
+			log.Printf("[VERCEL ERROR] Inisialisasi aplikasi gagal (%T)", initErr)
 		}
 	})
 	return application, initErr
@@ -31,10 +31,10 @@ func getApp() (*app.App, error) {
 func Handler(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		if rec := recover(); rec != nil {
-			log.Printf("[PANIC RECOVERED]: %v\n", rec)
+			log.Print("[PANIC RECOVERED]")
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusInternalServerError)
-			w.Write([]byte(fmt.Sprintf(`{"success":false,"message":"Internal Server Error: %v"}`, rec)))
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": false, "message": "Layanan belum dapat memproses permintaan. Silakan coba kembali."})
 		}
 	}()
 
@@ -42,7 +42,7 @@ func Handler(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusInternalServerError)
-		w.Write([]byte(`{"success":false,"message":"` + err.Error() + `"}`))
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": false, "message": "Layanan belum dapat dimulai. Silakan coba kembali."})
 		return
 	}
 

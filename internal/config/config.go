@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"net/url"
 	"os"
 	"strings"
@@ -64,14 +65,8 @@ func Load() *Config {
 	}
 
 	jwtSecret := strings.TrimSpace(os.Getenv("JWT_SECRET"))
-	if jwtSecret == "" {
-		jwtSecret = "ruang-aman-default-secret-key-change-in-production-2026"
-	}
 
 	salt := strings.TrimSpace(os.Getenv("ACCOUNT_HASH_SALT"))
-	if salt == "" {
-		salt = "ruang-aman-protected-anon-salt-2026"
-	}
 
 	smtpPort := strings.TrimSpace(os.Getenv("SMTP_PORT"))
 	if smtpPort == "" {
@@ -96,6 +91,22 @@ func Load() *Config {
 		SMTPFromName:        strings.TrimSpace(os.Getenv("SMTP_FROM_NAME")),
 		PublicAPIBaseURL:    verificationBaseURL(port),
 	}
+}
+
+func (c *Config) Validate() error {
+	if strings.TrimSpace(c.JWTSecret) == "" {
+		return errors.New("JWT_SECRET harus dikonfigurasi")
+	}
+	if c.JWTSecret == "ruang-aman-default-secret-key-change-in-production-2026" || c.JWTSecret == "ruang-aman-zero-knowledge-jwt-secret-key-2026-change-in-prod" {
+		return errors.New("JWT_SECRET harus diganti dengan secret pribadi")
+	}
+	if strings.TrimSpace(c.AccountHashSalt) == "" {
+		return errors.New("ACCOUNT_HASH_SALT harus dikonfigurasi")
+	}
+	if c.AccountHashSalt == "ruang-aman-protected-anon-salt-2026" || c.AccountHashSalt == "ruang-aman-protected-anonymous-account-salt-2026" {
+		return errors.New("ACCOUNT_HASH_SALT harus diganti dengan secret pribadi")
+	}
+	return nil
 }
 
 func verificationBaseURL(port string) string {

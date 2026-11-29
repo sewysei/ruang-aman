@@ -24,6 +24,9 @@ type App struct {
 // Fungsi ini digunakan baik saat dijalankan secara lokal (main.go) maupun di Vercel Serverless (api/index.go).
 func New() (*App, error) {
 	cfg := config.Load()
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
 
 	store, err := database.NewStore(cfg)
 	if err != nil {
@@ -267,6 +270,7 @@ func New() (*App, error) {
 		middleware.RequireRole("admin")(locationHandler.DeleteUniversityLocation))
 
 	// Endpoint Cron Internal Pembersihan Bukti Pra-Lapor Kedaluwarsa
+	mux.HandleFunc("GET /api/internal/cron/purge-vault", vaultHandler.PurgeUnclaimedVault)
 	mux.HandleFunc("POST /api/internal/cron/purge-vault", vaultHandler.PurgeUnclaimedVault)
 
 	// Fallback baca berkas upload jika disimpan di lokal

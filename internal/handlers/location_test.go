@@ -256,8 +256,8 @@ func TestCampusLocationCRUDAndHeatmap(t *testing.T) {
 		t.Fatalf("expected 400 when using locB for uniA report, got %d: %s", badReport.Code, badReport.Body.String())
 	}
 
-	// Buat 2 laporan pada locA (uniA) dan 1 laporan pada locB (uniB)
-	for _, band := range []string{"Malam", "Sore"} {
+	// Buat 5 laporan pada locA (uniA) dan 1 laporan pada locB (uniB)
+	for _, band := range []string{"Malam", "Sore", "Pagi", "Malam", "Sore"} {
 		okReport := submitReport(uniA.ID, locA.ID, band)
 		if okReport.Code != http.StatusOK {
 			t.Fatalf("expected 200 creating report with locA, got %d: %s", okReport.Code, okReport.Body.String())
@@ -268,7 +268,7 @@ func TestCampusLocationCRUDAndHeatmap(t *testing.T) {
 		t.Fatalf("expected 200 creating report with locB, got %d: %s", okReportB.Code, okReportB.Body.String())
 	}
 
-	// 6. Heatmap dengan university_id=uniA dan k=2 -> locA tampil, locB tidak ikut
+	// 6. Permintaan k=2 tetap memakai ambang minimum 5; locA tampil, locB tidak ikut.
 	req = httptest.NewRequest(http.MethodGet, "/api/admin/heatmap?university_id="+uniA.ID+"&k=2", nil)
 	req.Header.Set("Authorization", "Bearer "+adminAToken)
 	rec = httptest.NewRecorder()
@@ -283,28 +283,43 @@ func TestCampusLocationCRUDAndHeatmap(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &hmResp); err != nil {
 		t.Fatalf("decode heatmap: %v", err)
 	}
-	if hmResp.Data.TotalReports != 2 || len(hmResp.Data.VisibleAreas) != 1 {
+	if hmResp.Data.TotalReports != 5 || hmResp.Data.KAnonymityThreshold != 5 || len(hmResp.Data.VisibleAreas) != 1 {
 		t.Fatalf("unexpected heatmap for uniA k=2: %+v", hmResp.Data)
 	}
 	pt := hmResp.Data.VisibleAreas[0]
-	if pt.CampusArea != locA.Name || pt.LocationID != locA.ID || pt.ReportCount != 2 {
+	if pt.CampusArea != locA.Name || pt.LocationID != locA.ID || pt.ReportCount != 5 {
 		t.Fatalf("unexpected heatmap point: %+v", pt)
 	}
-	if pt.TimeDistribution["Malam"] != 1 || pt.TimeDistribution["Sore"] != 1 {
+	if pt.TimeDistribution["Malam"] != 2 || pt.TimeDistribution["Sore"] != 2 || pt.TimeDistribution["Pagi"] != 1 {
 		t.Fatalf("unexpected time distribution: %+v", pt.TimeDistribution)
 	}
 
-	// Heatmap dengan k=3 -> locA tersamarkan oleh k-anonymity
-	req = httptest.NewRequest(http.MethodGet, "/api/admin/heatmap?university_id="+uniA.ID+"&k=3", nil)
+	// Ambang yang lebih tinggi tetap dapat menyamarkan locA.
+	req = httptest.NewRequest(http.MethodGet, "/api/admin/heatmap?university_id="+uniA.ID+"&k=6", nil)
 	req.Header.Set("Authorization", "Bearer "+adminAToken)
 	rec = httptest.NewRecorder()
 	application.Handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 heatmap k=3, got %d", rec.Code)
+		t.Fatalf("expected 200 heatmap k=6, got %d", rec.Code)
 	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &hmResp)
-	if len(hmResp.Data.VisibleAreas) != 0 || hmResp.Data.MaskedAreasCount != 1 || hmResp.Data.MaskedReportsTotal != 2 {
-		t.Fatalf("expected masked area for k=3, got %+v", hmResp.Data)
+	if len(hmResp.Data.VisibleAreas) != 0 || hmResp.Data.MaskedAreasCount != 1 || hmResp.Data.MaskedReportsTotal != 5 {
+		t.Fatalf("expected masked area for k=6, got %+v", hmResp.Data)
+	}
+
+	// Satu laporan di kampus lain tidak boleh terlihat walau klien meminta k=1.
+	req = httptest.NewRequest(http.MethodGet, "/api/superadmin/heatmap?university_id="+uniB.ID+"&k=1", nil)
+	req.Header.Set("Authorization", "Bearer "+superAdminToken)
+	rec = httptest.NewRecorder()
+	application.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 heatmap k=1, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &hmResp); err != nil {
+		t.Fatalf("decode heatmap k=1: %v", err)
+	}
+	if hmResp.Data.KAnonymityThreshold != 5 || len(hmResp.Data.VisibleAreas) != 0 || hmResp.Data.MaskedReportsTotal != 1 {
+		t.Fatalf("single report must remain masked for k=1: %+v", hmResp.Data)
 	}
 
 	// Akses selalu memerlukan login; setiap peran hanya melihat kampusnya.
@@ -315,9 +330,9 @@ func TestCampusLocationCRUDAndHeatmap(t *testing.T) {
 	}{
 		{"guest", "/api/user/heatmap", "", uniA.ID, http.StatusUnauthorized, 0},
 		{"former public route", "/api/public/heatmap", userAToken, uniA.ID, http.StatusNotFound, 0},
-		{"user affiliated", "/api/user/heatmap", userAToken, "", http.StatusOK, 2},
-		{"satgas affiliated", "/api/satgas/heatmap", satgasAToken, "", http.StatusOK, 2},
-		{"admin affiliated", "/api/admin/heatmap", adminAToken, "", http.StatusOK, 2},
+		{"user affiliated", "/api/user/heatmap", userAToken, "", http.StatusOK, 5},
+		{"satgas affiliated", "/api/satgas/heatmap", satgasAToken, "", http.StatusOK, 5},
+		{"admin affiliated", "/api/admin/heatmap", adminAToken, "", http.StatusOK, 5},
 		{"other campus rejected", "/api/admin/heatmap", adminBToken, uniA.ID, http.StatusForbidden, 0},
 		{"user other campus rejected", "/api/user/heatmap", userAToken, uniB.ID, http.StatusForbidden, 0},
 		{"user without affiliation", "/api/user/heatmap", userWithoutUniversityToken, "", http.StatusForbidden, 0},

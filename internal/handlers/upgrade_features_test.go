@@ -485,6 +485,7 @@ func TestChatReadReceiptsAndPurgeVault(t *testing.T) {
 
 // TestChatSSEStreamingAndOrphanFilesCleanup menguji transport SSE real-time dan mekanisme pembersihan berkas orphan
 func TestChatSSEStreamingAndOrphanFilesCleanup(t *testing.T) {
+	t.Setenv("CRON_SECRET", "test-cron-secret")
 	appInstance, err := app.New()
 	if err != nil {
 		t.Fatalf("Gagal inisialisasi app: %v", err)
@@ -582,7 +583,7 @@ func TestChatSSEStreamingAndOrphanFilesCleanup(t *testing.T) {
 
 	// Jalankan cron purge vault dengan X-Cron-Secret
 	cronReq := httptest.NewRequest(http.MethodPost, "/api/internal/cron/purge-vault", nil)
-	cronReq.Header.Set("X-Cron-Secret", "ruangaman_cron_secret_2026")
+	cronReq.Header.Set("X-Cron-Secret", "test-cron-secret")
 	cronRec := httptest.NewRecorder()
 	appInstance.Handler.ServeHTTP(cronRec, cronReq)
 

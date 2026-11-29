@@ -21,6 +21,8 @@ go run main.go
 
 Server mencoba port dari konfigurasi, lalu port cadangan `5000`, `8888`, `9000`, `4000`, atau `3000`.
 
+Isi `JWT_SECRET` dan `ACCOUNT_HASH_SALT` dengan secret acak yang stabil sebelum menjalankan server; aplikasi menolak startup jika salah satunya kosong. Isi `CRON_SECRET` agar Vercel Cron dapat mengakses jalur purge melalui `GET` dengan `Authorization: Bearer <CRON_SECRET>`. Pemanggilan manual `POST` juga menerima `X-Cron-Secret` atau JWT Super Admin. Tanpa `CRON_SECRET`, jalur purge hanya dapat digunakan oleh Super Admin yang login. Jangan gunakan nilai contoh yang pernah tercantum dalam repositori sebagai secret deployment.
+
 ```text
 http://localhost:<port>
 ```
@@ -79,7 +81,7 @@ Live URL default proyek: `https://ruang-aman-backend.vercel.app`
 | POST | `/api/satgas/reports/update-status` | JWT `satgas` atau `super_admin` |
 | POST | `/api/satgas/reports/notes` | JWT `satgas` atau `super_admin` |
 | GET | `/api/superadmin/audit/verify` | JWT `super_admin`; periksa integritas rantai hash tamper-proof |
-| POST | `/api/internal/cron/purge-vault?days=14` | Header `X-Cron-Secret` atau JWT `super_admin` |
+| GET/POST | `/api/internal/cron/purge-vault?days=14` | Bearer `CRON_SECRET`, header `X-Cron-Secret`, atau JWT `super_admin` |
 | GET | `/api/superadmin/users` | JWT `super_admin` |
 | POST | `/api/superadmin/users` | JWT `super_admin` |
 | POST | `/api/superadmin/users/toggle` | JWT `super_admin` |

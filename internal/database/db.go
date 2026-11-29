@@ -4099,7 +4099,7 @@ func computeMicroOffset(key string) (float64, float64) {
 
 // GetHeatmapData mengagregasi data lokasi rawan dengan ambang batas privasi k-anonymity berdasarkan location_id dan fallback campus_area.
 func (s *Store) GetHeatmapData(kThreshold int, universityID string) (*models.HeatmapResponse, error) {
-	if kThreshold <= 0 {
+	if kThreshold < 5 {
 		kThreshold = 5
 	}
 

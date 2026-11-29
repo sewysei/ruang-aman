@@ -119,7 +119,7 @@ func (h *PublicHandler) GetHeatmap(w http.ResponseWriter, r *http.Request) {
 
 	kThreshold := 5
 	if raw := strings.TrimSpace(r.URL.Query().Get("k")); raw != "" {
-		if parsed, err := strconv.Atoi(raw); err == nil && parsed > 0 {
+		if parsed, err := strconv.Atoi(raw); err == nil && parsed >= 5 {
 			kThreshold = parsed
 		}
 	}

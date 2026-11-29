@@ -1,7 +1,9 @@
 package handlers
 
 import (
+	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -34,8 +36,19 @@ func (h *VaultHandler) UploadPreReportEvidence(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	if err := r.ParseMultipartForm(10 << 20); err != nil {
-		http.Error(w, "Gagal memproses form", http.StatusBadRequest)
+	r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
+	defer func() {
+		if r.MultipartForm != nil {
+			_ = r.MultipartForm.RemoveAll()
+		}
+	}()
+	if err := r.ParseMultipartForm(1 << 20); err != nil {
+		var sizeErr *http.MaxBytesError
+		if errors.As(err, &sizeErr) {
+			http.Error(w, "Ukuran formulir melebihi 10 MB. Silakan pilih berkas yang lebih kecil.", http.StatusRequestEntityTooLarge)
+			return
+		}
+		http.Error(w, "Formulir belum dapat diproses. Silakan periksa kembali berkas yang dipilih.", http.StatusBadRequest)
 		return
 	}
 
@@ -46,7 +59,11 @@ func (h *VaultHandler) UploadPreReportEvidence(w http.ResponseWriter, r *http.Re
 	}
 	defer file.Close()
 
-	fileBytes, _ := io.ReadAll(file)
+	fileBytes, readErr := io.ReadAll(io.LimitReader(file, (10<<20)+1))
+	if readErr != nil || len(fileBytes) > 10<<20 {
+		http.Error(w, "Berkas bukti belum dapat dibaca atau melebihi 10 MB. Silakan pilih berkas yang lebih kecil.", http.StatusBadRequest)
+		return
+	}
 	if len(fileBytes) == 0 {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
@@ -144,23 +161,29 @@ func writeVaultJSONError(w http.ResponseWriter, status int, message string) {
 
 // PurgeUnclaimedVault membersihkan berkas bukti pra-lapor yang sudah berumur > 14 hari tanpa kode kasus
 func (h *VaultHandler) PurgeUnclaimedVault(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
+	if r.Method != http.MethodPost && r.Method != http.MethodGet {
 		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
 	cronSecret := strings.TrimSpace(os.Getenv("CRON_SECRET"))
-	if cronSecret == "" {
-		cronSecret = "ruangaman_cron_secret_2026"
+	if cronSecret == "ruangaman_cron_secret_2026" {
+		cronSecret = ""
 	}
 	providedSecret := strings.TrimSpace(r.Header.Get("X-Cron-Secret"))
+	if providedSecret == "" {
+		authHeader := strings.TrimSpace(r.Header.Get("Authorization"))
+		if strings.HasPrefix(authHeader, "Bearer ") {
+			providedSecret = strings.TrimSpace(strings.TrimPrefix(authHeader, "Bearer "))
+		}
+	}
 
 	isSuperAdmin := false
 	if claims := middleware.GetClaims(r); claims != nil && claims.Role == models.RoleSuperAdmin {
 		isSuperAdmin = true
 	}
 
-	if !isSuperAdmin && (cronSecret == "" || providedSecret != cronSecret) {
+	if !isSuperAdmin && (cronSecret == "" || subtle.ConstantTimeCompare([]byte(providedSecret), []byte(cronSecret)) != 1) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusUnauthorized)
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{

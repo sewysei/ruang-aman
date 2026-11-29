@@ -28,7 +28,7 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 | Registrasi | `POST /api/auth/register` | Diperbarui | Opsional; membuat akun pelapor dengan `email_verified=false`, mengirim tautan verifikasi 30 menit, dan tidak mengembalikan JWT. Email harus memakai domain kampus bila ditetapkan. Pelaporan anonim tetap tersedia. |
 | Kirim Ulang Verifikasi | `POST /api/auth/verification/send` | Baru | Publik; body `username`; mengirim tautan baru ke email terdaftar untuk akun pelapor/saksi yang belum terverifikasi. Tautan lama tidak berlaku. |
 | Verifikasi Email | `GET /api/auth/verify-email?token=` | Diperbarui | Publik; tautan sekali pakai berlaku 30 menit, mengubah `email_verified` menjadi `true`, lalu redirect 303 ke halaman login web. |
-| Login | `POST /api/auth/login` | Diperbarui | Mendukung semua role; akun pelapor/saksi baru harus memverifikasi email sebelum mendapat JWT. |
+| Login | `POST /api/auth/login` | Diperbarui | Mendukung semua role; akun pelapor/saksi baru harus memverifikasi email sebelum mendapat JWT. Respons `user.phone` berisi nomor telepon akun. |
 | Kunci Riwayat (PIN) | `POST /api/auth/profile/history-lock` | Baru | JWT login; mengatur / menghapus PIN kunci riwayat (4-6 digit). |
 | Pilih Universitas Akun | `PUT /api/auth/university` | Selesai | JWT pelapor/saksi; mengatur universitas untuk laporan berikutnya. |
 | Buat Laporan | `POST /api/reports/create` | Diperbarui | `multipart/form-data`; wajib memilih universitas dan lokasi kejadian (`location_id`); mendukung multi `vault_keys` & validasi MIME bukti. |
@@ -53,7 +53,7 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 | Satgas - Status | `POST /api/satgas/reports/update-status` | Diperbarui | Perbarui status dan catatan publik; kirim notifikasi tersamar jika pelapor memiliki email. |
 | Satgas - Catatan | `POST /api/satgas/reports/notes` | Selesai | Catatan internal rahasia. |
 | Super Admin - Verifikasi Audit | `GET /api/superadmin/audit/verify` | Baru | JWT `super_admin`; memeriksa keutuhan seluruh rantai hash audit log (tamper-proof). |
-| Cron - Purge Brankas | `POST /api/internal/cron/purge-vault?days=14` | Baru | Header `X-Cron-Secret` atau JWT `super_admin`; pembersihan otomatis bukti pra-lapor kedaluwarsa. |
+| Cron - Purge Brankas | `GET/POST /api/internal/cron/purge-vault?days=14` | Diperbarui | Vercel Cron memakai `GET` dengan Bearer `CRON_SECRET`; `POST` juga menerima `X-Cron-Secret` atau JWT `super_admin`. Tanpa secret, hanya JWT Super Admin yang diizinkan. |
 | Super Admin - Pengguna | `GET /api/superadmin/users` | Selesai | Daftar akun; JWT `super_admin`. |
 | Super Admin - Buat Pengguna | `POST /api/superadmin/users` | Selesai | Tambah akun, termasuk admin universitas yang belum ditetapkan; JWT `super_admin`. |
 | Super Admin - Toggle Pengguna | `POST /api/superadmin/users/toggle` | Selesai | Aktif/nonaktif akun; admin universitas harus diganti melalui endpoint penetapan admin. |
@@ -103,7 +103,7 @@ Ruang Aman adalah backend REST API Go untuk pelaporan, pendampingan, dokumentasi
 - Master lokasi kejadian kampus mencakup `id`, `university_id`, `name`, `latitude`, `longitude`, dan `description`. Pelapor dapat memilih lokasi kejadian terdaftar (`location_id`) pada laporan.
 - Peta Panas (`/api/user/heatmap`, `/api/satgas/heatmap`, `/api/admin/heatmap`, `/api/superadmin/heatmap`) dihitung per titik lokasi kejadian kampus:
   - Mengagregasikan total laporan untuk setiap lokasi yang dipilih pelapor pada satu universitas. Pelapor/saksi, Satgas, dan admin menggunakan `university_id` akun; Super Admin wajib mengirim `university_id` universitas yang ingin dilihat.
-  - Menerapkan privasi k-anonymity (ambang batas $k$, default 5). Lokasi dengan frekuensi laporan $< k$ disamarkan ke dalam `masked_areas_count` dan `masked_reports_total`.
+  - Menerapkan privasi k-anonymity (ambang batas $k$, minimum dan default 5). Permintaan `k` di bawah 5 memakai 5. Lokasi dengan frekuensi laporan $< k$ disamarkan ke dalam `masked_areas_count` dan `masked_reports_total`.
   - Lokasi yang memenuhi ambang menampilkan `campus_area`, koordinat dengan penyesuaian offset acak (`lat_offset`, `lng_offset`) agar tidak mengekspos titik persis, tingkat risiko (`risk_level`), dan distribusi waktu kejadian.
 
 ### RBAC

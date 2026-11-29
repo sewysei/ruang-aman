@@ -324,6 +324,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 			"id":            user.ID,
 			"username":      user.Username,
 			"display_name":  user.DisplayName,
+			"phone":         user.Phone,
 			"role":          user.Role,
 			"university_id": user.UniversityID,
 		},

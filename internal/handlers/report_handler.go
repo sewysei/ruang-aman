@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -49,8 +50,19 @@ func (h *ReportHandler) CreateReport(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 1. Parsing Form Data
-	if err := r.ParseMultipartForm(10 << 20); err != nil { // Max 10MB
-		http.Error(w, "Gagal memproses form", http.StatusBadRequest)
+	r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
+	defer func() {
+		if r.MultipartForm != nil {
+			_ = r.MultipartForm.RemoveAll()
+		}
+	}()
+	if err := r.ParseMultipartForm(1 << 20); err != nil {
+		var sizeErr *http.MaxBytesError
+		if errors.As(err, &sizeErr) {
+			http.Error(w, "Ukuran formulir melebihi 10 MB. Silakan kurangi ukuran berkas atau kirim laporan tanpa lampiran terlebih dahulu.", http.StatusRequestEntityTooLarge)
+			return
+		}
+		http.Error(w, "Formulir belum dapat diproses. Silakan periksa kembali data yang dikirim.", http.StatusBadRequest)
 		return
 	}
 
@@ -159,8 +171,12 @@ func (h *ReportHandler) CreateReport(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			continue
 		}
-		fileBytes, _ := io.ReadAll(f)
+		fileBytes, readErr := io.ReadAll(io.LimitReader(f, (10<<20)+1))
 		f.Close()
+		if readErr != nil || len(fileBytes) > 10<<20 {
+			http.Error(w, "Berkas bukti belum dapat dibaca atau melebihi 10 MB. Silakan coba berkas yang lebih kecil atau kirim laporan tanpa lampiran terlebih dahulu.", http.StatusBadRequest)
+			return
+		}
 
 		if len(fileBytes) == 0 {
 			continue

@@ -68,7 +68,7 @@ Content-Type: application/json
 | POST | `/api/satgas/reports/update-status` | JWT `satgas` atau `super_admin`; memicu notifikasi tersamar ke email pelapor |
 | POST | `/api/satgas/reports/notes` | JWT `satgas` atau `super_admin` |
 | GET | `/api/superadmin/audit/verify` | JWT `super_admin`; periksa integritas rantai hash audit log (tamper-proof) |
-| POST | `/api/internal/cron/purge-vault?days=14` | Header `X-Cron-Secret` atau JWT `super_admin`; pembersihan bukti kedaluwarsa |
+| GET/POST | `/api/internal/cron/purge-vault?days=14` | Vercel Cron: Bearer `CRON_SECRET` pada GET; manual: `X-Cron-Secret` atau JWT `super_admin` |
 | GET | `/api/superadmin/users?page=&limit=` | JWT `super_admin`; seluruh pengguna; pagination |
 | GET | `/api/superadmin/users/{id}?page=&limit=` | JWT `super_admin`; detail user berdasarkan ID atau daftar user berdasarkan university ID; pagination untuk daftar |
 | POST | `/api/superadmin/users` | JWT `super_admin` |
@@ -437,6 +437,7 @@ Response `200`:
     "id": "usr_123",
     "username": "pelapor_aman",
     "display_name": "Mawar (Samaran)",
+    "phone": "081234567890",
     "role": "pelapor"
   }
 }
@@ -767,7 +768,7 @@ Endpoint memerlukan header `Authorization: Bearer <token>` dan jalur yang sesuai
 
 Query parameters:
 - `university_id`: wajib untuk Super Admin; opsional untuk peran lain dan harus sesuai dengan afiliasi akun jika diberikan.
-- `k` (opsional): ambang batas k-anonymity (harus bilangan bulat positif, default `5`).
+- `k` (opsional): ambang batas k-anonymity (minimum dan default `5`; nilai lebih kecil memakai `5`).
 
 Contoh request:
 
