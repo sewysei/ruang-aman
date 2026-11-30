@@ -38,17 +38,6 @@ func (h *ReportHandler) CreateReport(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	claims := middleware.GetClaims(r)
-	if strings.TrimSpace(r.Header.Get("Authorization")) != "" && claims == nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusUnauthorized)
-		_ = json.NewEncoder(w).Encode(map[string]interface{}{
-			"success": false,
-			"message": "Sesi login belum dapat diverifikasi. Silakan login kembali; laporan tidak akan dikirim sebagai laporan anonim.",
-		})
-		return
-	}
-
 	// 1. Parsing Form Data
 	r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
 	defer func() {
@@ -63,6 +52,21 @@ func (h *ReportHandler) CreateReport(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		http.Error(w, "Formulir belum dapat diproses. Silakan periksa kembali data yang dikirim.", http.StatusBadRequest)
+		return
+	}
+
+	// Pilihan anonim eksplisit tidak memakai identitas akun, meski klien masih
+	// mengirim token login yang tersimpan. Universitas tetap dipilih dari form.
+	claims := middleware.GetClaims(r)
+	if strings.TrimSpace(r.FormValue("privacy_mode")) == models.PrivacyAnonim {
+		claims = nil
+	} else if strings.TrimSpace(r.Header.Get("Authorization")) != "" && claims == nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
+			"success": false,
+			"message": "Sesi login belum dapat diverifikasi. Silakan login kembali atau pilih pelaporan anonim.",
+		})
 		return
 	}
 
